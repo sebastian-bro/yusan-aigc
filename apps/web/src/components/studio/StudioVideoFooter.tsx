@@ -5,6 +5,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { Switch } from '../ui/Switch';
+import { BgmEndingCardPanel } from './BgmEndingCardPanel';
 import { SubtitleSettingsPanel } from './SubtitleSettingsPanel';
 import { VoiceClonePanel } from './VoiceClonePanel';
 
@@ -22,6 +23,10 @@ export interface StudioVideoFooterProps {
   enableSubtitle: boolean;
   voiceProfileId: string | null;
   subtitleConfig: SubtitleConfig;
+  bgmUrl: string | null;
+  bgmFileName: string | null;
+  enableEndingCard: boolean;
+  endingCardText: string;
   hasVisualPlan: boolean;
   submitting: boolean;
   onBatchCount: (count: number) => void;
@@ -29,6 +34,9 @@ export interface StudioVideoFooterProps {
   onToggleSubtitle: (val: boolean) => void;
   onVoiceProfileId: (id: string | null) => void;
   onSubtitleConfig: (cfg: SubtitleConfig) => void;
+  onChangeBgm: (url: string | null, fileName: string | null) => void;
+  onToggleEndingCard: (enabled: boolean) => void;
+  onChangeEndingCardText: (text: string) => void;
   onGenerateVideo: () => void;
 }
 
@@ -70,6 +78,15 @@ export function StudioVideoFooter(props: StudioVideoFooterProps) {
       {props.enableSubtitle && (
         <SubtitleSettingsPanel value={props.subtitleConfig} onChange={props.onSubtitleConfig} />
       )}
+      <BgmEndingCardPanel
+        bgmUrl={props.bgmUrl}
+        bgmFileName={props.bgmFileName}
+        enableEndingCard={props.enableEndingCard}
+        endingCardText={props.endingCardText}
+        onChangeBgm={props.onChangeBgm}
+        onToggleEndingCard={props.onToggleEndingCard}
+        onChangeEndingCardText={props.onChangeEndingCardText}
+      />
     </section>
   );
 }

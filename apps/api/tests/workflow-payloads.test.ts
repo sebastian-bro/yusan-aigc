@@ -72,6 +72,8 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
         fontSize: 'LG',
         stylePreset: 'GOLD_HIGHLIGHT',
       },
+      bgmUrl: '/api/v1/media/files/users/usr_1/assets/bgm.mp3',
+      endingCardText: '限时 9.9 元锅底立即抢购',
     });
     expect(video.jobType).toBe('video_generate');
     expect(video.structureMode).toBe('SINGLE_CLIP');
@@ -81,6 +83,8 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
     expect(video.voiceId).toBe('mock_voice_12345678');
     expect(video.subtitleConfig?.marginBottomPct).toBe(35);
     expect(video.subtitleConfig?.stylePreset).toBe('GOLD_HIGHLIGHT');
+    expect(video.bgmUrl).toBe('/api/v1/media/files/users/usr_1/assets/bgm.mp3');
+    expect(video.endingCardText).toBe('限时 9.9 元锅底立即抢购');
 
     const refine = buildShotRefinePayload({
       ctx: BASE_CTX,

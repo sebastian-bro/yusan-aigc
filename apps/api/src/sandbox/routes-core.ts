@@ -10,6 +10,7 @@ import {
 } from '@yusan/shared';
 import { z } from 'zod';
 import { AppError } from '../lib/errors.js';
+import { sendRangeAwareMedia } from '../lib/http-media.js';
 import { toPublicBootstrapDto, toPublicHealthDto } from '../lib/public-projections.js';
 import { parseBody } from '../plugins/auth-guard.js';
 import { verifyAccessTokenRaw } from '../services/jwt.js';
@@ -23,46 +24,12 @@ import type { SandboxStore, SandboxUser } from './types.js';
 
 const MediaParamsSchema = z.object({ id: z.string().min(1) });
 
-function parseByteRange(header: string, total: number): { start: number; end: number } | null {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!match || total <= 0) return null;
-  const [, rawStart, rawEnd] = match;
-  if (!rawStart && !rawEnd) return null;
-  if (!rawStart && rawEnd) {
-    const suffix = Number(rawEnd);
-    if (!Number.isInteger(suffix) || suffix <= 0) return null;
-    return { start: Math.max(0, total - suffix), end: total - 1 };
-  }
-  const start = Number(rawStart);
-  const end = rawEnd ? Math.min(Number(rawEnd), total - 1) : total - 1;
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || start >= total) {
-    return null;
-  }
-  return { start, end };
-}
-
 function handleMedia(store: SandboxStore, request: FastifyRequest, reply: FastifyReply) {
   const { id } = parseBody(MediaParamsSchema, request.params);
   const entry = store.media.get(id);
   if (!entry) return reply.status(404).send({ ok: false });
-  const total = entry.buffer.length;
-  const rangeHeader = request.headers.range;
-  reply
-    .header('Content-Type', entry.mimeType)
-    .header('Accept-Ranges', 'bytes')
-    .header('Cache-Control', 'public, max-age=3600')
-    .header('Access-Control-Allow-Origin', '*');
-  if (typeof rangeHeader === 'string' && rangeHeader.trim().length > 0) {
-    const parsed = parseByteRange(rangeHeader, total);
-    if (!parsed) return reply.status(416).header('Content-Range', `bytes */${total}`).send();
-    const chunk = entry.buffer.subarray(parsed.start, parsed.end + 1);
-    return reply
-      .status(206)
-      .header('Content-Range', `bytes ${parsed.start}-${parsed.end}/${total}`)
-      .header('Content-Length', String(chunk.length))
-      .send(chunk);
-  }
-  return reply.header('Content-Length', String(total)).send(entry.buffer);
+  reply.header('Access-Control-Allow-Origin', '*');
+  return sendRangeAwareMedia(request, reply, entry.buffer, entry.mimeType, 'public, max-age=3600');
 }
 
 async function handleInitSetup(store: SandboxStore, request: FastifyRequest, reply: FastifyReply) {

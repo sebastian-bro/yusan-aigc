@@ -1,4 +1,7 @@
 // Unit tests for worker config parsing, SSRF-protected S3 persistence, and Redis progress bus.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { ResponseSizeExceededError, SsrfBlockedError, type DnsLookupFn } from '@yusan/ai-hub';
 import { describe, expect, it } from 'vitest';
 import { parseWorkerConfig } from '../src/config.js';
@@ -37,7 +40,7 @@ describe('Worker config, S3 media persister, and progress bus', () => {
     expect(config.bullPrefix).toBe('yusan:bull');
     expect(config.workerConcurrency).toBe(6);
     expect(config.s3.forcePathStyle).toBe(false);
-    expect(config.s3.publicUrl).toBe('http://127.0.0.1:19000/yusan-media');
+    expect(config.s3.publicUrl).toBe('');
     expect(config.aiHubMockMode).toBe(true);
     expect(config.masterKeySource).toBe('env');
   });
@@ -75,6 +78,48 @@ describe('Worker config, S3 media persister, and progress bus', () => {
       'https://cdn.yusan.local/yusan-media/users/usr_01/outputs/wf_99/fixed-uuid-1234.mp4',
     );
     expect(uploaded[0]?.size).toBe(4);
+
+    const storedObjects = new Map<string, Buffer>();
+    const sameOriginPersister = new S3MediaPersister({
+      s3: { ...createTestS3Config(), publicUrl: '' },
+      putClient: {
+        async putObject({ key, body }) { storedObjects.set(key, body); },
+        async getObject({ key }) {
+          const hit = storedObjects.get(key);
+          if (!hit) throw new Error('missing');
+          return hit;
+        },
+      },
+      uuidFactory: () => 'same-origin-01',
+    });
+    const sameOrigin = await sameOriginPersister.persistBuffer({
+      buffer: Buffer.from('mp4-bytes'),
+      userId: 'usr_01',
+      workflowId: 'wf_99',
+      extension: 'mp4',
+    });
+    expect(sameOrigin.publicUrl).toBe('/api/v1/media/files/users/usr_01/outputs/wf_99/same-origin-01.mp4');
+    const tmpDir = mkdtempSync(join(tmpdir(), 'yusan-dl-'));
+    try {
+      const targetFile = join(tmpDir, 'out.mp4');
+      await sameOriginPersister.downloadToFile(sameOrigin.publicUrl, targetFile);
+      expect(readFileSync(targetFile, 'utf8')).toBe('mp4-bytes');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    const originOnlyPersister = new S3MediaPersister({
+      s3: { ...createTestS3Config(), publicUrl: 'https://cdn.example.com' },
+      putClient,
+      uuidFactory: () => 'cdn-base-01',
+    });
+    const cdnMedia = await originOnlyPersister.persistBuffer({
+      buffer: Buffer.from('mp4-cdn'),
+      userId: 'usr_01',
+      workflowId: 'wf_99',
+      extension: 'mp4',
+    });
+    expect(cdnMedia.publicUrl).toBe('https://cdn.example.com/yusan-media/users/usr_01/outputs/wf_99/cdn-base-01.mp4');
 
     await expect(
       persister.persistBuffer({

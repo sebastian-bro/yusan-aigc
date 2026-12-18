@@ -142,6 +142,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.777.0
         version: 3.1193.0
+      '@prisma/client':
+        specifier: ^6.5.0
+        version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
       '@yusan/ai-hub':
         specifier: workspace:*
         version: link:../../packages/ai-hub
@@ -161,6 +164,9 @@ importers:
       '@types/node':
         specifier: ^22.14.0
         version: 22.20.8
+      prisma:
+        specifier: ^6.5.0
+        version: 6.19.3(typescript@5.9.3)
       tsx:
         specifier: ^4.19.3
         version: 4.23.16

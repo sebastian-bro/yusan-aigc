@@ -109,7 +109,7 @@ export async function settleRefund(
     refundedVideos: refundCount,
   });
   if (refundCount > 0) {
-    await rt.quota.refund(ctx.userId, refundCount, ctx.workflowId, messageZh);
+    await rt.quota.refund(ctx.userId, refundCount, ctx.workflowId, messageZh, ctx.idempotencyKey);
   }
   await rt.progressBus.publishFailed(ctx.workflowId, errorCode, messageZh);
   return {
@@ -167,7 +167,7 @@ export async function finalizePostProdAndCommit(
   });
   const commitCount = Math.max(0, ctx.reservedVideos);
   if (commitCount > 0) {
-    await rt.quota.commit(ctx.userId, commitCount, ctx.workflowId);
+    await rt.quota.commit(ctx.userId, commitCount, ctx.workflowId, ctx.idempotencyKey);
   }
   await rt.progressBus.publishCompleted(ctx.workflowId, composed.finalVideoUrl, composed.coverUrl);
   return {

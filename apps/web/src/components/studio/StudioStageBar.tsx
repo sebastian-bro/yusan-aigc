@@ -1,5 +1,5 @@
 // Top 4-stage interactive stepper for Copy-First -> Dynamic Visual Plan -> Optional Keyframe -> Video flow.
-import { Check, Clapperboard, FileText, Image as ImageIcon, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Check, Clapperboard, FileText, Image as ImageIcon, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Button } from '../ui/Button';
 import type { StudioStageId } from './studio-helpers';
 
@@ -10,6 +10,7 @@ export interface StudioStageBarProps {
   costCount: number;
   onSelectStage: (stage: StudioStageId) => void;
   onOneClickAuto: () => void;
+  onResetDraft: () => void;
 }
 
 const STAGES: readonly { id: StudioStageId; title: string; sub: string }[] = [
@@ -53,9 +54,12 @@ export function StudioStageBar(props: StudioStageBarProps) {
           );
         })}
       </div>
-      <Button size="md" loading={props.autoBusy} icon={<Sparkles className="h-4 w-4" />} onClick={props.onOneClickAuto} className="shrink-0">
-        一键全自动出成片（消耗 {props.costCount} 次）
-      </Button>
+      <div className="flex items-center gap-2 shrink-0">
+        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetDraft}>重置清空草稿</Button>
+        <Button size="md" loading={props.autoBusy} icon={<Sparkles className="h-4 w-4" />} onClick={props.onOneClickAuto}>
+          一键全自动出成片（消耗 {props.costCount} 次）
+        </Button>
+      </div>
     </div>
   );
 }

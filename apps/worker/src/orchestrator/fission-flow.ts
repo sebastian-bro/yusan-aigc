@@ -185,7 +185,7 @@ async function settleFissionBatchOutcome(
   const committedVideos = Math.min(payload.reservedVideos, succeeded.length * perVariantCost);
   const refundedVideos = Math.max(0, payload.reservedVideos - committedVideos);
   if (committedVideos > 0) {
-    await rt.quota.commit(payload.userId, committedVideos, payload.workflowId);
+    await rt.quota.commit(payload.userId, committedVideos, payload.workflowId, payload.idempotencyKey);
   }
   if (refundedVideos > 0) {
     await rt.quota.refund(
@@ -193,6 +193,7 @@ async function settleFissionBatchOutcome(
       refundedVideos,
       payload.workflowId,
       `同款裂变部分变体失败（成功 ${succeeded.length}/${payload.variantCount}），已退还 ${refundedVideos} 次`,
+      payload.idempotencyKey,
     );
   }
   const primary = succeeded[0]!;

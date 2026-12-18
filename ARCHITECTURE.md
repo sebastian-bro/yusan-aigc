@@ -31,6 +31,7 @@
                                      v                           |
                        +-----------------------------+           |
                        | @yusan/worker (BullMQ + TS) |-----------+
+                       | - Prisma Channel/Tx/State   |
                        | - VLM/LLM/IMG/VID/AUD DAG   |
                        | - FFmpeg Post-Production    |
                        | - @yusan/ai-hub (SSRF Guard)|
@@ -57,7 +58,7 @@
 单向依赖方向：
 
 - `apps/api`: `routes/`（参数 Zod 校验与鉴权中间件） → `services/`（领域规则与事务编排） → `repositories/`（Prisma 持久化） → `@yusan/shared` & `@yusan/ai-hub`。
-- `apps/worker`: `runtime.ts`（BullMQ 消费） → `orchestrator/`（阶段调度与配额回调） → `ffmpeg/` & `media-persister.ts` → `@yusan/shared` & `@yusan/ai-hub`。
+- `apps/worker`: `runtime.ts`（BullMQ 消费与 Prisma 适配器注入） → `prisma-adapters.ts`（渠道解密、防取消覆盖状态写回与幂等结算/退还事务） → `orchestrator/`（阶段调度） → `ffmpeg/` & `media-persister.ts` → `@yusan/shared` & `@yusan/ai-hub`。
 - `apps/web`: `pages/` → `components/` → `stores/` & `lib/api-*.ts` → `@yusan/shared`。
 
 ## 3. 隔离命名空间与默认高位端口
@@ -93,5 +94,6 @@
 
 - **凭据与会话**：口令使用 Node 原生 `scrypt` 与常量时间比对；JWT（HS256）携带 `sv` 字段与服务端 `User.sessionVersion` 强校验；无 `.env` 时由 `secret-store.ts` 原子写入 `data/.secret`（`0600`）供 API 与 Worker 共享。
 - **传输与出站隔离**：写接口执行 Same-Origin CSRF 钩子与显式 CORS 白名单；登录与初始化路由配置更严格限流；`@yusan/ai-hub` 的 `safeFetch` 覆盖所有模型驱动及 Worker 媒体下载，阻断私有/回环/云元数据网段并强制流式响应体字节上限；上传严格魔数校验并禁止 SVG/HTML。
-- **异步视频、克隆配音与 ASS 字幕管道**：用户上传/录制 10~30 秒 MP3/WAV 人声后经 `aiHub.cloneVoice` 生成个人隔离音色（不扣视频次数）；API 冻结次数并向 BullMQ `yusan-workflows` 入队（透传 `voiceId` 与 `subtitleConfig`）；Worker 优先采用用户所选克隆音色合成旁白，并按画幅动态分行生成带自定义高度（`MarginV`）、字号与商业样式的 `.ass` 字幕；`SINGLE_CLIP` 模式下直接跳过多段拼接，`MULTI_SEGMENT` 模式下用参数数组式 `spawn(ffmpeg)`（`shell: false`）拼接、混音、烧录 ASS 字幕及截取 WebP 封面，转存至自有对象存储并通过 Redis Pub/Sub `yusan:wf:<id>` 推送 SSE 实时进度。
+- **同源媒体流代理与附件下载**：默认单机 MinIO 部署下（未配置外部 `S3_PUBLIC_URL`），API 与 Worker 统一输出同源相对路径 `/api/v1/media/files/<storageKey>`，由 `apps/api/src/routes/media.routes.ts` 严格校验路径白名单后支持 RFC 7233 `206 Partial Content` 字节范围拖动播放；`GET /api/v1/workflows/:id/download`（支持 `?type=cover`）执行鉴权与归属权校验后以 `Content-Disposition: attachment`（含 UTF-8 文件名）直接输出无水印成片 MP4 或高清封面图。
+- **异步视频、克隆配音与 ASS 字幕管道**：上传实拍图自动尽力执行 VLM 识图打标；用户上传/录制 10~30 秒 MP3/WAV 人声后经 `aiHub.cloneVoice` 生成个人隔离音色（不扣视频次数）；AI 首帧图外部链接经 `safeFetch` 转存至自有存储；API 冻结次数并向 BullMQ `yusan-workflows` 入队（透传 `voiceId`、`subtitleConfig`、`bgmUrl`、`endingCardText`）；Worker 经 `prisma-adapters.ts` 直接读取 PostgreSQL 启用的多模型渠道、按 `CANCELLED` 保护写回作品进度并在事务内幂等结算/退还次数；合成阶段优先采用用户所选克隆音色、按画幅动态分行生成自定义高度（`MarginV`）与商业样式的 `.ass` 字幕，支持背景乐 BGM 闪避与片尾福利卡，最终转存至自有对象存储并通过 Redis Pub/Sub `yusan:wf:<id>` 推送 SSE 实时进度。
 - **容器与反代构建**：`deploy/Dockerfile.api` 与 `deploy/Dockerfile.worker`（内置 `ffmpeg`、`font-noto-cjk`、`fontconfig` 与 `tini`）以非 root `node` 用户运行并挂载 `/app/data`；`deploy/Dockerfile.web` 使用多阶段 Vite 构建（强制禁用 Sourcemap）配合 `nginxinc/nginx-unprivileged`；Nginx 与 Caddy 均隐藏框架头、注入完整安全响应头及 `X-Robots-Tag: noindex, nofollow, noarchive`，并对敏感路径（`^/(_dev|\.git|tests)` 与 `\.(md|sql|env|secret|bak|dump)$`）直接返回 `404`。

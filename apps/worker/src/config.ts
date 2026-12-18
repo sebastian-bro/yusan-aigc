@@ -27,9 +27,17 @@ const OptionalSecretSchema = z.preprocess((value: unknown) => {
   return value;
 }, z.string().trim().min(16).optional());
 
+const OptionalNonEmptyStringSchema = z.preprocess((value: unknown) => {
+  if (typeof value === 'string' && value.trim().length === 0) {
+    return undefined;
+  }
+  return value;
+}, z.string().trim().min(1).optional());
+
 const RawWorkerEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATA_DIR: z.string().trim().optional(),
+  DATABASE_URL: OptionalNonEmptyStringSchema,
   REDIS_URL: z.string().trim().min(1).default('redis://127.0.0.1:16379'),
   REDIS_PREFIX: z.string().trim().min(1).default('yusan:'),
   BULL_PREFIX: z.string().trim().min(1).default('yusan:bull'),
@@ -65,6 +73,7 @@ export interface WorkerS3Config {
 export interface WorkerConfig {
   nodeEnv: 'development' | 'test' | 'production';
   dataDir: string;
+  databaseUrl?: string;
   redisUrl: string;
   redisPrefix: string;
   bullPrefix: string;
@@ -86,12 +95,8 @@ function normalizeRedisPrefix(prefix: string): string {
   return prefix.endsWith(':') ? prefix : `${prefix}:`;
 }
 
-function resolvePublicUrl(endpoint: string, bucket: string, rawPublicUrl: string): string {
-  const trimmed = rawPublicUrl.replace(/\/+$/, '');
-  if (trimmed.length > 0) {
-    return trimmed;
-  }
-  return `${endpoint.replace(/\/+$/, '')}/${bucket}`;
+function resolvePublicUrl(rawPublicUrl: string): string {
+  return rawPublicUrl.trim().replace(/\/+$/, '');
 }
 
 function resolveMasterKey(
@@ -113,6 +118,7 @@ export function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerC
   return {
     nodeEnv: parsed.NODE_ENV,
     dataDir,
+    databaseUrl: parsed.DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
     redisPrefix: normalizeRedisPrefix(parsed.REDIS_PREFIX),
     bullPrefix: parsed.BULL_PREFIX.replace(/:+$/, ''),
@@ -121,7 +127,7 @@ export function parseWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerC
     masterKeySource: master.source,
     s3: {
       endpoint: parsed.S3_ENDPOINT,
-      publicUrl: resolvePublicUrl(parsed.S3_ENDPOINT, parsed.S3_BUCKET, parsed.S3_PUBLIC_URL),
+      publicUrl: resolvePublicUrl(parsed.S3_PUBLIC_URL),
       region: parsed.S3_REGION,
       bucket: parsed.S3_BUCKET,
       accessKey: parsed.S3_ACCESS_KEY,

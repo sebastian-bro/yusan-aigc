@@ -4,6 +4,7 @@ import { RefreshCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import type { NavTab } from './components/layout/nav-types';
+import { clearStudioDraft } from './components/studio/studio-draft-storage';
 import { Button } from './components/ui/Button';
 import { Skeleton } from './components/ui/Skeleton';
 import { ToastContainer } from './components/ui/ToastContainer';
@@ -152,8 +153,8 @@ export function App() {
     setSession(session);
     if (bootstrap && !bootstrap.initialized) setBootstrap({ ...bootstrap, initialized: true });
   };
-  const handleLogout = () => { void authApi.logout().catch(() => undefined); clearSession(); };
-  const handleFactoryReset = () => { clearSession(); if (bootstrap) setBootstrap({ ...bootstrap, initialized: false }); };
+  const handleLogout = () => { clearStudioDraft(user?.id); void authApi.logout().catch(() => undefined); clearSession(); };
+  const handleFactoryReset = () => { clearStudioDraft(user?.id); clearSession(); if (bootstrap) setBootstrap({ ...bootstrap, initialized: false }); };
 
   if (booting) {
     return (

@@ -38,6 +38,8 @@ function buildVideoPayload(state: StudioState, batchCount: number): GenerateVide
     subtitleConfig: state.enableSubtitle
       ? { ...state.subtitleConfig, enabled: true }
       : { ...state.subtitleConfig, enabled: false },
+    bgmUrl: state.bgmUrl || null,
+    endingCardText: state.enableEndingCard && state.endingCardText.trim() ? state.endingCardText.trim() : null,
     idempotencyKey: createIdempotencyKey('video'),
   };
 }

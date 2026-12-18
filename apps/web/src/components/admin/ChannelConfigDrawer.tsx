@@ -1,26 +1,25 @@
-// Slide-over drawer for global 5-capability channels with dynamic VIDEO ratio/duration capability chips.
-import {
-  ASPECT_RATIOS,
-  type AspectRatio,
-  type Channel,
-  type ChannelCapability,
-  type ChannelDriver,
-  type CreateChannelInput,
-  type TestChannelConnectivityResult,
-  type UpdateChannelInput,
+// Slide-over drawer for global 5-capability channels with dynamic VIDEO specs and AUDIO clone protocol fields.
+import type {
+  Channel,
+  ChannelCapability,
+  ChannelDriver,
+  CreateChannelInput,
+  TestChannelConnectivityResult,
+  UpdateChannelInput,
 } from '@yusan/shared';
 import { Lock, PlugZap, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
-import { Chip } from '../ui/Chip';
 import { Drawer } from '../ui/Drawer';
 import { Switch } from '../ui/Switch';
-
-const INPUT_CLASS =
-  'w-full h-9 px-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring';
-
-const DURATION_OPTIONS = [4, 5, 6, 8, 10, 12, 15] as const;
+import {
+  AudioCapabilityFields,
+  CHANNEL_INPUT_CLASS,
+  VideoCapabilityChips,
+  toChannelFormState,
+  type ChannelFormState,
+} from './ChannelCapabilitySections';
 
 export interface ChannelConfigDrawerProps {
   open: boolean;
@@ -34,50 +33,17 @@ export interface ChannelConfigDrawerProps {
   onTest: (id: string) => void;
 }
 
-interface ChannelFormState {
-  name: string;
-  capability: ChannelCapability;
-  driver: ChannelDriver;
-  baseUrl: string;
-  apiKey: string;
-  modelId: string;
-  weight: number;
-  maxConcurrency: number;
-  enabled: boolean;
-  supportedAspectRatios: AspectRatio[];
-  supportedDurations: number[];
-  supportsImageToVideo: boolean;
-}
-
-function toFormState(channel: Channel | null): ChannelFormState {
-  const meta = channel?.capabilitiesMeta;
-  return {
-    name: channel?.name ?? '',
-    capability: channel?.capability ?? 'VIDEO',
-    driver: channel?.driver ?? 'muse2api',
-    baseUrl: channel?.baseUrl ?? '',
-    apiKey: '',
-    modelId: channel?.modelId ?? '',
-    weight: channel?.weight ?? 100,
-    maxConcurrency: channel?.maxConcurrency ?? 5,
-    enabled: channel?.enabled ?? true,
-    supportedAspectRatios: meta?.supportedAspectRatios?.length ? [...meta.supportedAspectRatios] : ['9:16', '16:9', '1:1'],
-    supportedDurations: meta?.supportedDurations?.length ? [...meta.supportedDurations] : [5, 8, 10],
-    supportsImageToVideo: meta?.supportsImageToVideo ?? true,
-  };
-}
-
 function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormState; isEditing: boolean; onChange: (p: Partial<ChannelFormState>) => void }) {
   return (
     <div className="space-y-3">
       <label className="block space-y-1">
         <span className="text-xs font-medium text-text-secondary">渠道显示名称</span>
-        <input value={form.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="例如：可灵视频主池" className={INPUT_CLASS} />
+        <input value={form.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="例如：可灵视频主池" className={CHANNEL_INPUT_CLASS} />
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
           <span className="text-xs font-medium text-text-secondary">模型能力分类</span>
-          <select disabled={isEditing} value={form.capability} onChange={(e) => onChange({ capability: e.target.value as ChannelCapability })} className={INPUT_CLASS}>
+          <select disabled={isEditing} value={form.capability} onChange={(e) => onChange({ capability: e.target.value as ChannelCapability })} className={CHANNEL_INPUT_CLASS}>
             <option value="VLM">AI 识图 (VLM)</option>
             <option value="LLM">AI 文案 (LLM)</option>
             <option value="IMAGE">AI 图片 (IMAGE)</option>
@@ -87,7 +53,7 @@ function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormStat
         </label>
         <label className="block space-y-1">
           <span className="text-xs font-medium text-text-secondary">协议驱动</span>
-          <select value={form.driver} onChange={(e) => onChange({ driver: e.target.value as ChannelDriver })} className={INPUT_CLASS}>
+          <select value={form.driver} onChange={(e) => onChange({ driver: e.target.value as ChannelDriver })} className={CHANNEL_INPUT_CLASS}>
             <option value="openai-compat">openai-compat</option>
             <option value="muse2api">muse2api</option>
             <option value="kling-compat">kling-compat</option>
@@ -101,65 +67,24 @@ function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormStat
   );
 }
 
-function VideoCapabilityChips({ form, onChange }: { form: ChannelFormState; onChange: (p: Partial<ChannelFormState>) => void }) {
-  const toggleRatio = (r: AspectRatio) => {
-    const exists = form.supportedAspectRatios.includes(r);
-    if (exists && form.supportedAspectRatios.length <= 1) return;
-    const next = exists ? form.supportedAspectRatios.filter((x) => x !== r) : [...form.supportedAspectRatios, r];
-    onChange({ supportedAspectRatios: next });
-  };
-  const toggleDuration = (sec: number) => {
-    const exists = form.supportedDurations.includes(sec);
-    if (exists && form.supportedDurations.length <= 1) return;
-    const next = exists ? form.supportedDurations.filter((x) => x !== sec) : [...form.supportedDurations, sec].sort((a, b) => a - b);
-    onChange({ supportedDurations: next });
-  };
-
-  return (
-    <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle space-y-3">
-      <div className="text-xs font-semibold text-text-primary">视频模型真实支持规格（直接驱动创作台可选芯片）</div>
-      <div className="space-y-1.5">
-        <span className="text-[11px] text-text-secondary">支持画幅比例（至少选 1 项）</span>
-        <div className="flex flex-wrap gap-1.5">
-          {ASPECT_RATIOS.map((ratio) => (
-            <Chip key={ratio} selected={form.supportedAspectRatios.includes(ratio)} onClick={() => toggleRatio(ratio)}>{ratio}</Chip>
-          ))}
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <span className="text-[11px] text-text-secondary">支持单段时长（至少选 1 项）</span>
-        <div className="flex flex-wrap gap-1.5">
-          {DURATION_OPTIONS.map((sec) => (
-            <Chip key={sec} selected={form.supportedDurations.includes(sec)} onClick={() => toggleDuration(sec)}>{sec}s</Chip>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-center justify-between pt-1">
-        <span className="text-xs text-text-secondary">支持图生视频 / 首帧参考</span>
-        <Switch checked={form.supportsImageToVideo} onChange={(v) => onChange({ supportsImageToVideo: v })} />
-      </div>
-    </div>
-  );
-}
-
 function ChannelEndpointFields({ form, maskedKey, onChange }: { form: ChannelFormState; maskedKey?: string; onChange: (p: Partial<ChannelFormState>) => void }) {
   return (
     <div className="space-y-3">
       <label className="block space-y-1">
         <span className="text-xs font-medium text-text-secondary">API Base URL</span>
-        <input type="url" value={form.baseUrl} onChange={(e) => onChange({ baseUrl: e.target.value })} placeholder="https://api.gateway.example/v1" className={INPUT_CLASS} />
+        <input type="url" value={form.baseUrl} onChange={(e) => onChange({ baseUrl: e.target.value })} placeholder="https://api.gateway.example/v1" className={CHANNEL_INPUT_CLASS} />
       </label>
       <label className="block space-y-1">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-text-secondary">API 密钥 (AES-256-GCM)</span>
           <Badge tone="success"><Lock className="h-3 w-3" />已加密存储</Badge>
         </div>
-        <input type="password" value={form.apiKey} onChange={(e) => onChange({ apiKey: e.target.value })} placeholder={maskedKey || 'sk-xxxx-placeholder'} className={INPUT_CLASS} />
+        <input type="password" value={form.apiKey} onChange={(e) => onChange({ apiKey: e.target.value })} placeholder={maskedKey || 'sk-xxxx-placeholder'} className={CHANNEL_INPUT_CLASS} />
       </label>
       <div className="grid grid-cols-3 gap-2.5">
-        <label className="block space-y-1 col-span-3 sm:col-span-1"><span className="text-xs font-medium text-text-secondary">模型 ID</span><input value={form.modelId} onChange={(e) => onChange({ modelId: e.target.value })} placeholder="model-id" className={INPUT_CLASS} /></label>
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">路由权重</span><input type="number" min={1} max={1000} value={form.weight} onChange={(e) => onChange({ weight: Number(e.target.value) })} className={INPUT_CLASS} /></label>
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">并发上限</span><input type="number" min={1} max={200} value={form.maxConcurrency} onChange={(e) => onChange({ maxConcurrency: Number(e.target.value) })} className={INPUT_CLASS} /></label>
+        <label className="block space-y-1 col-span-3 sm:col-span-1"><span className="text-xs font-medium text-text-secondary">模型 ID</span><input value={form.modelId} onChange={(e) => onChange({ modelId: e.target.value })} placeholder="model-id" className={CHANNEL_INPUT_CLASS} /></label>
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">路由权重</span><input type="number" min={1} max={1000} value={form.weight} onChange={(e) => onChange({ weight: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">并发上限</span><input type="number" min={1} max={200} value={form.maxConcurrency} onChange={(e) => onChange({ maxConcurrency: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
       </div>
       <div className="flex items-center justify-between pt-1">
         <span className="text-xs text-text-secondary">启用该渠道参与全站路由</span>
@@ -169,14 +94,26 @@ function ChannelEndpointFields({ form, maskedKey, onChange }: { form: ChannelFor
   );
 }
 
-async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormState): Promise<void> {
-  if (!form.name.trim() || !form.baseUrl.trim() || !form.modelId.trim()) return;
-  const capabilitiesMeta = {
+function buildCapabilitiesMeta(form: ChannelFormState) {
+  return {
     supportedAspectRatios: form.supportedAspectRatios,
     supportedDurations: form.supportedDurations,
     supportsImageToVideo: form.supportsImageToVideo,
     supportsFirstLastFrame: false,
+    ...(form.capability === 'AUDIO'
+      ? {
+          protocol: form.audioProtocol,
+          ...(form.defaultVoice.trim() ? { defaultVoice: form.defaultVoice.trim() } : {}),
+          ...(form.ttsPath.trim() ? { ttsPath: form.ttsPath.trim() } : {}),
+          ...(form.clonePath.trim() ? { clonePath: form.clonePath.trim() } : {}),
+        }
+      : {}),
   };
+}
+
+async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormState): Promise<void> {
+  if (!form.name.trim() || !form.baseUrl.trim() || !form.modelId.trim()) return;
+  const capabilitiesMeta = buildCapabilitiesMeta(form);
   if (props.channel) {
     await props.onUpdate(props.channel.id, {
       name: form.name.trim(), driver: form.driver, baseUrl: form.baseUrl.trim(), modelId: form.modelId.trim(),
@@ -193,8 +130,8 @@ async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormS
 }
 
 export function ChannelConfigDrawer(props: ChannelConfigDrawerProps) {
-  const [form, setForm] = useState<ChannelFormState>(() => toFormState(props.channel));
-  useEffect(() => { setForm(toFormState(props.channel)); }, [props.channel, props.open]);
+  const [form, setForm] = useState<ChannelFormState>(() => toChannelFormState(props.channel));
+  useEffect(() => { setForm(toChannelFormState(props.channel)); }, [props.channel, props.open]);
   const patch = (p: Partial<ChannelFormState>) => setForm((prev) => ({ ...prev, ...p }));
 
   return (
@@ -214,6 +151,7 @@ export function ChannelConfigDrawer(props: ChannelConfigDrawerProps) {
     >
       <ChannelTopFields form={form} isEditing={Boolean(props.channel)} onChange={patch} />
       {form.capability === 'VIDEO' && <VideoCapabilityChips form={form} onChange={patch} />}
+      {form.capability === 'AUDIO' && <AudioCapabilityFields form={form} onChange={patch} />}
       <ChannelEndpointFields form={form} maskedKey={props.channel?.apiKeyMask} onChange={patch} />
       {props.testResult && (
         <div className={`p-3 rounded-xl text-xs ${props.testResult.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>

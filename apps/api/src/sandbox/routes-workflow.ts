@@ -13,6 +13,7 @@ import {
 } from '@yusan/shared';
 import { z } from 'zod';
 import { AppError } from '../lib/errors.js';
+import { buildAttachmentDisposition, inferExtensionFromMime } from '../lib/http-media.js';
 import { parseBody } from '../plugins/auth-guard.js';
 import {
   requireSandboxAuth,
@@ -39,6 +40,69 @@ const PatchWfSchema = z.object({
   unseen: z.boolean().optional(),
   starred: z.boolean().optional(),
 });
+const DownloadQuerySchema = z.object({
+  type: z.enum(['video', 'cover']).default('video'),
+});
+
+function extractSandboxMediaId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = /\/api\/v1\/sandbox-media\/([a-zA-Z0-9_-]+)/.exec(url);
+  return match?.[1] ?? null;
+}
+
+function cleanupSandboxWorkflowMedia(store: SandboxStore, wf: SandboxWorkflow): void {
+  const candidates = new Set<string>();
+  const addUrl = (url: string | null | undefined) => {
+    const mediaId = extractSandboxMediaId(url);
+    if (mediaId) candidates.add(mediaId);
+  };
+  addUrl(wf.finalVideoUrl);
+  addUrl(wf.coverUrl);
+  for (const img of wf.generatedImages) addUrl(img.imageUrl);
+  for (const shot of wf.shots) {
+    addUrl(shot.videoUrl);
+    addUrl(shot.coverUrl);
+    addUrl(shot.audioUrl);
+  }
+  const retained = new Set<string>();
+  for (const asset of store.assets.values()) {
+    const id = extractSandboxMediaId(asset.publicUrl);
+    if (id) retained.add(id);
+  }
+  for (const other of store.workflows.values()) {
+    const vId = extractSandboxMediaId(other.finalVideoUrl);
+    const cId = extractSandboxMediaId(other.coverUrl);
+    if (vId) retained.add(vId);
+    if (cId) retained.add(cId);
+  }
+  for (const mediaId of candidates) {
+    if (!retained.has(mediaId)) store.media.delete(mediaId);
+  }
+}
+
+function handleSandboxDownload(store: SandboxStore, request: FastifyRequest, reply: FastifyReply) {
+  const { user } = requireSandboxAuth(store, request);
+  const { id } = parseBody(IdParamsSchema, request.params);
+  const { type } = parseBody(DownloadQuerySchema, request.query ?? {});
+  const wf = store.workflows.get(id);
+  if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
+  const isCover = type === 'cover';
+  const mediaId = extractSandboxMediaId(isCover ? wf.coverUrl : wf.finalVideoUrl);
+  const entry = mediaId ? store.media.get(mediaId) : null;
+  if (!entry) {
+    throw new AppError(
+      'ASSET_NOT_FOUND',
+      isCover ? '该作品暂无可下载的封面图。' : '该作品尚未生成可下载的成片视频。',
+    );
+  }
+  const ext = inferExtensionFromMime(entry.mimeType, isCover ? 'svg' : 'mp4');
+  return reply
+    .header('Content-Type', entry.mimeType)
+    .header('Content-Disposition', buildAttachmentDisposition(wf.title, ext))
+    .header('Content-Length', String(entry.buffer.length))
+    .header('Cache-Control', 'private, no-store')
+    .send(entry.buffer);
+}
 
 function handleListWorkflows(store: SandboxStore, request: FastifyRequest) {
   const { user } = requireSandboxAuth(store, request);
@@ -129,7 +193,7 @@ function createSandboxVideoItem(
     unseen: true, starred: false, templateId: plan.tpl.id,
     copyText: plan.copyText, copyHook: plan.copyHook,
     businessName: body.businessName ?? null, productHighlights: body.productHighlights ?? null,
-    promoHook: body.promoHook ?? null, selectedMenuItemIds: body.selectedMenuItemIds,
+    promoHook: body.promoHook ?? body.endingCardText ?? null, selectedMenuItemIds: body.selectedMenuItemIds,
     sourceAssetIds: body.sourceAssetIds, sourceAssets: plan.sourceAssets,
     voiceProfileId: body.voiceProfileId ?? null, subtitleConfig: body.subtitleConfig ?? null,
     vlmTags: plan.sourceAssets[0]?.vlmTags ?? null, visualPlan: plan.visualPlan,
@@ -210,8 +274,10 @@ export function registerSandboxWorkflowRoutes(app: FastifyInstance, store: Sandb
     const wf = store.workflows.get(id);
     if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
     store.workflows.delete(id);
+    cleanupSandboxWorkflowMedia(store, wf);
     return createSuccessResponse({ deleted: true });
   });
+  app.get('/api/v1/workflows/:id/download', (req, rep) => handleSandboxDownload(store, req, rep));
   app.get('/api/v1/workflows/:id/events', (req, rep) => handleSseEvents(store, req, rep));
   app.post('/api/v1/workflows/video', (req, rep) => handleGenerateVideo(store, req, rep));
   registerSandboxWorkflowCreativeRoutes(app, store);

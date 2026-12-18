@@ -44,6 +44,13 @@ async function handleUploadAsset(
   const queryRole =
     typeof query?.roleTag === 'string' && query.roleTag.trim() ? query.roleTag.trim() : null;
   const roleTag = (fieldRole ?? queryRole ?? 'MATERIAL').slice(0, 40);
+  const vlmTags =
+    uploaded.kind === 'IMAGE'
+      ? await services.creative.analyzeImageAsset(
+          { buffer, imageUrl: uploaded.publicUrl, mimeType: uploaded.mimeType },
+          roleTag,
+        )
+      : null;
   const asset = await services.prisma.mediaAsset.create({
     data: {
       userId: user.id,
@@ -54,6 +61,7 @@ async function handleUploadAsset(
       mimeType: uploaded.mimeType,
       sizeBytes: uploaded.sizeBytes,
       roleTag,
+      ...(vlmTags ? { vlmTags: toInputJson(vlmTags) } : {}),
     },
   });
   return reply.status(201).send(createSuccessResponse(mapAssetDto(asset)));

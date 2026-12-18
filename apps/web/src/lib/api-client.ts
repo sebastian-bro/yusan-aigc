@@ -141,3 +141,40 @@ export function createIdempotencyKey(prefix: string): string {
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   return `${prefix}-${rand}`;
 }
+
+export function parseDownloadFilename(disposition: string | null, fallback: string): string {
+  if (!disposition) return fallback;
+  const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition);
+  if (utf8Match?.[1]) {
+    try { return decodeURIComponent(utf8Match[1]); } catch { void 0; }
+  }
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  if (plainMatch?.[1]?.trim()) return plainMatch[1].trim();
+  return fallback;
+}
+
+export async function downloadAuthenticatedFile(path: string, fallbackFileName: string): Promise<void> {
+  const headers = buildAuthHeaders(undefined, false);
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(path), { method: 'GET', headers });
+  } catch {
+    throw new ApiClientError('SERVICE_UNAVAILABLE', 0, '文件下载连接中断，请检查网络后重试。');
+  }
+  if (!response.ok) {
+    let payload: unknown = null;
+    try { payload = await response.json(); } catch { payload = null; }
+    const code = payload ? extractErrorCode(payload, response.status) : mapHttpStatusToErrorCode(response.status);
+    throw new ApiClientError(code, response.status, getErrorMessageZh(code));
+  }
+  const blob = await response.blob();
+  const fileName = parseDownloadFilename(response.headers.get('Content-Disposition'), fallbackFileName);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

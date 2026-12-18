@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/auth.store';
 import { useThemeStore } from '../../stores/theme.store';
 import { notifyToast } from '../../stores/toast.store';
 import { UserSelfPurgeModal } from '../account/UserSelfPurgeModal';
+import { clearStudioDraft } from '../studio/studio-draft-storage';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { MobileBottomNav } from './MobileBottomNav';
 import { QuotaDetailModal } from './QuotaDetailModal';
@@ -22,7 +23,7 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
-function useSelfPurgeHandler(onClosed: () => void) {
+function useSelfPurgeHandler(userId: string, onClosed: () => void) {
   const queryClient = useQueryClient();
   const [purging, setPurging] = useState(false);
 
@@ -30,8 +31,12 @@ function useSelfPurgeHandler(onClosed: () => void) {
     setPurging(true);
     try {
       const res = await purgeApi.selfPurge({ mode: 'USER_SELF', password, confirmPhrase });
-      await queryClient.invalidateQueries({ queryKey: ['workflows'] });
-      await queryClient.invalidateQueries({ queryKey: ['assets'] });
+      clearStudioDraft(userId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['workflows'] }),
+        queryClient.invalidateQueries({ queryKey: ['assets'] }),
+        queryClient.invalidateQueries({ queryKey: ['voices'] }),
+      ]);
       onClosed();
       notifyToast('success', res.summaryZh);
     } catch (err) {
@@ -48,7 +53,7 @@ export function AppShell({ user, activeTab, onSelectTab, onLogout, children }: A
   const branding = useThemeStore((s) => s.branding);
   const version = useAuthStore((s) => s.bootstrap?.version ?? APP_VERSION);
   const [modal, setModal] = useState<'quota' | 'password' | 'purge' | null>(null);
-  const purge = useSelfPurgeHandler(() => setModal(null));
+  const purge = useSelfPurgeHandler(user.id, () => setModal(null));
 
   return (
     <div className="min-h-screen bg-canvas text-text-primary flex flex-col">

@@ -1,5 +1,5 @@
-// AI Copy-First drafting, dynamic VisualPlan polishing, and keyframe imaging via @yusan/ai-hub.
-import { AiHubRouter } from '@yusan/ai-hub';
+// AI VLM tagging, Copy-First drafting, LLM VisualPlan JSON refinement, and SSRF-safe keyframe storage.
+import { AiHubRouter, safeFetch, type ChannelConfig } from '@yusan/ai-hub';
 import type {
   AspectRatio,
   CompiledCopyDraft,
@@ -8,10 +8,24 @@ import type {
   VideoStructureMode,
   VisualPlan,
   VisualSegment,
+  VlmImageTags,
 } from '@yusan/shared';
 import { createMinimalValidPngBuffer } from '../lib/demo-pack.js';
+import { inferExtensionFromMime } from '../lib/http-media.js';
 import type { ChannelService } from './channel.service.js';
+import {
+  mapVlmResultToImageTags,
+  parseEnhancedVisualPlanResponse,
+} from './creative-parsers.js';
 import type { StoragePort } from './storage.service.js';
+
+const MAX_EXTERNAL_IMAGE_BYTES = 15 * 1024 * 1024;
+
+export interface CreativeServiceOptions {
+  createRouter?: (channels: readonly ChannelConfig[]) => AiHubRouter;
+  fetchImpl?: typeof fetch;
+  allowPrivateHosts?: boolean;
+}
 
 export function buildDefaultTrafficPack(
   title: string,
@@ -65,12 +79,47 @@ export function polishExistingVisualSegments(params: {
 }
 
 export class CreativeAssistService {
-  private readonly channels: ChannelService;
+  private readonly channels: Pick<ChannelService, 'getActiveHubChannels'>;
   private readonly storage: StoragePort;
+  private readonly createRouter: (channels: readonly ChannelConfig[]) => AiHubRouter;
+  private readonly fetchImpl?: typeof fetch;
+  private readonly allowPrivateHosts?: boolean;
 
-  constructor(channels: ChannelService, storage: StoragePort) {
+  constructor(
+    channels: Pick<ChannelService, 'getActiveHubChannels'>,
+    storage: StoragePort,
+    options: CreativeServiceOptions = {},
+  ) {
     this.channels = channels;
     this.storage = storage;
+    this.createRouter = options.createRouter ?? ((list) => new AiHubRouter({ channels: list }));
+    this.fetchImpl = options.fetchImpl;
+    this.allowPrivateHosts = options.allowPrivateHosts;
+  }
+
+  async analyzeImageAsset(
+    image: { buffer?: Buffer; imageUrl?: string; mimeType?: string },
+    roleTag?: string,
+  ): Promise<VlmImageTags | null> {
+    const vlmChannels = await this.channels.getActiveHubChannels('VLM');
+    if (vlmChannels.length === 0) return null;
+    const hasHttpUrl = Boolean(image.imageUrl && /^https?:\/\//i.test(image.imageUrl));
+    if (!image.buffer && !hasHttpUrl) return null;
+    const router = this.createRouter(vlmChannels);
+    try {
+      const res = await router.analyzeImage(
+        {},
+        {
+          ...(image.buffer
+            ? { imageBase64: image.buffer.toString('base64'), imageMimeType: image.mimeType ?? 'image/png' }
+            : { imageUrl: image.imageUrl }),
+          prompt: `请用中文 JSON 识别这张商业实拍素材（用途：${roleTag ?? '实拍主图'}）的品类、核心主体、主色调、场景光影、构图与可传播卖点。`,
+        },
+      );
+      return mapVlmResultToImageTags(res.data, roleTag);
+    } catch {
+      return null;
+    }
   }
 
   async enhanceCopyDraft(
@@ -79,7 +128,7 @@ export class CreativeAssistService {
   ): Promise<{ copyText: string; copyHook: string; trafficPack: TrafficPack }> {
     const llmChannels = await this.channels.getActiveHubChannels('LLM');
     if (llmChannels.length > 0) {
-      const router = new AiHubRouter({ channels: llmChannels });
+      const router = this.createRouter(llmChannels);
       try {
         const res = await router.completeText(
           {},
@@ -107,24 +156,27 @@ export class CreativeAssistService {
 
   async enhanceVisualPlan(bundle: CompiledVisualPlanBundle): Promise<VisualPlan> {
     const llmChannels = await this.channels.getActiveHubChannels('LLM');
-    if (llmChannels.length > 0) {
-      const router = new AiHubRouter({ channels: llmChannels });
-      try {
-        await router.completeText(
-          {},
-          {
-            messages: [
-              { role: 'system', content: bundle.systemPrompt },
-              { role: 'user', content: bundle.directorPrompt },
-            ],
-            temperature: 0.45,
-          },
-        );
-      } catch {
-        return bundle.visualPlan;
-      }
+    if (llmChannels.length === 0) return bundle.visualPlan;
+    const router = this.createRouter(llmChannels);
+    try {
+      const res = await router.completeText(
+        {},
+        {
+          responseFormat: 'json',
+          messages: [
+            { role: 'system', content: bundle.systemPrompt },
+            {
+              role: 'user',
+              content: `${bundle.directorPrompt}\n请严格返回 JSON：{"segments":[{"segmentIndex":1,"title":"","narration":"","visualPrompt":"","cameraHint":"","imagePrompt":""}]}`,
+            },
+          ],
+          temperature: 0.45,
+        },
+      );
+      return parseEnhancedVisualPlanResponse(res.data.content ?? '', bundle.visualPlan);
+    } catch {
+      return bundle.visualPlan;
     }
-    return bundle.visualPlan;
   }
 
   async generateKeyframeImage(
@@ -135,19 +187,11 @@ export class CreativeAssistService {
   ): Promise<string> {
     const imgChannels = await this.channels.getActiveHubChannels('IMAGE');
     if (imgChannels.length > 0) {
-      const router = new AiHubRouter({ channels: imgChannels });
+      const router = this.createRouter(imgChannels);
       try {
-        const res = await router.generateImage(
-          {},
-          { prompt, aspectRatio, referenceImageUrl, count: 1 },
-        );
-        const first = res.data.images[0];
-        if (first?.url) return first.url;
-        if (first?.base64) {
-          const buf = Buffer.from(first.base64, 'base64');
-          const saved = await this.storage.uploadValidatedAsset(userId, 'keyframe.png', buf);
-          return saved.publicUrl;
-        }
+        const res = await router.generateImage({}, { prompt, aspectRatio, referenceImageUrl, count: 1 });
+        const persisted = await this.persistGeneratedImage(userId, res.data.images[0]);
+        if (persisted) return persisted;
       } catch {
         const fallback = await this.storage.uploadValidatedAsset(
           userId,
@@ -163,5 +207,41 @@ export class CreativeAssistService {
       createMinimalValidPngBuffer(),
     );
     return saved.publicUrl;
+  }
+
+  private async persistGeneratedImage(
+    userId: string,
+    first: { url?: string; base64?: string; mimeType?: string } | undefined,
+  ): Promise<string | null> {
+    if (first?.url) {
+      if (first.url.startsWith('/api/v1/media/files/')) return first.url;
+      const downloaded = await safeFetch(first.url, {
+        maxResponseBytes: MAX_EXTERNAL_IMAGE_BYTES,
+        fetchImpl: this.fetchImpl,
+        allowPrivateHosts: this.allowPrivateHosts,
+      });
+      if (!downloaded.ok || downloaded.bodyBytes.byteLength === 0) {
+        throw new Error('Upstream image download failed');
+      }
+      const ext = inferExtensionFromMime(downloaded.headers.get('content-type') ?? '', 'png');
+      const saved = await this.storage.uploadValidatedAsset(
+        userId,
+        `keyframe.${ext}`,
+        Buffer.from(downloaded.bodyBytes),
+        MAX_EXTERNAL_IMAGE_BYTES,
+      );
+      return saved.publicUrl;
+    }
+    if (first?.base64) {
+      const ext = inferExtensionFromMime(first.mimeType ?? '', 'png');
+      const saved = await this.storage.uploadValidatedAsset(
+        userId,
+        `keyframe.${ext}`,
+        Buffer.from(first.base64, 'base64'),
+        MAX_EXTERNAL_IMAGE_BYTES,
+      );
+      return saved.publicUrl;
+    }
+    return null;
   }
 }

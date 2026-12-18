@@ -1,38 +1,27 @@
 // Step 4 workflow actions: cancel with auto-refund, multi-box segment refine, reroll, and viral fission.
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   compileAnnotationRefinePrompt,
   createSuccessResponse,
   RefineVideoShotInputSchema,
   RerollShotInputSchema,
   SubtitleConfigSchema,
-  ViralFissionInputSchema,
   VlmImageTagsSchema,
   type SubtitleConfig,
-  type ViralFissionInput,
 } from '@yusan/shared';
 import { z } from 'zod';
 import type { AppServices } from '../app-context.js';
 import { AppError } from '../lib/errors.js';
-import {
-  mapMenuItemDto,
-  mapWorkflowDetail,
-  mapWorkflowSummary,
-} from '../lib/mappers-workflow.js';
-import { toInputJson, toNullableInputJson } from '../lib/prisma.js';
+import { mapMenuItemDto, mapWorkflowDetail } from '../lib/mappers-workflow.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
-import {
-  buildShotRefinePayload,
-  buildShotRerollPayload,
-  buildViralFissionPayload,
-} from './workflow-payloads.js';
+import { registerWorkflowFissionRoutes } from './workflow-fission.routes.js';
+import { buildShotRefinePayload, buildShotRerollPayload } from './workflow-payloads.js';
 import {
   buildQueueContext,
   enqueueWithRefundGuard,
   extractExistingSegmentVideos,
   extractPlanSegments,
   resolveAspectRatio,
-  resolveStructureMode,
 } from './workflow-queue-builder.js';
 
 const IdParamsSchema = z.object({ id: z.string().min(1) });
@@ -202,86 +191,9 @@ async function handleSegmentReroll(services: AppServices, request: FastifyReques
   return createSuccessResponse(mapWorkflowDetail(updated, segCtx.assets));
 }
 
-async function createFissionVariant(
-  services: AppServices,
-  userId: string,
-  source: NonNullable<Awaited<ReturnType<AppServices['prisma']['workflow']['findFirst']>>>,
-  body: ViralFissionInput,
-  deps: {
-    assetIds: string[];
-    assets: Awaited<ReturnType<AppServices['prisma']['mediaAsset']['findMany']>>;
-    templateRow: Awaited<ReturnType<AppServices['prisma']['videoTemplate']['findUnique']>>;
-    voiceId?: string;
-    subtitleConfig: SubtitleConfig | null;
-  },
-  variantIndex: number,
-) {
-  const childKey = `${body.idempotencyKey}:v${variantIndex}`;
-  const ratio = resolveAspectRatio(source.aspectRatio);
-  const structureMode = resolveStructureMode(source.structureMode);
-  const child = await services.prisma.workflow.create({
-    data: {
-      userId, title: `${source.title} · 裂变版 #${variantIndex}`, status: 'QUEUED',
-      templateId: source.templateId, parentWorkflowId: source.id,
-      structureMode: source.structureMode, aspectRatio: source.aspectRatio,
-      clipDurationSec: source.clipDurationSec, targetDurationSec: source.targetDurationSec,
-      copyText: source.copyText, copyHook: source.copyHook,
-      voiceProfileId: source.voiceProfileId,
-      subtitleConfig: toNullableInputJson(deps.subtitleConfig),
-      videoCostCount: 1, businessName: source.businessName,
-      productHighlights: source.productHighlights, promoHook: source.promoHook,
-      sourceAssetIds: toInputJson(deps.assetIds), idempotencyKey: childKey,
-    },
-  });
-  const ctx = buildQueueContext({ workflowId: child.id, userId, idempotencyKey: childKey, reservedVideos: 1 });
-  const payload = buildViralFissionPayload({
-    ctx, sourceWorkflowId: source.id, variantIndex, variantCount: 1, variantWorkflowIds: [child.id],
-    varyHook: body.varyHook, varyCamera: body.varyCamera, varyStyle: body.varyStyle, varyVoiceover: body.varyVoiceover,
-    structureMode, aspectRatio: ratio, clipDurationSec: source.clipDurationSec,
-    assets: deps.assets, templateRow: deps.templateRow,
-    fallbackTemplate: { id: source.templateId ?? source.id, title: source.title, suggestedStructureMode: structureMode },
-    menuItems: [], copyText: source.copyText ?? undefined, businessName: source.businessName ?? undefined,
-    productHighlights: source.productHighlights ?? undefined, promoHook: source.promoHook ?? undefined,
-    voiceId: deps.voiceId, subtitleConfig: deps.subtitleConfig,
-  });
-  await enqueueWithRefundGuard(services, payload, 1);
-  return mapWorkflowSummary(child);
-}
-
-async function handleViralFission(services: AppServices, request: FastifyRequest, reply: FastifyReply) {
-  const { user } = await requireAuthenticatedUser(services, request);
-  const { id } = parseBody(IdParamsSchema, request.params);
-  const body = parseBody(ViralFissionInputSchema, request.body);
-  const source = await services.prisma.workflow.findFirst({ where: { id, userId: user.id } });
-  if (!source) throw new AppError('WORKFLOW_NOT_FOUND');
-  await services.quota.reserveVideos({
-    userId: user.id, workflowId: source.id,
-    idempotencyKey: `fission:${body.idempotencyKey}`, count: body.count,
-    reason: `同款裂变 ×${body.count}：${source.title}`,
-  });
-  const sourceIds = z.array(z.string()).safeParse(source.sourceAssetIds);
-  const assetIds = sourceIds.success ? sourceIds.data : [];
-  const [assets, templateRow, voiceSub] = await Promise.all([
-    assetIds.length > 0 ? services.prisma.mediaAsset.findMany({ where: { id: { in: assetIds }, userId: user.id } }) : Promise.resolve([]),
-    source.templateId ? services.prisma.videoTemplate.findUnique({ where: { id: source.templateId } }) : Promise.resolve(null),
-    resolveVoiceAndSubtitle(services, user.id, source),
-  ]);
-  const children = [];
-  for (let i = 1; i <= body.count; i += 1) {
-    children.push(
-      await createFissionVariant(
-        services, user.id, source, body,
-        { assetIds, assets, templateRow, voiceId: voiceSub.voiceId, subtitleConfig: voiceSub.subtitleConfig },
-        i,
-      ),
-    );
-  }
-  return reply.status(201).send(createSuccessResponse(children));
-}
-
 export function registerWorkflowActionRoutes(app: FastifyInstance, services: AppServices): void {
   app.post('/api/v1/workflows/:id/cancel', (req) => handleCancelWorkflow(services, req));
   app.post('/api/v1/workflows/:id/shots/:segmentIndex/refine', (req) => handleSegmentRefine(services, req));
   app.post('/api/v1/workflows/:id/shots/:segmentIndex/reroll', (req) => handleSegmentReroll(services, req));
-  app.post('/api/v1/workflows/:id/fission', (req, rep) => handleViralFission(services, req, rep));
+  registerWorkflowFissionRoutes(app, services);
 }

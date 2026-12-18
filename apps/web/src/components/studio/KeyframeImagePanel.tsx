@@ -21,8 +21,8 @@ function ImageCandidateCard(props: {
 }) {
   return (
     <div className={`rounded-xl overflow-hidden border transition-all bg-surface ${props.img.selected ? 'border-primary ring-2 ring-primary' : 'border-border-subtle hover:border-border-strong'}`}>
-      <button type="button" onClick={props.onSelect} className="relative block w-full aspect-[9/16] bg-muted overflow-hidden cursor-pointer">
-        <img src={props.img.imageUrl} alt={`第${props.img.segmentIndex}段首帧图`} loading="lazy" className="w-full h-full object-cover" />
+      <button type="button" onClick={props.onSelect} className="relative block w-full h-[200px] bg-stage overflow-hidden cursor-pointer">
+        <img src={props.img.imageUrl} alt={`第${props.img.segmentIndex}段首帧图`} loading="lazy" className="w-full h-full object-contain" />
         {props.img.selected && (
           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-primary text-primary-fg text-[10px] font-semibold inline-flex items-center gap-1">
             <CheckCircle2 className="h-3 w-3" />已选首帧

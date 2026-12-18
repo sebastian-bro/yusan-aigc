@@ -1,7 +1,7 @@
 // SSRF-protected upstream AI media downloader and user-scoped S3/MinIO persister.
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { safeFetch, type DnsLookupFn } from '@yusan/ai-hub';
 import type { WorkerS3Config } from './config.js';
 
@@ -65,6 +65,8 @@ export interface MediaPersister {
   downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void>;
 }
 
+const SAME_ORIGIN_MEDIA_PREFIX = '/api/v1/media/files/';
+
 export interface S3PutClient {
   putObject(input: {
     bucket: string;
@@ -72,6 +74,7 @@ export interface S3PutClient {
     body: Buffer;
     contentType: string;
   }): Promise<void>;
+  getObject?(input: { bucket: string; key: string }): Promise<Buffer>;
 }
 
 export interface S3MediaPersisterOptions {
@@ -136,6 +139,13 @@ function createDefaultS3PutClient(config: WorkerS3Config): S3PutClient {
         }),
       );
     },
+    async getObject({ bucket, key }) {
+      const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!res.Body) {
+        throw new Error(`Object storage returned empty body for key: ${key}`);
+      }
+      return Buffer.from(await res.Body.transformToByteArray());
+    },
   };
 }
 
@@ -174,11 +184,23 @@ export class S3MediaPersister implements MediaPersister {
     try {
       const target = new URL(rawUrl);
       const endpointOrigin = new URL(this.s3.endpoint).origin;
-      const publicOrigin = new URL(this.s3.publicUrl).origin;
-      return target.origin === endpointOrigin || target.origin === publicOrigin;
+      if (target.origin === endpointOrigin) {
+        return true;
+      }
+      const trimmedPublic = this.s3.publicUrl.trim();
+      return trimmedPublic.length > 0 && target.origin === new URL(trimmedPublic).origin;
     } catch {
       return false;
     }
+  }
+
+  private buildPublicMediaUrl(storageKey: string): string {
+    const base = this.s3.publicUrl.trim().replace(/\/+$/, '');
+    if (base.length === 0) {
+      return `${SAME_ORIGIN_MEDIA_PREFIX}${storageKey}`;
+    }
+    const bucketSuffix = `/${this.s3.bucket}`;
+    return base.endsWith(bucketSuffix) ? `${base}/${storageKey}` : `${base}${bucketSuffix}/${storageKey}`;
   }
 
   private async fetchBytes(
@@ -249,16 +271,27 @@ export class S3MediaPersister implements MediaPersister {
       body: params.buffer,
       contentType,
     });
-    const base = this.s3.publicUrl.replace(/\/+$/, '');
     return {
       storageKey,
-      publicUrl: `${base}/${storageKey}`,
+      publicUrl: this.buildPublicMediaUrl(storageKey),
       contentType,
       sizeBytes: params.buffer.byteLength,
     };
   }
 
   async downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void> {
+    if (url.startsWith(SAME_ORIGIN_MEDIA_PREFIX)) {
+      const storageKey = url.slice(SAME_ORIGIN_MEDIA_PREFIX.length).replace(/^\/+/, '');
+      if (storageKey.length === 0 || storageKey.includes('..') || storageKey.includes('\\')) {
+        throw new Error('Invalid same-origin storage key');
+      }
+      if (!this.putClient.getObject) {
+        throw new Error('Storage client does not support reading same-origin media keys');
+      }
+      const buffer = await this.putClient.getObject({ bucket: this.s3.bucket, key: storageKey });
+      await writeFile(targetPath, buffer);
+      return;
+    }
     const { buffer } = await this.fetchBytes(url, true, signal);
     await writeFile(targetPath, buffer);
   }

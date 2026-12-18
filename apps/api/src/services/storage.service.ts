@@ -10,6 +10,7 @@ import {
 } from '@aws-sdk/client-s3';
 import type { AssetKind } from '@yusan/shared';
 import { AppError } from '../lib/errors.js';
+import { inferMimeTypeFromPath } from '../lib/http-media.js';
 import {
   buildSafeStorageKey,
   validateLogoBuffer,
@@ -25,6 +26,11 @@ export interface UploadedObjectResult {
   safeFileName: string;
 }
 
+export interface StoredObjectPayload {
+  buffer: Buffer;
+  contentType: string;
+}
+
 export interface StoragePort {
   uploadValidatedAsset(
     userId: string,
@@ -34,6 +40,7 @@ export interface StoragePort {
   ): Promise<UploadedObjectResult>;
   uploadValidatedLogo(fileName: string, buffer: Buffer): Promise<UploadedObjectResult>;
   getObjectBuffer(storageKey: string): Promise<Buffer>;
+  getObjectWithMeta(storageKey: string): Promise<StoredObjectPayload>;
   deleteKey(storageKey: string): Promise<void>;
   deletePrefix(prefix: string): Promise<number>;
 }
@@ -57,7 +64,7 @@ export class S3StorageService implements StoragePort {
 
   constructor(config: S3StorageConfig) {
     this.bucket = config.bucket;
-    this.publicBaseUrl = config.publicUrl.replace(/\/+$/, '');
+    this.publicBaseUrl = config.publicUrl.trim().replace(/\/+$/, '');
     this.uploadMaxBytes = config.uploadMaxBytes;
     this.client = new S3Client({
       endpoint: config.endpoint,
@@ -65,6 +72,13 @@ export class S3StorageService implements StoragePort {
       forcePathStyle: config.forcePathStyle,
       credentials: { accessKeyId: config.accessKey, secretAccessKey: config.secretKey },
     });
+  }
+
+  private buildPublicUrl(storageKey: string): string {
+    if (this.publicBaseUrl.length === 0) {
+      return `/api/v1/media/files/${storageKey}`;
+    }
+    return `${this.publicBaseUrl}/${this.bucket}/${storageKey}`;
   }
 
   async uploadValidatedAsset(
@@ -81,7 +95,7 @@ export class S3StorageService implements StoragePort {
     return {
       kind: validated.kind,
       storageKey,
-      publicUrl: `${this.publicBaseUrl}/${this.bucket}/${storageKey}`,
+      publicUrl: this.buildPublicUrl(storageKey),
       mimeType: validated.mimeType,
       sizeBytes: validated.sizeBytes,
       safeFileName: validated.safeFileName,
@@ -97,20 +111,31 @@ export class S3StorageService implements StoragePort {
     return {
       kind: 'IMAGE',
       storageKey,
-      publicUrl: `${this.publicBaseUrl}/${this.bucket}/${storageKey}`,
+      publicUrl: this.buildPublicUrl(storageKey),
       mimeType: validated.mimeType,
       sizeBytes: validated.sizeBytes,
       safeFileName: validated.safeFileName,
     };
   }
 
-  async getObjectBuffer(storageKey: string): Promise<Buffer> {
-    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: storageKey }));
+  async getObjectWithMeta(storageKey: string): Promise<StoredObjectPayload> {
+    let result;
+    try {
+      result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: storageKey }));
+    } catch {
+      throw new AppError('ASSET_NOT_FOUND', '对象存储中未找到对应媒体文件。');
+    }
     if (!result.Body) {
       throw new AppError('ASSET_NOT_FOUND', '对象存储中未找到对应媒体文件。');
     }
     const bytes = await result.Body.transformToByteArray();
-    return Buffer.from(bytes);
+    const contentType = result.ContentType?.trim() || inferMimeTypeFromPath(storageKey);
+    return { buffer: Buffer.from(bytes), contentType };
+  }
+
+  async getObjectBuffer(storageKey: string): Promise<Buffer> {
+    const payload = await this.getObjectWithMeta(storageKey);
+    return payload.buffer;
   }
 
   async deleteKey(storageKey: string): Promise<void> {

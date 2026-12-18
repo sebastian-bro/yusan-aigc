@@ -1,13 +1,16 @@
-// Step 1 Copy-First editor allowing users to type/paste copy directly or AI generate/polish/rewrite (FREE).
-import type { TrafficPack } from '@yusan/shared';
-import { Copy, FileText, RefreshCw, Save, Wand2 } from 'lucide-react';
+// Step 1 Copy-First editor with live spoken-duration gauge and FREE AI generate/polish/rewrite actions.
+import type { TrafficPack, VideoStructureMode } from '@yusan/shared';
+import { Clock, Copy, FileText, RefreshCw, Save, Wand2 } from 'lucide-react';
 import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { estimateCopyDuration } from './studio-helpers';
 
 export interface CopyFirstPanelProps {
   copyText: string;
   copyHook: string;
+  targetDurationSec: number;
+  structureMode: VideoStructureMode;
   trafficPack: TrafficPack | null;
   hasWorkflow: boolean;
   copyDirty: boolean;
@@ -50,33 +53,36 @@ function TrafficPackBox(props: {
   );
 }
 
+function CopyActionHeader(props: {
+  hasCopy: boolean; hasWorkflow: boolean; copyDirty: boolean;
+  busyMode: CopyFirstPanelProps['busyMode'];
+  onGenerateCopy: CopyFirstPanelProps['onGenerateCopy'];
+  onSaveCopy: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-text-primary">核心文案 / 口播脚本（先定文案，不碰分镜）</h3>
+        <Badge tone="success">不扣视频次数</Badge>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button variant="secondary" size="sm" loading={props.busyMode === 'GENERATE'} icon={<FileText className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('GENERATE')}>AI 生成完整文案（不扣次数）</Button>
+        <Button variant="outline" size="sm" disabled={!props.hasCopy} loading={props.busyMode === 'POLISH'} icon={<Wand2 className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('POLISH')}>AI 润色当前文案</Button>
+        <Button variant="outline" size="sm" disabled={!props.hasCopy} loading={props.busyMode === 'REWRITE'} icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('REWRITE')}>换一版重写</Button>
+        {props.hasWorkflow && props.copyDirty && props.hasCopy && (
+          <Button variant="ghost" size="sm" loading={props.busyMode === 'SAVE'} icon={<Save className="h-3.5 w-3.5" />} onClick={props.onSaveCopy}>保存手改文案</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function CopyFirstPanel(props: CopyFirstPanelProps) {
   const hasCopy = props.copyText.trim().length > 0;
+  const gauge = estimateCopyDuration(props.copyText, props.targetDurationSec, props.structureMode);
   return (
     <section className="space-y-3 pt-4 border-t border-border-subtle">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-text-primary">核心文案 / 口播脚本（先定文案，不碰分镜）</h3>
-          <Badge tone="success">不扣视频次数</Badge>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button variant="secondary" size="sm" loading={props.busyMode === 'GENERATE'} icon={<FileText className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('GENERATE')}>
-            AI 生成完整文案（不扣次数）
-          </Button>
-          <Button variant="outline" size="sm" disabled={!hasCopy} loading={props.busyMode === 'POLISH'} icon={<Wand2 className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('POLISH')}>
-            AI 润色当前文案
-          </Button>
-          <Button variant="outline" size="sm" disabled={!hasCopy} loading={props.busyMode === 'REWRITE'} icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => props.onGenerateCopy('REWRITE')}>
-            换一版重写
-          </Button>
-          {props.hasWorkflow && props.copyDirty && hasCopy && (
-            <Button variant="ghost" size="sm" loading={props.busyMode === 'SAVE'} icon={<Save className="h-3.5 w-3.5" />} onClick={props.onSaveCopy}>
-              保存手改文案
-            </Button>
-          )}
-        </div>
-      </div>
-
+      <CopyActionHeader hasCopy={hasCopy} hasWorkflow={props.hasWorkflow} copyDirty={props.copyDirty} busyMode={props.busyMode} onGenerateCopy={props.onGenerateCopy} onSaveCopy={props.onSaveCopy} />
       <textarea
         rows={5}
         value={props.copyText}
@@ -84,19 +90,17 @@ export function CopyFirstPanel(props: CopyFirstPanelProps) {
         placeholder="在这里直接输入或粘贴你的口播文案、产品卖点或视频创意；也可以留空直接点上方「AI 生成完整文案」由 AI 帮你写好..."
         className="w-full p-3.5 rounded-2xl bg-elevated border border-border-subtle text-xs leading-relaxed text-text-primary focus:outline-none focus:ring-2 focus:ring-ring"
       />
-
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-elevated/80 border border-border-subtle text-[11px]">
+        <span className="inline-flex items-center gap-1.5 text-text-secondary font-medium">
+          <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span>{gauge.charCount > 0 ? gauge.labelZh : `当前 0 字 · 建议按当前 ${props.targetDurationSec}s 准备约 ${Math.round(props.targetDurationSec * 4.2)} 字口播`}</span>
+        </span>
+        {gauge.charCount > 0 && <Badge tone={gauge.overTarget ? 'warning' : 'success'}>{gauge.hintZh}</Badge>}
+      </div>
       {hasCopy && (
-        <input
-          value={props.copyHook}
-          onChange={(e) => props.onChangeCopyHook(e.target.value)}
-          placeholder="开场金句 / 核心钩子（选填，用于强化前几秒留人）"
-          className="w-full h-9 px-3.5 rounded-xl bg-elevated border border-border-subtle text-xs text-text-secondary focus:outline-none focus:ring-2 focus:ring-ring"
-        />
+        <input value={props.copyHook} onChange={(e) => props.onChangeCopyHook(e.target.value)} placeholder="开场金句 / 核心钩子（选填，用于强化前几秒留人）" className="w-full h-9 px-3.5 rounded-xl bg-elevated border border-border-subtle text-xs text-text-secondary focus:outline-none focus:ring-2 focus:ring-ring" />
       )}
-
-      {props.trafficPack && (
-        <TrafficPackBox pack={props.trafficPack} onUpdateTitle={props.onUpdateTitle} onUpdatePinnedHook={props.onUpdatePinnedHook} />
-      )}
+      {props.trafficPack && <TrafficPackBox pack={props.trafficPack} onUpdateTitle={props.onUpdateTitle} onUpdatePinnedHook={props.onUpdatePinnedHook} />}
     </section>
   );
 }

@@ -19,7 +19,7 @@ import type {
 } from '../services/queue-contracts.js';
 import { toQueueSourceAssets, toQueueTemplate } from './workflow-queue-builder.js';
 
-export function buildVideoGeneratePayload(input: {
+export interface VideoGeneratePayloadInput {
   ctx: QueueExecutionContext;
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
@@ -41,8 +41,12 @@ export function buildVideoGeneratePayload(input: {
   enableSubtitle: boolean;
   voiceId?: string;
   subtitleConfig?: SubtitleConfig | null;
+  bgmUrl?: string;
+  endingCardText?: string;
   variationSeed?: number;
-}): VideoGenerateQueuePayload {
+}
+
+export function buildVideoGeneratePayload(input: VideoGeneratePayloadInput): VideoGenerateQueuePayload {
   return {
     ...input.ctx,
     jobType: 'video_generate',
@@ -66,6 +70,8 @@ export function buildVideoGeneratePayload(input: {
     generateKeyframes: false,
     ...(input.voiceId ? { voiceId: input.voiceId } : {}),
     ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
+    ...(input.bgmUrl ? { bgmUrl: input.bgmUrl } : {}),
+    ...(input.endingCardText ? { endingCardText: input.endingCardText } : {}),
     ...(input.variationSeed !== undefined ? { variationSeed: input.variationSeed } : {}),
   };
 }

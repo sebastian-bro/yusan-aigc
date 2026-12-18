@@ -108,7 +108,7 @@ function buildVideoWorkflowData(
     copyHook: resolved.copyHook,
     businessName: body.businessName ?? null,
     productHighlights: body.productHighlights ?? null,
-    promoHook: body.promoHook ?? null,
+    promoHook: body.promoHook ?? body.endingCardText ?? null,
     sourceAssetIds: toInputJson(body.sourceAssetIds),
     selectedMenuItemIds: toInputJson(body.selectedMenuItemIds),
     voiceProfileId: resolved.voiceProfile?.id ?? null,
@@ -155,6 +155,7 @@ async function createAndEnqueueBatchItem(
     selectedSegmentImageUrls: body.selectedSegmentImageUrls, trafficPack: resolved.trafficPack,
     enableAudio: body.enableAudio, enableSubtitle: body.enableSubtitle,
     voiceId: resolved.voiceProfile?.providerVoiceId, subtitleConfig: body.subtitleConfig ?? null,
+    bgmUrl: body.bgmUrl ?? undefined, endingCardText: body.endingCardText ?? undefined,
     variationSeed: index > 1 ? index : undefined,
   });
   await enqueueWithRefundGuard(services, payload, unitCost);

@@ -108,8 +108,14 @@ export interface WorkflowStateStore {
 }
 
 export interface QuotaCallback {
-  commit(userId: string, videoCount: number, workflowId: string): Promise<void>;
-  refund(userId: string, videoCount: number, workflowId: string, reason: string): Promise<void>;
+  commit(userId: string, videoCount: number, workflowId: string, idempotencyKey?: string): Promise<void>;
+  refund(
+    userId: string,
+    videoCount: number,
+    workflowId: string,
+    reason: string,
+    idempotencyKey?: string,
+  ): Promise<void>;
 }
 
 export interface PostProdComposeInput {

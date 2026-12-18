@@ -112,6 +112,32 @@ export function reindexSegments(segments: readonly VisualSegment[]): VisualSegme
   return segments.map((seg, idx) => ({ ...seg, segmentIndex: idx + 1 }));
 }
 
+export interface CopyDurationEstimate {
+  charCount: number;
+  estimatedSec: number;
+  overTarget: boolean;
+  labelZh: string;
+  hintZh: string;
+}
+
+export function estimateCopyDuration(
+  copyText: string,
+  targetDurationSec: number,
+  structureMode: 'SINGLE_CLIP' | 'MULTI_SEGMENT',
+): CopyDurationEstimate {
+  const charCount = copyText.replace(/\s+/g, '').length;
+  const estimatedSec = charCount === 0 ? 0 : Math.max(1, Math.round(charCount / 4.5));
+  const safeLimit = Math.max(targetDurationSec + 2, Math.round(targetDurationSec * 1.25));
+  const overTarget = charCount > 0 && estimatedSec > safeLimit;
+  const labelZh = `当前 ${charCount} 字 · 预计口播约 ${estimatedSec} 秒`;
+  const hintZh = overTarget
+    ? structureMode === 'SINGLE_CLIP'
+      ? `略长于当前 ${targetDurationSec}s，建议精简文案或切多段拆镜`
+      : `略长于当前 ${targetDurationSec}s，建议精简文案或增加分段`
+    : '节奏匹配';
+  return { charCount, estimatedSec, overTarget, labelZh, hintZh };
+}
+
 export function inferCompletedStages(
   copyText: string,
   segments: readonly VisualSegment[],

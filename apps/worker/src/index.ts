@@ -110,6 +110,17 @@ export {
   type WorkflowOrchestratorDeps,
 } from './orchestrator/workflow-orchestrator.js';
 export {
+  createPrismaChannelLoader,
+  createPrismaQuotaCallback,
+  createPrismaWorkflowStateStore,
+  type GenerationJobCreatePayload,
+  type PrismaAiChannelRow,
+  type PrismaUserQuotaRow,
+  type WorkerPrismaLike,
+  type WorkerPrismaTxLike,
+  type WorkflowUpdatePayload,
+} from './prisma-adapters.js';
+export {
   PROGRESS_STAGE_LABELS,
   ProgressBus,
   type ProgressBusOptions,

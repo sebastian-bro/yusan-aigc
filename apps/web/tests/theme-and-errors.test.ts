@@ -20,13 +20,15 @@ import {
   TEMPLATE_CATEGORY_TABS,
   TEMPLATE_CATEGORY_ZH,
   createNewSegment,
+  estimateCopyDuration,
   extractSelectedSegmentImageMap,
   matchesTemplateCategory,
   reindexSegments,
   resolveSafeVideoSpecs,
 } from '../src/components/studio/studio-helpers';
+import { buildStudioDraftKey, clearStudioDraft, loadStudioDraft, saveStudioDraft } from '../src/components/studio/studio-draft-storage';
 import { DEFAULT_MENU_GROUPS, DEFAULT_TEMPLATES } from '../src/lib/default-catalog';
-import { buildApiUrl } from '../src/lib/api-client';
+import { buildApiUrl, parseDownloadFilename } from '../src/lib/api-client';
 import {
   ApiClientError,
   extractErrorCode,
@@ -197,5 +199,40 @@ describe('wav-recorder PCM encoding & subtitle presets', () => {
     expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({ BOTTOM_SAFE: 22, LOWER_MID: 35, CENTER: 50, TOP_SAFE: 74 });
     expect(getErrorMessageZh('VOICE_CLONE_FAILED')).toContain('声音克隆失败');
     expect(getErrorMessageZh('VOICE_NOT_FOUND')).toContain('克隆音色');
+  });
+});
+
+describe('copy duration gauge, download filename parser, and draft storage', () => {
+  it('estimates spoken duration accurately and flags over-length copy', () => {
+    const ok = estimateCopyDuration('现切鲜毛肚，九块九限时团购！', 5, 'SINGLE_CLIP');
+    expect(ok.charCount).toBe(14);
+    expect(ok.estimatedSec).toBe(3);
+    expect(ok.overTarget).toBe(false);
+    expect(ok.hintZh).toBe('节奏匹配');
+
+    const longCopy = '今天来我们春熙路老灶火锅，手切鲜毛肚和现炒牛油锅底全部新鲜现做，现在点击左下角九块九团购券，到店直接核销，超值划算欢迎品尝！';
+    const warn = estimateCopyDuration(longCopy, 5, 'SINGLE_CLIP');
+    expect(warn.overTarget).toBe(true);
+    expect(warn.hintZh).toContain('切多段拆镜');
+  });
+
+  it('parses UTF-8 Content-Disposition filenames and persists per-user drafts safely', () => {
+    expect(parseDownloadFilename("attachment; filename=\"clip.mp4\"; filename*=UTF-8''%E7%81%AB%E9%94%85%E6%88%90%E7%89%87.mp4", 'fallback.mp4')).toBe('火锅成片.mp4');
+    expect(parseDownloadFilename('attachment; filename="demo-cover.png"', 'fallback.png')).toBe('demo-cover.png');
+    expect(parseDownloadFilename(null, 'fallback.mp4')).toBe('fallback.mp4');
+
+    const bag = new Map<string, string>();
+    const stubStorage = {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => { bag.set(k, v); },
+      removeItem: (k: string) => { bag.delete(k); },
+    };
+    Object.defineProperty(globalThis, 'localStorage', { value: stubStorage, configurable: true });
+    expect(buildStudioDraftKey('u-1')).toBe('yusan_studio_draft:u-1');
+    saveStudioDraft('u-1', { copyText: '草稿文案', enableEndingCard: true, endingCardText: '限时福利' });
+    expect(loadStudioDraft('u-1')?.copyText).toBe('草稿文案');
+    expect(loadStudioDraft('u-2')).toBeNull();
+    clearStudioDraft('u-1');
+    expect(loadStudioDraft('u-1')).toBeNull();
   });
 });

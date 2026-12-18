@@ -23,8 +23,13 @@ import type {
   WorkflowDetail,
   WorkflowSummary,
 } from '@yusan/shared';
-import { apiRequest, apiUpload } from './api-client';
+import { apiRequest, apiUpload, downloadAuthenticatedFile } from './api-client';
 import type { HealthStatusResponse, QuotaOverviewResponse } from './api-types';
+
+function sanitizeDownloadBase(title: string, fallback: string): string {
+  const cleaned = title.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return cleaned || fallback;
+}
 
 export const publicApi = {
   getBootstrap: () => apiRequest<PublicBootstrapConfig>('/v1/bootstrap'),
@@ -117,6 +122,10 @@ export const workflowApi = {
       method: 'POST',
       body: input,
     }),
+  downloadVideo: (workflowId: string, title = 'yusan-video') =>
+    downloadAuthenticatedFile(`/v1/workflows/${workflowId}/download`, `${sanitizeDownloadBase(title, 'yusan-video')}.mp4`),
+  downloadCover: (workflowId: string, title = 'yusan-cover') =>
+    downloadAuthenticatedFile(`/v1/workflows/${workflowId}/download?type=cover`, `${sanitizeDownloadBase(title, 'yusan-cover')}-cover.png`),
 };
 
 export const quotaApi = {

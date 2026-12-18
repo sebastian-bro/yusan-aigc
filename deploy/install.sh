@@ -120,7 +120,7 @@ collect_storage_config() {
     S3_BUCKET="yusan-media"
     S3_ENDPOINT="http://localhost:${MINIO_API_PORT}"
     S3_INTERNAL_ENDPOINT="http://minio:9000"
-    S3_PUBLIC_URL="http://${SERVER_IP}:${MINIO_API_PORT}/${S3_BUCKET}"
+    S3_PUBLIC_URL=""
     S3_ACCESS_KEY="${MINIO_ROOT_USER}"
     S3_SECRET_KEY="${MINIO_ROOT_PASSWORD}"
     S3_FORCE_PATH_STYLE="true"

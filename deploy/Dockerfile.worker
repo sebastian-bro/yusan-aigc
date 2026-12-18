@@ -21,7 +21,10 @@ COPY packages/ai-hub ./packages/ai-hub
 COPY apps/api/prisma ./apps/api/prisma
 COPY apps/worker ./apps/worker
 
-RUN if [ -f apps/api/prisma/schema.prisma ]; then pnpm --filter ./apps/api exec prisma generate; fi \
+RUN if [ -f apps/api/prisma/schema.prisma ]; then \
+      pnpm --filter ./apps/api exec prisma generate \
+      && node -e "const fs=require('fs'),path=require('path');const apiNm=path.resolve(path.dirname(require.resolve('@prisma/client/package.json',{paths:['/app/apps/api']})),'..','..');const workerNm=path.resolve(path.dirname(require.resolve('@prisma/client/package.json',{paths:['/app/apps/worker']})),'..','..');if(apiNm!==workerNm&&fs.existsSync(path.join(apiNm,'.prisma'))){fs.cpSync(path.join(apiNm,'.prisma'),path.join(workerNm,'.prisma'),{recursive:true,force:true});}"; \
+    fi \
     && pnpm --filter ./apps/worker... build \
     && mkdir -p packages/shared/node_modules packages/ai-hub/node_modules apps/worker/node_modules apps/api/prisma
 

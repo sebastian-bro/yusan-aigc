@@ -123,6 +123,8 @@ export const GenerateVideoInputSchema = z.object({
   enableSubtitle: z.boolean().default(true),
   voiceProfileId: z.string().nullable().optional().default(null),
   subtitleConfig: SubtitleConfigSchema.nullable().optional().default(null),
+  bgmUrl: MediaUrlSchema.nullable().optional(),
+  endingCardText: z.string().trim().max(80).nullable().optional(),
   idempotencyKey: z.string().trim().min(8).max(120),
 });
 export type GenerateVideoInput = z.infer<typeof GenerateVideoInputSchema>;

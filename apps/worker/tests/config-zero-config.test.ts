@@ -19,7 +19,8 @@ describe('parseWorkerConfig zero-config boot', () => {
       expect(first.bullPrefix).toBe('yusan:bull');
       expect(first.s3.endpoint).toBe('http://127.0.0.1:19000');
       expect(first.s3.bucket).toBe('yusan-media');
-      expect(first.s3.publicUrl).toBe('http://127.0.0.1:19000/yusan-media');
+      expect(first.s3.publicUrl).toBe('');
+      expect(first.databaseUrl).toBeUndefined();
       expect(first.ffmpegPath).toBe('ffmpeg');
       expect(first.ffprobePath).toBe('ffprobe');
 
@@ -47,10 +48,12 @@ describe('parseWorkerConfig zero-config boot', () => {
         NODE_ENV: 'production',
         DATA_DIR: tempDir,
         ENCRYPTION_MASTER_KEY: explicitKey,
+        DATABASE_URL: 'postgresql://yusan:secret@postgres:5432/yusan_ai',
         S3_SECRET_KEY: 'mock-prod-storage-secret-value',
       });
       expect(prod.masterKeySource).toBe('env');
       expect(prod.encryptionMasterKey).toBe(explicitKey);
+      expect(prod.databaseUrl).toBe('postgresql://yusan:secret@postgres:5432/yusan_ai');
       expect(prod.s3.secretKey).toBe('mock-prod-storage-secret-value');
 
       expect(() =>

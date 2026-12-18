@@ -2,7 +2,6 @@
 import type {
   AspectRatio,
   SubtitleConfig,
-  TrafficPack,
   VideoStructureMode,
   VideoTemplate,
   VisualSegment,
@@ -12,8 +11,6 @@ import type {
 import {
   CheckCircle2,
   Clapperboard,
-  Copy,
-  Download,
   Film,
   Loader2,
   RotateCcw,
@@ -21,9 +18,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { PublishPackPanel } from '../works/PublishPackPanel';
 
 export interface LiveDeliveryPanelProps {
   template: VideoTemplate;
@@ -165,28 +162,6 @@ function LiveProgressCard(props: { progress: number; messageZh: string; cancelli
   );
 }
 
-function DeliveryTrafficPackCard({ pack }: { pack: TrafficPack }) {
-  const copyPack = () => {
-    const text = `${pack.viralTitles.join('\n')}\n${pack.cityHashtags.join(' ')}\n置顶评论：${pack.pinnedCommentHook}`;
-    void navigator.clipboard?.writeText(text);
-    notifyToast('success', '发布流量包文案已复制');
-  };
-  return (
-    <div className="p-3 rounded-xl bg-elevated border border-border-subtle space-y-2 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold text-text-primary">发布流量包</span>
-        <Button variant="ghost" size="sm" icon={<Copy className="h-3 w-3" />} onClick={copyPack}>复制全部</Button>
-      </div>
-      <ul className="space-y-1 text-text-secondary">
-        {pack.viralTitles.slice(0, 3).map((t, i) => (<li key={i} className="line-clamp-1">{i + 1}. {t}</li>))}
-      </ul>
-      <div className="flex flex-wrap gap-1">
-        {pack.cityHashtags.slice(0, 5).map((tag) => (<Badge key={tag} tone="neutral">{tag}</Badge>))}
-      </div>
-    </div>
-  );
-}
-
 function CompletedDeliveryCard(props: {
   workflow: WorkflowDetail; fissionBusy: boolean; onOpenRefine: () => void; onRunFission: () => void; onResetPreview: () => void;
 }) {
@@ -206,12 +181,17 @@ function CompletedDeliveryCard(props: {
           </div>
         )}
       </div>
-      {workflow.trafficPack && <DeliveryTrafficPackCard pack={workflow.trafficPack} />}
-      <div className="grid grid-cols-2 gap-2">
+      <PublishPackPanel
+        workflowId={workflow.id}
+        title={workflow.title}
+        hasVideo={Boolean(workflow.finalVideoUrl)}
+        hasCover={Boolean(workflow.coverUrl)}
+        trafficPack={workflow.trafficPack ?? null}
+      />
+      <div className="grid grid-cols-3 gap-2">
         <Button size="sm" icon={<Clapperboard className="h-3.5 w-3.5" />} onClick={props.onOpenRefine}>拉框微调</Button>
-        <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onRunFission}>同款裂变 ×2</Button>
-        <Button variant="outline" size="sm" disabled={!workflow.finalVideoUrl} icon={<Download className="h-3.5 w-3.5" />} onClick={() => workflow.finalVideoUrl && window.open(workflow.finalVideoUrl, '_blank', 'noopener')}>下载无水印成片</Button>
-        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetPreview}>返回规格预览</Button>
+        <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onRunFission}>裂变 ×2</Button>
+        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetPreview}>返回预览</Button>
       </div>
     </div>
   );

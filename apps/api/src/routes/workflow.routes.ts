@@ -89,6 +89,7 @@ async function handleDeleteWorkflow(services: AppServices, request: FastifyReque
   const { id } = parseBody(IdParamsSchema, request.params);
   const deleted = await services.prisma.workflow.deleteMany({ where: { id, userId: user.id } });
   if (deleted.count === 0) throw new AppError('WORKFLOW_NOT_FOUND');
+  await services.storage.deletePrefix(`users/${user.id}/outputs/${id}/`).catch(() => 0);
   return createSuccessResponse({ deleted: true });
 }
 

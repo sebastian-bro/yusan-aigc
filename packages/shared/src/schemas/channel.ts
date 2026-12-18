@@ -31,6 +31,10 @@ export const ChannelCapabilitiesMetaSchema = z
       .default(DEFAULT_DURATIONS),
     supportsImageToVideo: z.boolean().default(true),
     supportsFirstLastFrame: z.boolean().default(false),
+    protocol: z.enum(['openai', 'minimax']).optional(),
+    ttsPath: z.string().trim().max(120).optional(),
+    clonePath: z.string().trim().max(120).optional(),
+    defaultVoice: z.string().trim().max(80).optional(),
   })
   .catchall(ExtraCapabilityMetaValueSchema);
 export type ChannelCapabilitiesMeta = z.infer<typeof ChannelCapabilitiesMetaSchema>;

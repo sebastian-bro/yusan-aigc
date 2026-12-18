@@ -6,6 +6,7 @@ import {
   AdminOverviewStatsSchema,
   AssetSchema,
   BuildVisualPlanInputSchema,
+  ChannelCapabilitiesMetaSchema,
   ChannelSchema,
   CloneVoiceInputSchema,
   createErrorResponse,
@@ -113,6 +114,11 @@ describe('errors, auth, users, and dynamic video model capabilities', () => {
     expect(summary.defaultAspectRatio).toBe('9:16');
     expect(summary.defaultDurationSec).toBe(5);
     expect(summary.activeModels).toHaveLength(2);
+    const audioMeta = ChannelCapabilitiesMetaSchema.parse({
+      protocol: 'minimax', ttsPath: '/v1/t2a_v2', clonePath: '/v1/voice_clone', defaultVoice: 'male-qn-qingse',
+    });
+    expect(audioMeta.protocol).toBe('minimax');
+    expect(audioMeta.clonePath).toBe('/v1/voice_clone');
   });
 });
 
@@ -157,13 +163,15 @@ describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas',
         boxes: [{ x: 0.1, y: 0.1, width: 0.25, height: 0.25 }],
       }).segmentIndex,
     ).toBe(1);
-    expect(
-      GenerateVideoInputSchema.parse({
-        templateId: 'tpl_hotpot', structureMode: 'SINGLE_CLIP', aspectRatio: '16:9',
-        clipDurationSec: 10, selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img_1' },
-        batchCount: 2, idempotencyKey: 'idem_vid_0001',
-      }).structureMode,
-    ).toBe('SINGLE_CLIP');
+    const videoInput = GenerateVideoInputSchema.parse({
+      templateId: 'tpl_hotpot', structureMode: 'SINGLE_CLIP', aspectRatio: '16:9',
+      clipDurationSec: 10, selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img_1' },
+      bgmUrl: '/api/v1/media/files/users/u1/assets/bgm.mp3', endingCardText: '到店立减 30 元',
+      batchCount: 2, idempotencyKey: 'idem_vid_0001',
+    });
+    expect(videoInput.structureMode).toBe('SINGLE_CLIP');
+    expect(videoInput.bgmUrl).toContain('bgm.mp3');
+    expect(videoInput.endingCardText).toBe('到店立减 30 元');
     expect(
       RefineVideoShotInputSchema.safeParse({
         segmentIndex: 1, boxes: [{ x: 0.85, y: 0.2, width: 0.3, height: 0.2 }],

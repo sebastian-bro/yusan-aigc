@@ -2,6 +2,9 @@
 import type { WorkflowSummary } from '@yusan/shared';
 import { Clapperboard, Copy, CopyPlus, Download, Film, Maximize2, Pause, Play, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { workflowApi } from '../../lib/api-endpoints';
+import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
+import { notifyToast } from '../../stores/toast.store';
 import { Badge, type BadgeTone } from '../ui/Badge';
 import { Button } from '../ui/Button';
 
@@ -80,6 +83,8 @@ function CardMediaArea({
 
 function CardActionsGrid(props: {
   compact: boolean;
+  workflowId: string;
+  title: string;
   finalVideoUrl: string | null;
   fissionBusy: boolean;
   onRefine: () => void;
@@ -87,15 +92,24 @@ function CardActionsGrid(props: {
   onFission: () => void;
   onDelete: () => void;
 }) {
+  const [downloading, setDownloading] = useState(false);
   const btnCls = props.compact ? 'h-7 px-2 text-[11px] gap-1' : '';
   const iconBtnCls = props.compact ? 'h-7 w-7' : 'h-8 w-8';
+  const handleDownload = async () => {
+    if (!props.finalVideoUrl || downloading) return;
+    setDownloading(true);
+    try { await workflowApi.downloadVideo(props.workflowId, props.title); notifyToast('success', '成片 MP4 已开始保存'); }
+    catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); }
+    finally { setDownloading(false); }
+  };
+
   return (
     <div className="grid grid-cols-2 gap-1.5">
       <Button variant="secondary" size="sm" icon={<Clapperboard className="h-3 w-3 shrink-0" />} onClick={props.onRefine} className={btnCls}>微调</Button>
       <Button variant="outline" size="sm" icon={<CopyPlus className="h-3 w-3 shrink-0" />} onClick={props.onRemake} className={btnCls}>同款</Button>
       <Button variant="outline" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3 w-3 shrink-0" />} onClick={props.onFission} className={btnCls}>裂变</Button>
       <div className="flex gap-1">
-        <Button variant="outline" size="sm" disabled={!props.finalVideoUrl} aria-label="下载成片" icon={<Download className="h-3 w-3 shrink-0" />} onClick={() => props.finalVideoUrl && window.open(props.finalVideoUrl, '_blank', 'noopener')} className={`flex-1 ${btnCls}`}>
+        <Button variant="outline" size="sm" loading={downloading} disabled={!props.finalVideoUrl} aria-label="下载成片" icon={<Download className="h-3 w-3 shrink-0" />} onClick={() => void handleDownload()} className={`flex-1 ${btnCls}`}>
           {props.compact ? '' : '下载'}
         </Button>
         <button type="button" onClick={props.onDelete} aria-label="删除作品" className={`${iconBtnCls} shrink-0 rounded-lg border border-border-subtle text-text-muted hover:text-danger hover:bg-danger-bg inline-flex items-center justify-center cursor-pointer`}>
@@ -126,7 +140,7 @@ export function WorkCard(props: WorkCardProps) {
             {!compact && <span>{new Date(item.createdAt).toLocaleDateString('zh-CN')}</span>}
           </div>
         </div>
-        <CardActionsGrid compact={compact} finalVideoUrl={item.finalVideoUrl} fissionBusy={props.fissionBusy} onRefine={props.onRefine} onRemake={props.onRemake} onFission={props.onFission} onDelete={props.onDelete} />
+        <CardActionsGrid compact={compact} workflowId={item.id} title={item.title} finalVideoUrl={item.finalVideoUrl} fissionBusy={props.fissionBusy} onRefine={props.onRefine} onRemake={props.onRemake} onFission={props.onFission} onDelete={props.onDelete} />
       </div>
     </article>
   );

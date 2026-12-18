@@ -1,9 +1,12 @@
-// Full-size unclipped video and poster preview modal for works gallery items.
+// Full-size unclipped video and poster preview modal with unified 1-click publish deliverables pack.
 import type { WorkflowSummary } from '@yusan/shared';
-import { Clapperboard, Download, Film } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Clapperboard, Film } from 'lucide-react';
+import { workflowApi } from '../../lib/api-endpoints';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { PublishPackPanel } from './PublishPackPanel';
 
 export interface WorkPreviewModalProps {
   work: WorkflowSummary | null;
@@ -21,7 +24,7 @@ function PreviewMediaStage({ work }: { work: WorkflowSummary }) {
         controls
         autoPlay
         playsInline
-        className="w-full max-h-[68vh] object-contain bg-stage rounded-xl"
+        className="w-full max-h-[60vh] object-contain bg-stage rounded-xl"
       />
     );
   }
@@ -30,12 +33,12 @@ function PreviewMediaStage({ work }: { work: WorkflowSummary }) {
       <img
         src={work.coverUrl}
         alt={work.title}
-        className="w-full max-h-[68vh] object-contain bg-stage rounded-xl"
+        className="w-full max-h-[60vh] object-contain bg-stage rounded-xl"
       />
     );
   }
   return (
-    <div className="w-full h-[260px] rounded-xl bg-stage flex flex-col items-center justify-center gap-2 text-stage-fg/75">
+    <div className="w-full h-[240px] rounded-xl bg-stage flex flex-col items-center justify-center gap-2 text-stage-fg/75">
       <Film className="h-7 w-7 text-primary" />
       <span className="text-xs">成片尚未生成完成，请稍候查看</span>
     </div>
@@ -43,22 +46,18 @@ function PreviewMediaStage({ work }: { work: WorkflowSummary }) {
 }
 
 export function WorkPreviewModal({ work, onClose, onRefine }: WorkPreviewModalProps) {
+  const detailQuery = useQuery({
+    queryKey: ['workflow-detail', work?.id],
+    queryFn: () => workflowApi.get(work!.id),
+    enabled: Boolean(work),
+    retry: 1,
+  });
+
   if (!work) return null;
   const modeTag = work.structureMode === 'MULTI_SEGMENT' ? '多段成片' : '单条成片';
   const footer = (
     <>
-      <Button variant="secondary" size="sm" icon={<Clapperboard className="h-3.5 w-3.5" />} onClick={() => onRefine(work)}>
-        去微调
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!work.finalVideoUrl}
-        icon={<Download className="h-3.5 w-3.5" />}
-        onClick={() => work.finalVideoUrl && window.open(work.finalVideoUrl, '_blank', 'noopener')}
-      >
-        下载成片
-      </Button>
+      <Button variant="secondary" size="sm" icon={<Clapperboard className="h-3.5 w-3.5" />} onClick={() => onRefine(work)}>去微调</Button>
       <Button variant="ghost" size="sm" onClick={onClose}>关闭</Button>
     </>
   );
@@ -74,6 +73,13 @@ export function WorkPreviewModal({ work, onClose, onRefine }: WorkPreviewModalPr
           <Badge tone="primary">消耗 {work.videoCostCount} 次</Badge>
           <span className="text-text-muted ml-auto">{new Date(work.createdAt).toLocaleString('zh-CN')}</span>
         </div>
+        <PublishPackPanel
+          workflowId={work.id}
+          title={work.title}
+          hasVideo={Boolean(work.finalVideoUrl)}
+          hasCover={Boolean(work.coverUrl)}
+          trafficPack={detailQuery.data?.trafficPack ?? null}
+        />
       </div>
     </Modal>
   );
