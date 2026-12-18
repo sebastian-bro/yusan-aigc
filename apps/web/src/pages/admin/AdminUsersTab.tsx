@@ -20,6 +20,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { adminApi } from '../../lib/api-admin';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { notifyToast } from '../../stores/toast.store';
@@ -135,7 +136,20 @@ function useAdminUserActions() {
   return { busy, createUser, adjustQuota, editUser, toggleStatus, deleteUser };
 }
 
-function UserTableCard(props: {
+function UserTableSkeleton() {
+  return (
+    <Card title="用户账号与次数管理" subtitle="正在加载全站用户与视频次数账本...">
+      <div className="space-y-2.5">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+      </div>
+    </Card>
+  );
+}
+
+interface UserTableCardProps {
+  loading: boolean;
   users: readonly UserProfile[];
   hasSearch: boolean;
   onClearSearch: () => void;
@@ -144,7 +158,10 @@ function UserTableCard(props: {
   onEdit: (u: UserProfile) => void;
   onToggleStatus: (u: UserProfile) => void;
   onDelete: (u: UserProfile) => void;
-}) {
+}
+
+function UserTableCard(props: UserTableCardProps) {
+  if (props.loading) return <UserTableSkeleton />;
   if (props.users.length === 0) {
     return (
       <EmptyState
@@ -208,7 +225,7 @@ export function AdminUsersTab() {
         </div>
         <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>开通新用户</Button>
       </div>
-      <UserTableCard users={users} hasSearch={Boolean(kw)} onClearSearch={() => setKeyword('')} onCreate={() => setCreateOpen(true)} onAdjust={setAdjustTarget} onEdit={setEditTarget} onToggleStatus={actions.toggleStatus} onDelete={setDeleteTarget} />
+      <UserTableCard loading={usersQuery.isPending} users={users} hasSearch={Boolean(kw)} onClearSearch={() => setKeyword('')} onCreate={() => setCreateOpen(true)} onAdjust={setAdjustTarget} onEdit={setEditTarget} onToggleStatus={actions.toggleStatus} onDelete={setDeleteTarget} />
       <GlobalLedgerCard ledgers={ledgerQuery.data ?? []} />
       <CreateUserModal open={createOpen} saving={actions.busy === 'create'} onClose={() => setCreateOpen(false)} onSubmit={(input) => actions.createUser(input, () => setCreateOpen(false))} />
       <AdjustVideoQuotaModal user={adjustTarget} saving={actions.busy === 'adjust'} onClose={() => setAdjustTarget(null)} onSubmit={(id, input) => actions.adjustQuota(id, input, () => setAdjustTarget(null))} />

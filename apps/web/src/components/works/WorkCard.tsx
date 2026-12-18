@@ -1,6 +1,6 @@
 // Work gallery card with compact/comfortable proportions, playback, refine, remake, and fission actions.
 import type { WorkflowSummary } from '@yusan/shared';
-import { Clapperboard, Copy, CopyPlus, Download, Film, Pause, Play, Sparkles, Star, Trash2 } from 'lucide-react';
+import { Clapperboard, Copy, CopyPlus, Download, Film, Maximize2, Pause, Play, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, type BadgeTone } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -11,6 +11,7 @@ export interface WorkCardProps {
   isPlaying: boolean;
   fissionBusy: boolean;
   onTogglePlay: () => void;
+  onPreview: () => void;
   onToggleStar: () => void;
   onCopyTitle: () => void;
   onRefine: () => void;
@@ -31,8 +32,8 @@ function resolveStatusBadge(item: WorkflowSummary): { label: string; tone: Badge
 }
 
 function CardMediaArea({
-  item, compact, isPlaying, onTogglePlay, onToggleStar,
-}: { item: WorkflowSummary; compact: boolean; isPlaying: boolean; onTogglePlay: () => void; onToggleStar: () => void }) {
+  item, compact, isPlaying, onTogglePlay, onPreview, onToggleStar,
+}: { item: WorkflowSummary; compact: boolean; isPlaying: boolean; onTogglePlay: () => void; onPreview: () => void; onToggleStar: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoErr, setVideoErr] = useState(false);
   const badge = resolveStatusBadge(item);
@@ -46,11 +47,11 @@ function CardMediaArea({
   }, [isPlaying]);
 
   return (
-    <div className={`relative w-full bg-stage flex items-center justify-center overflow-hidden ${compact ? 'aspect-[3/4] max-h-[210px]' : 'aspect-[3/4] max-h-[275px]'}`}>
+    <div className={`relative w-full bg-stage flex items-center justify-center overflow-hidden ${compact ? 'h-[235px]' : 'h-[300px]'}`}>
       {item.finalVideoUrl && !videoErr ? (
-        <video ref={videoRef} src={item.finalVideoUrl} poster={item.coverUrl ?? undefined} preload="metadata" playsInline loop onError={() => setVideoErr(true)} className="w-full h-full object-cover" />
+        <video ref={videoRef} src={item.finalVideoUrl} poster={item.coverUrl ?? undefined} preload="metadata" playsInline loop onError={() => setVideoErr(true)} className="w-full h-full object-contain" />
       ) : item.coverUrl ? (
-        <img src={item.coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
+        <img src={item.coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-contain" />
       ) : (
         <div className="text-center text-stage-fg/75 p-3 space-y-1">
           <Film className={compact ? 'h-5 w-5 mx-auto text-primary' : 'h-6 w-6 mx-auto text-primary'} />
@@ -61,11 +62,18 @@ function CardMediaArea({
       <button type="button" onClick={onToggleStar} aria-label={item.starred ? '取消精选' : '加入精选'} className={`absolute top-2 right-2 h-7 w-7 rounded-full flex items-center justify-center cursor-pointer ${item.starred ? 'bg-warning text-primary-fg' : 'bg-stage/70 text-stage-fg hover:bg-stage'}`}>
         <Star className="h-3.5 w-3.5" fill={item.starred ? 'currentColor' : 'none'} />
       </button>
-      {item.finalVideoUrl && !videoErr && (
-        <button type="button" onClick={onTogglePlay} aria-label={isPlaying ? '暂停播放' : '播放成片'} className="absolute bottom-2.5 right-2.5 h-8 w-8 rounded-full bg-stage/80 text-stage-fg flex items-center justify-center hover:bg-primary hover:text-primary-fg cursor-pointer">
-          {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-        </button>
-      )}
+      <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+        {(item.finalVideoUrl || item.coverUrl) && (
+          <button type="button" onClick={onPreview} aria-label="放大预览" title="放大预览" className="h-7 w-7 rounded-full bg-stage/80 text-stage-fg flex items-center justify-center hover:bg-primary hover:text-primary-fg cursor-pointer">
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {item.finalVideoUrl && !videoErr && (
+          <button type="button" onClick={onTogglePlay} aria-label={isPlaying ? '暂停播放' : '播放成片'} className="h-7 w-7 rounded-full bg-stage/80 text-stage-fg flex items-center justify-center hover:bg-primary hover:text-primary-fg cursor-pointer">
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -104,7 +112,7 @@ export function WorkCard(props: WorkCardProps) {
   const modeTag = item.structureMode === 'MULTI_SEGMENT' ? '多段' : '单条';
   return (
     <article className="rounded-2xl border border-border-subtle bg-surface overflow-hidden shadow-card flex flex-col">
-      <CardMediaArea item={item} compact={compact} isPlaying={props.isPlaying} onTogglePlay={props.onTogglePlay} onToggleStar={props.onToggleStar} />
+      <CardMediaArea item={item} compact={compact} isPlaying={props.isPlaying} onTogglePlay={props.onTogglePlay} onPreview={props.onPreview} onToggleStar={props.onToggleStar} />
       <div className={compact ? 'p-2.5 space-y-1.5 flex-1 flex flex-col justify-between' : 'p-3 space-y-2 flex-1 flex flex-col justify-between'}>
         <div>
           <div className="flex items-center justify-between gap-1">

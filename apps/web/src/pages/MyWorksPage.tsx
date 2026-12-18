@@ -9,6 +9,7 @@ import { Chip } from '../components/ui/Chip';
 import { ConfirmModal } from '../components/ui/ConfirmModal';
 import { EmptyState } from '../components/ui/EmptyState';
 import { WorkCard } from '../components/works/WorkCard';
+import { WorkPreviewModal } from '../components/works/WorkPreviewModal';
 import { createIdempotencyKey } from '../lib/api-client';
 import { authApi, workflowApi } from '../lib/api-endpoints';
 import type { StudioPrefillDraft } from '../lib/api-types';
@@ -133,6 +134,7 @@ export function MyWorksPage({ filter, onChangeFilter, onGoCreate }: MyWorksPageP
   const query = useQuery({ queryKey: ['workflows'], queryFn: () => workflowApi.list() });
   const [dense, setDense] = useState<boolean>(readInitialDense);
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [previewWork, setPreviewWork] = useState<WorkflowSummary | null>(null);
   const [refineWorkId, setRefineWorkId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkflowSummary | null>(null);
   const actions = useWorksActions(onGoCreate);
@@ -165,10 +167,11 @@ export function MyWorksPage({ filter, onChangeFilter, onGoCreate }: MyWorksPageP
       ) : (
         <div className={gridCls}>
           {visible.map((item) => (
-            <WorkCard key={item.id} item={item} compact={dense} isPlaying={playingId === item.id} fissionBusy={actions.fissionId === item.id} onTogglePlay={() => { actions.markSeen(item); setPlayingId(playingId === item.id ? null : item.id); }} onToggleStar={() => void actions.toggleStar(item)} onCopyTitle={() => void actions.copyTitle(item)} onRefine={() => { actions.markSeen(item); setRefineWorkId(item.id); }} onRemake={() => void actions.remakeWork(item)} onFission={() => void actions.runFission(item)} onDelete={() => setDeleteTarget(item)} />
+            <WorkCard key={item.id} item={item} compact={dense} isPlaying={playingId === item.id} fissionBusy={actions.fissionId === item.id} onTogglePlay={() => { actions.markSeen(item); setPlayingId(playingId === item.id ? null : item.id); }} onPreview={() => { actions.markSeen(item); setPlayingId(null); setPreviewWork(item); }} onToggleStar={() => void actions.toggleStar(item)} onCopyTitle={() => void actions.copyTitle(item)} onRefine={() => { actions.markSeen(item); setRefineWorkId(item.id); }} onRemake={() => void actions.remakeWork(item)} onFission={() => void actions.runFission(item)} onDelete={() => setDeleteTarget(item)} />
           ))}
         </div>
       )}
+      <WorkPreviewModal work={previewWork} onClose={() => setPreviewWork(null)} onRefine={(work) => { setPreviewWork(null); setRefineWorkId(work.id); }} />
       <MediaRefineModal open={Boolean(refineWorkId)} mode="VIDEO" workflowId={refineWorkId} onClose={() => setRefineWorkId(null)} />
       <ConfirmModal open={Boolean(deleteTarget)} title="确认删除视频作品" description="删除后该作品的文案脚本、首帧图与成片视频将被彻底移除，无法恢复。" highlightLabel={deleteTarget?.title} confirmText="确认删除作品" busy={actions.deleting} onCancel={() => setDeleteTarget(null)} onConfirm={() => deleteTarget ? actions.removeWork(deleteTarget.id, () => setDeleteTarget(null)) : undefined} />
     </div>
