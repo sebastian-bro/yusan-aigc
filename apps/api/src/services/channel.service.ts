@@ -44,7 +44,16 @@ export class ChannelService {
       where: { enabled: true, ...(capability ? { capability } : {}) },
       orderBy: { weight: 'desc' },
     });
-    return rows.map((row) => this.toHubConfig(row, this.decryptStoredApiKey(row.apiKeyEncrypted)));
+    const configs: ChannelConfig[] = [];
+    for (const row of rows) {
+      try {
+        const plainKey = this.decryptStoredApiKey(row.apiKeyEncrypted);
+        configs.push(this.toHubConfig(row, plainKey));
+      } catch {
+        console.warn(`[yusan-api] Skipping channel with unreadable ciphertext: ${row.id} (${row.name})`);
+      }
+    }
+    return configs;
   }
 
   async createChannel(input: CreateChannelInput): Promise<Channel> {
@@ -151,15 +160,36 @@ export class ChannelService {
     }
   }
 
-  private toHubConfig(row: AiChannel, apiKey: string): ChannelConfig {
-    const cap = ChannelCapabilitySchema.safeParse(row.capability);
-    const driver = ChannelDriverSchema.safeParse(row.driver);
-    const extraConfig =
+  private extractStringHeaders(raw: unknown): Record<string, string> | undefined {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+    const headers: Record<string, string> = {};
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value === 'string' && key.trim().length > 0 && value.trim().length > 0) {
+        headers[key.trim()] = value.trim();
+      }
+    }
+    return Object.keys(headers).length > 0 ? headers : undefined;
+  }
+
+  private buildExtraConfig(row: AiChannel): Record<string, unknown> | undefined {
+    const base =
       typeof row.capabilitiesMeta === 'object' &&
       row.capabilitiesMeta !== null &&
       !Array.isArray(row.capabilitiesMeta)
-        ? (row.capabilitiesMeta as Record<string, unknown>)
-        : undefined;
+        ? { ...(row.capabilitiesMeta as Record<string, unknown>) }
+        : {};
+    const existingHeaders = this.extractStringHeaders(base.headers);
+    const rowHeaders = this.extractStringHeaders(row.extraHeaders);
+    if (existingHeaders || rowHeaders) {
+      base.headers = { ...existingHeaders, ...rowHeaders };
+    }
+    return Object.keys(base).length > 0 ? base : undefined;
+  }
+
+  private toHubConfig(row: AiChannel, apiKey: string): ChannelConfig {
+    const cap = ChannelCapabilitySchema.safeParse(row.capability);
+    const driver = ChannelDriverSchema.safeParse(row.driver);
+    const extraConfig = this.buildExtraConfig(row);
     return {
       id: row.id,
       name: row.name,
@@ -172,7 +202,7 @@ export class ChannelService {
       weight: row.weight,
       maxConcurrency: row.maxConcurrency,
       featureTags: [],
-      timeoutMs: 30000,
+      timeoutMs: 60000,
       ...(extraConfig ? { extraConfig } : {}),
     };
   }

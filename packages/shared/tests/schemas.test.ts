@@ -115,9 +115,14 @@ describe('errors, auth, users, and dynamic video model capabilities', () => {
     expect(summary.defaultDurationSec).toBe(5);
     expect(summary.activeModels).toHaveLength(2);
     const audioMeta = ChannelCapabilitiesMetaSchema.parse({
-      protocol: 'minimax', ttsPath: '/v1/t2a_v2', clonePath: '/v1/voice_clone', defaultVoice: 'male-qn-qingse',
+      protocol: 'minimax',
+      ttsPath: '/v1/t2a_v2',
+      uploadPath: '/v1/files/upload',
+      clonePath: '/v1/voice_clone',
+      defaultVoice: 'male-qn-qingse',
     });
     expect(audioMeta.protocol).toBe('minimax');
+    expect(audioMeta.uploadPath).toBe('/v1/files/upload');
     expect(audioMeta.clonePath).toBe('/v1/voice_clone');
   });
 });

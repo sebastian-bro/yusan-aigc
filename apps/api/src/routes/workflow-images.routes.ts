@@ -18,6 +18,7 @@ import type { AppServices } from '../app-context.js';
 import { AppError } from '../lib/errors.js';
 import { mapMenuItemDto, mapWorkflowDetail } from '../lib/mappers-workflow.js';
 import { toInputJson } from '../lib/prisma.js';
+import { resolveExternalReferenceImageUrl } from '../lib/storage-url.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
 import { extractPlanSegments, resolveAspectRatio } from './workflow-queue-builder.js';
 
@@ -72,27 +73,23 @@ async function handleGenerateImages(services: AppServices, request: FastifyReque
   const existingParsed = GeneratedImageArraySchema.safeParse(workflow.generatedImages);
   const existingImgs: GeneratedImageOption[] = existingParsed.success ? [...existingParsed.data] : [];
   const assets = await loadAssets(services, user.id, workflow.sourceAssetIds);
-  const refUrl = assets.find((a) => a.kind === 'IMAGE')?.publicUrl;
+  const refUrl = await resolveExternalReferenceImageUrl(
+    services.storage,
+    assets.find((a) => a.kind === 'IMAGE')?.publicUrl,
+    services.env,
+  );
   const nowIso = new Date().toISOString();
-  let nextPlan = VisualPlanSchema.safeParse(workflow.visualPlan).success
-    ? VisualPlanSchema.parse(workflow.visualPlan)
-    : null;
+  const parsedPlan = VisualPlanSchema.safeParse(workflow.visualPlan);
+  let nextPlan: VisualPlan | null = parsedPlan.success ? parsedPlan.data : null;
   for (const seg of targetSegments) {
     for (let k = 0; k < body.countPerSegment; k += 1) {
       const imageUrl = await services.creative.generateKeyframeImage(user.id, seg.imagePrompt, body.aspectRatio, refUrl);
-      const hasSelected = existingImgs.some((img) => img.segmentIndex === seg.segmentIndex && img.selected);
-      const selected = !hasSelected && k === 0;
+      const selected = !existingImgs.some((img) => img.segmentIndex === seg.segmentIndex && img.selected) && k === 0;
       existingImgs.push({
-        id: `img_${crypto.randomUUID().slice(0, 8)}`,
-        segmentIndex: seg.segmentIndex,
-        imageUrl,
-        prompt: seg.imagePrompt,
-        selected,
-        createdAt: nowIso,
+        id: `img_${crypto.randomUUID().slice(0, 8)}`, segmentIndex: seg.segmentIndex,
+        imageUrl, prompt: seg.imagePrompt, selected, createdAt: nowIso,
       });
-      if (selected && nextPlan) {
-        nextPlan = syncVisualPlanSelection(nextPlan, seg.segmentIndex, imageUrl);
-      }
+      if (selected && nextPlan) nextPlan = syncVisualPlanSelection(nextPlan, seg.segmentIndex, imageUrl);
     }
   }
   const coverUrl = existingImgs.find((g) => g.segmentIndex === 1 && g.selected)?.imageUrl ?? workflow.coverUrl;
@@ -148,8 +145,13 @@ async function handleRefineImage(services: AppServices, request: FastifyRequest)
     boxes: body.boxes, targetKind: 'IMAGE', fixMenuItems: fixRows.map(mapMenuItemDto),
     instruction: body.instruction, originalSegment: seg, vlmTags: vlm.success ? vlm.data : null,
   });
+  const resolvedSourceUrl = await resolveExternalReferenceImageUrl(
+    services.storage,
+    body.sourceImageUrl,
+    services.env,
+  );
   const imageUrl = await services.creative.generateKeyframeImage(
-    user.id, compiled.refinedVisualPrompt, resolveAspectRatio(workflow.aspectRatio), body.sourceImageUrl,
+    user.id, compiled.refinedVisualPrompt, resolveAspectRatio(workflow.aspectRatio), resolvedSourceUrl,
   );
   const nextImgs = appendSelectedSegmentImage(workflow.generatedImages, body.segmentIndex, imageUrl, compiled.refinedVisualPrompt);
   const nextPlan = syncVisualPlanSelection(workflow.visualPlan, body.segmentIndex, imageUrl);

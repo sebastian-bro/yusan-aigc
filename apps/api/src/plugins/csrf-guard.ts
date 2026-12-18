@@ -61,10 +61,10 @@ export function createCorsDelegator(appOriginEnv?: string) {
   return async (req: FastifyRequest): Promise<FastifyCorsOptions> => {
     const rawOrigin = readHeaderValue(req.headers.origin);
     if (!rawOrigin) {
-      return { origin: false, credentials: true };
+      return { origin: false, credentials: true, exposedHeaders: ['Content-Disposition'] };
     }
     const allowed = isAllowedRequestOrigin(rawOrigin, req.headers, appOriginEnv);
-    return { origin: allowed, credentials: allowed };
+    return { origin: allowed, credentials: allowed, exposedHeaders: ['Content-Disposition'] };
   };
 }
 

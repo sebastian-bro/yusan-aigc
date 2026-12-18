@@ -10,6 +10,7 @@ export interface PrismaAiChannelRow {
   apiKeyEncrypted: string;
   modelId: string;
   capabilitiesMeta: unknown;
+  extraHeaders?: unknown;
   weight: number;
   maxConcurrency: number;
   enabled: boolean;
@@ -55,6 +56,7 @@ export interface GenerationJobCreatePayload {
 }
 
 export interface WorkerPrismaTxLike {
+  $executeRaw(query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]): Promise<number>;
   user: {
     findUnique(args: {
       where: { id: string };
@@ -108,7 +110,10 @@ export interface WorkerPrismaLike {
       where: { id: string };
       select: { status: true; shots: true };
     }): Promise<{ status: string; shots: unknown } | null>;
-    update(args: { where: { id: string }; data: WorkflowUpdatePayload }): Promise<unknown>;
+    updateMany(args: {
+      where: { id: string; status: { not: string } };
+      data: WorkflowUpdatePayload;
+    }): Promise<{ count: number }>;
   };
   generationJob: {
     create(args: { data: GenerationJobCreatePayload }): Promise<unknown>;

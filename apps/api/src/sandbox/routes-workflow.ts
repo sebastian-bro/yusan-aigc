@@ -43,6 +43,7 @@ const PatchWfSchema = z.object({
 const DownloadQuerySchema = z.object({
   type: z.enum(['video', 'cover']).default('video'),
 });
+const DRAFT_REUSABLE_STATUSES = new Set(['DRAFT', 'COPY_READY', 'VISUAL_READY', 'IMAGES_READY']);
 
 function extractSandboxMediaId(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -175,11 +176,15 @@ function createSandboxVideoItem(
     const voice = store.voices.get(body.voiceProfileId);
     if (!voice || voice.userId !== user.id) throw new AppError('VOICE_NOT_FOUND');
   }
-  const reuse = index === 1 && body.workflowId ? store.workflows.get(body.workflowId) : undefined;
+  const candidate = index === 1 && body.workflowId ? store.workflows.get(body.workflowId) : undefined;
+  const reuse =
+    candidate && candidate.userId === user.id && DRAFT_REUSABLE_STATUSES.has(candidate.status)
+      ? candidate
+      : undefined;
   const plan = compileSandboxVideoPlan(store, user, body, reuse);
   const baseTitle = body.businessName ? `${body.businessName} · ${plan.tpl.name}` : plan.tpl.name;
   const title = body.batchCount > 1 ? `${baseTitle} #${index}` : baseTitle;
-  const wfId = reuse && reuse.userId === user.id ? reuse.id : `wf_${crypto.randomUUID().slice(0, 8)}`;
+  const wfId = reuse ? reuse.id : `wf_${crypto.randomUUID().slice(0, 8)}`;
   const unitCost = Math.max(1, plan.tpl.videoCostCount);
   reserveSandboxVideos(store, user, unitCost, `生成视频：${title}`, wfId);
   const nowIso = new Date().toISOString();
@@ -273,6 +278,9 @@ export function registerSandboxWorkflowRoutes(app: FastifyInstance, store: Sandb
     const { id } = parseBody(IdParamsSchema, req.params);
     const wf = store.workflows.get(id);
     if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
+    if (wf.status === 'QUEUED' || wf.status === 'PROCESSING') {
+      throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
+    }
     store.workflows.delete(id);
     cleanupSandboxWorkflowMedia(store, wf);
     return createSuccessResponse({ deleted: true });

@@ -174,9 +174,7 @@ async function settleFissionBatchOutcome(
   if (succeeded.length === 0) {
     const err = failed[0];
     const refunded = await settleRefund(
-      rt,
-      payload,
-      err?.errorCode ?? 'UPSTREAM_PROVIDER_ERROR',
+      rt, payload, err?.errorCode ?? 'UPSTREAM_PROVIDER_ERROR',
       err?.errorMessage ?? '全部裂变变体生成失败，已自动退还预扣视频次数。',
     );
     return { ...refunded, variants };
@@ -188,30 +186,18 @@ async function settleFissionBatchOutcome(
     await rt.quota.commit(payload.userId, committedVideos, payload.workflowId, payload.idempotencyKey);
   }
   if (refundedVideos > 0) {
-    await rt.quota.refund(
-      payload.userId,
-      refundedVideos,
-      payload.workflowId,
-      `同款裂变部分变体失败（成功 ${succeeded.length}/${payload.variantCount}），已退还 ${refundedVideos} 次`,
-      payload.idempotencyKey,
-    );
+    const refundKey = committedVideos > 0 ? `${payload.idempotencyKey}:partial-refund` : payload.idempotencyKey;
+    const reason = `同款裂变部分变体失败（成功 ${succeeded.length}/${payload.variantCount}），已退还 ${refundedVideos} 次`;
+    await rt.quota.refund(payload.userId, refundedVideos, payload.workflowId, reason, refundKey);
   }
   const primary = succeeded[0]!;
   await rt.stateStore.markCompleted(payload.workflowId, {
-    finalVideoUrl: primary.finalVideoUrl ?? '',
-    coverUrl: primary.coverUrl ?? '',
-    segmentVideos: [],
-    variants,
+    finalVideoUrl: primary.finalVideoUrl ?? '', coverUrl: primary.coverUrl ?? '', segmentVideos: [], variants,
   });
   await rt.progressBus.publishCompleted(payload.workflowId, primary.finalVideoUrl ?? '', primary.coverUrl);
   return {
-    workflowId: payload.workflowId,
-    status: 'COMPLETED',
-    finalVideoUrl: primary.finalVideoUrl,
-    coverUrl: primary.coverUrl,
-    variants,
-    committedVideos,
-    refundedVideos,
+    workflowId: payload.workflowId, status: 'COMPLETED', finalVideoUrl: primary.finalVideoUrl,
+    coverUrl: primary.coverUrl, variants, committedVideos, refundedVideos,
   };
 }
 

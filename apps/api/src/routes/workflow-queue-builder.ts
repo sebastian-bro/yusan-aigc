@@ -162,14 +162,27 @@ export async function enqueueWithRefundGuard(
     await services.queue.enqueueWorkflow(payload);
   } catch (err) {
     if (reservedVideos > 0) {
-      await services.quota.refundVideos({
-        userId: payload.userId,
-        workflowId: payload.workflowId,
-        idempotencyKey: `${payload.idempotencyKey}:enqueue-refund`,
-        count: reservedVideos,
-        reason: '入队失败自动退还预扣视频次数',
-      });
+      await services.quota
+        .refundVideos({
+          userId: payload.userId,
+          workflowId: payload.workflowId,
+          idempotencyKey: `refund:${payload.idempotencyKey}`,
+          count: reservedVideos,
+          reason: '入队失败自动退还预扣视频次数',
+        })
+        .catch(() => undefined);
     }
+    await services.prisma.workflow
+      .update({
+        where: { id: payload.workflowId },
+        data: {
+          status: 'FAILED',
+          errorCode: 'SERVICE_UNAVAILABLE',
+          errorMsg: '任务入队失败，预扣视频次数已自动退还。',
+          ...(reservedVideos > 0 ? { refundedCount: { increment: reservedVideos } } : {}),
+        },
+      })
+      .catch(() => undefined);
     throw err;
   }
 }

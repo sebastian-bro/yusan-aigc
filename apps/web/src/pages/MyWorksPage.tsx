@@ -12,6 +12,7 @@ import { WorkCard } from '../components/works/WorkCard';
 import { WorkPreviewModal } from '../components/works/WorkPreviewModal';
 import { createIdempotencyKey } from '../lib/api-client';
 import { authApi, workflowApi } from '../lib/api-endpoints';
+import { copyTextToClipboard } from '../lib/clipboard';
 import type { StudioPrefillDraft } from '../lib/api-types';
 import { resolveFriendlyErrorZh } from '../lib/error-mapper';
 import type { WorkFilter } from '../lib/url-nav';
@@ -50,11 +51,11 @@ async function copyWorkTrafficText(item: WorkflowSummary): Promise<void> {
     const detail = await workflowApi.get(item.id);
     const pack = detail.trafficPack;
     const text = pack ? `${pack.viralTitles.join('\n')}\n${pack.cityHashtags.join(' ')}\n置顶评论：${pack.pinnedCommentHook}` : item.title;
-    await navigator.clipboard?.writeText(text);
-    notifyToast('success', '标题与流量包文案已复制');
+    const ok = await copyTextToClipboard(text);
+    notifyToast(ok ? 'success' : 'error', ok ? '标题与流量包文案已复制' : '当前环境无法自动复制，请手动选中复制');
   } catch {
-    void navigator.clipboard?.writeText(item.title);
-    notifyToast('success', '作品标题已复制');
+    const ok = await copyTextToClipboard(item.title);
+    notifyToast(ok ? 'success' : 'error', ok ? '作品标题已复制' : '当前环境无法自动复制，请手动选中复制');
   }
 }
 

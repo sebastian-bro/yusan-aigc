@@ -142,6 +142,26 @@ export function createIdempotencyKey(prefix: string): string {
   return `${prefix}-${rand}`;
 }
 
+const CONTENT_TYPE_EXTENSIONS: Readonly<Record<string, string>> = {
+  'image/webp': '.webp',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/svg+xml': '.svg',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/mpeg': '.mp3',
+};
+
+export function extensionFromContentType(contentType: string | null): string | null {
+  if (!contentType) return null;
+  const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return CONTENT_TYPE_EXTENSIONS[mime] ?? null;
+}
+
 export function parseDownloadFilename(disposition: string | null, fallback: string): string {
   if (!disposition) return fallback;
   const utf8Match = /filename\*=UTF-8''([^;\s]+)/i.exec(disposition);
@@ -151,6 +171,20 @@ export function parseDownloadFilename(disposition: string | null, fallback: stri
   const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
   if (plainMatch?.[1]?.trim()) return plainMatch[1].trim();
   return fallback;
+}
+
+export function resolveDownloadFilename(
+  disposition: string | null,
+  contentType: string | null,
+  fallbackFileName: string,
+): string {
+  const fromHeader = parseDownloadFilename(disposition, '');
+  if (fromHeader) return fromHeader;
+  const ext = extensionFromContentType(contentType);
+  if (!ext) return fallbackFileName;
+  const dotIdx = fallbackFileName.lastIndexOf('.');
+  const base = dotIdx > 0 ? fallbackFileName.slice(0, dotIdx) : fallbackFileName;
+  return `${base}${ext}`;
 }
 
 export async function downloadAuthenticatedFile(path: string, fallbackFileName: string): Promise<void> {
@@ -168,7 +202,11 @@ export async function downloadAuthenticatedFile(path: string, fallbackFileName: 
     throw new ApiClientError(code, response.status, getErrorMessageZh(code));
   }
   const blob = await response.blob();
-  const fileName = parseDownloadFilename(response.headers.get('Content-Disposition'), fallbackFileName);
+  const fileName = resolveDownloadFilename(
+    response.headers.get('Content-Disposition'),
+    response.headers.get('Content-Type'),
+    fallbackFileName,
+  );
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

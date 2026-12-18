@@ -1,14 +1,19 @@
-// Per-user AI voice cloning domain service with strict userId isolation and 0-quota consumption.
+// Per-user AI voice cloning service with orphan rollback, magic-byte preview detection, and S3 persistence.
 import type { PrismaClient } from '@prisma/client';
-import type { AiHubRouter } from '@yusan/ai-hub';
+import { safeFetch, type AiHubRouter } from '@yusan/ai-hub';
 import type { CloneVoiceInput, VoiceProfile } from '@yusan/shared';
 import { AppError, isAppError } from '../lib/errors.js';
 import { mapVoiceProfileDto } from '../lib/mappers-workflow.js';
 import { estimateAudioDurationSec } from '../lib/wav-util.js';
-import { validateUploadBuffer } from './storage-magic.js';
+import { detectMagicSignature, validateUploadBuffer } from './storage-magic.js';
 import type { StoragePort } from './storage.service.js';
 
 export const VOICE_SAMPLE_MAX_BYTES = 15 * 1024 * 1024;
+
+export interface VoiceServiceOptions {
+  fetchImpl?: typeof fetch;
+  allowPrivateHosts?: boolean;
+}
 
 function extractUserStorageKey(userId: string, url: string | null): string | null {
   if (!url) return null;
@@ -19,22 +24,24 @@ function extractUserStorageKey(userId: string, url: string | null): string | nul
   return rawKey.startsWith(`users/${userId}/`) ? rawKey : null;
 }
 
-function resolvePreviewExtension(mimeType?: string): string {
-  if (mimeType && (mimeType.includes('mpeg') || mimeType.includes('mp3'))) {
-    return 'mp3';
-  }
-  return 'wav';
-}
-
 export class VoiceService {
   private readonly prisma: PrismaClient;
   private readonly storage: StoragePort;
   private readonly aiHub: AiHubRouter;
+  private readonly fetchImpl?: typeof fetch;
+  private readonly allowPrivateHosts?: boolean;
 
-  constructor(prisma: PrismaClient, storage: StoragePort, aiHub: AiHubRouter) {
+  constructor(
+    prisma: PrismaClient,
+    storage: StoragePort,
+    aiHub: AiHubRouter,
+    options: VoiceServiceOptions = {},
+  ) {
     this.prisma = prisma;
     this.storage = storage;
     this.aiHub = aiHub;
+    this.fetchImpl = options.fetchImpl;
+    this.allowPrivateHosts = options.allowPrivateHosts;
   }
 
   async listUserVoices(userId: string): Promise<VoiceProfile[]> {
@@ -60,28 +67,38 @@ export class VoiceService {
       VOICE_SAMPLE_MAX_BYTES,
     );
     const sampleDurationSec = estimateAudioDurationSec(params.buffer, uploaded.mimeType);
-    const asset = await this.prisma.mediaAsset.create({
-      data: {
-        userId,
-        kind: 'AUDIO',
+    let assetId: string | null = null;
+    try {
+      const asset = await this.prisma.mediaAsset.create({
+        data: {
+          userId,
+          kind: 'AUDIO',
+          fileName: uploaded.safeFileName,
+          storageKey: uploaded.storageKey,
+          publicUrl: uploaded.publicUrl,
+          mimeType: uploaded.mimeType,
+          sizeBytes: uploaded.sizeBytes,
+          roleTag: 'VOICE_SAMPLE',
+          durationSec: sampleDurationSec,
+        },
+      });
+      assetId = asset.id;
+      return await this.cloneAndPersist(userId, {
+        name: params.name,
+        sampleAssetId: asset.id,
         fileName: uploaded.safeFileName,
-        storageKey: uploaded.storageKey,
-        publicUrl: uploaded.publicUrl,
         mimeType: uploaded.mimeType,
-        sizeBytes: uploaded.sizeBytes,
-        roleTag: 'VOICE_SAMPLE',
-        durationSec: sampleDurationSec,
-      },
-    });
-    return this.cloneAndPersist(userId, {
-      name: params.name,
-      sampleAssetId: asset.id,
-      fileName: uploaded.safeFileName,
-      mimeType: uploaded.mimeType,
-      buffer: params.buffer,
-      sampleDurationSec,
-      previewText: params.previewText,
-    });
+        buffer: params.buffer,
+        sampleDurationSec,
+        previewText: params.previewText,
+      });
+    } catch (error) {
+      await this.storage.deleteKey(uploaded.storageKey).catch(() => undefined);
+      if (assetId) {
+        await this.prisma.mediaAsset.delete({ where: { id: assetId } }).catch(() => undefined);
+      }
+      throw error;
+    }
   }
 
   async cloneFromExistingAsset(userId: string, input: CloneVoiceInput): Promise<VoiceProfile> {
@@ -149,7 +166,6 @@ export class VoiceService {
       userId,
       routed.data.previewAudioBase64,
       routed.data.previewAudioUrl,
-      routed.data.previewMimeType,
     );
     const created = await this.prisma.userVoiceProfile.create({
       data: {
@@ -192,23 +208,40 @@ export class VoiceService {
     }
   }
 
+  private async persistValidatedPreviewBuffer(userId: string, buffer: Buffer): Promise<string | null> {
+    const detected = detectMagicSignature(buffer);
+    if (!detected || detected.kind !== 'AUDIO' || detected.extensions.length === 0) {
+      return null;
+    }
+    const ext = detected.extensions[0]!;
+    const uploaded = await this.storage.uploadValidatedAsset(
+      userId,
+      `voice-preview.${ext}`,
+      buffer,
+      VOICE_SAMPLE_MAX_BYTES,
+    );
+    return uploaded.publicUrl;
+  }
+
   private async persistPreviewAudio(
     userId: string,
     previewBase64?: string,
     previewUrl?: string,
-    previewMimeType?: string,
   ): Promise<string | null> {
     if (previewBase64) {
-      const previewBuf = Buffer.from(previewBase64, 'base64');
-      const ext = resolvePreviewExtension(previewMimeType);
-      const uploaded = await this.storage.uploadValidatedAsset(
-        userId,
-        `voice-preview.${ext}`,
-        previewBuf,
-        VOICE_SAMPLE_MAX_BYTES,
-      );
-      return uploaded.publicUrl;
+      return this.persistValidatedPreviewBuffer(userId, Buffer.from(previewBase64, 'base64'));
     }
-    return previewUrl ?? null;
+    if (previewUrl) {
+      if (previewUrl.startsWith('/api/v1/media/files/')) return previewUrl;
+      if (!/^https?:\/\//i.test(previewUrl)) return null;
+      const downloaded = await safeFetch(previewUrl, {
+        maxResponseBytes: VOICE_SAMPLE_MAX_BYTES,
+        fetchImpl: this.fetchImpl,
+        allowPrivateHosts: this.allowPrivateHosts,
+      }).catch(() => null);
+      if (!downloaded || !downloaded.ok || downloaded.bodyBytes.byteLength === 0) return null;
+      return this.persistValidatedPreviewBuffer(userId, Buffer.from(downloaded.bodyBytes));
+    }
+    return null;
   }
 }

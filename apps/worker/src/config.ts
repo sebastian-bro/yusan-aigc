@@ -20,6 +20,13 @@ const BooleanFlagSchema = z.preprocess((value: unknown) => {
   return value;
 }, z.boolean());
 
+const OptionalMasterKeySchema = z.preprocess((value: unknown) => {
+  if (typeof value === 'string' && value.trim().length === 0) {
+    return undefined;
+  }
+  return value;
+}, z.string().trim().min(32).optional());
+
 const OptionalSecretSchema = z.preprocess((value: unknown) => {
   if (typeof value === 'string' && value.trim().length === 0) {
     return undefined;
@@ -42,7 +49,7 @@ const RawWorkerEnvSchema = z.object({
   REDIS_PREFIX: z.string().trim().min(1).default('yusan:'),
   BULL_PREFIX: z.string().trim().min(1).default('yusan:bull'),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
-  ENCRYPTION_MASTER_KEY: OptionalSecretSchema,
+  ENCRYPTION_MASTER_KEY: OptionalMasterKeySchema,
   S3_ENDPOINT: z.string().trim().url().default('http://127.0.0.1:19000'),
   S3_PUBLIC_URL: z.string().trim().default(''),
   S3_REGION: z.string().trim().min(1).default('us-east-1'),

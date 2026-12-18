@@ -35,15 +35,20 @@ export {
 } from './contracts.js';
 export {
   ASPECT_RATIO_DIMENSIONS,
+  DEFAULT_ENDING_CARD_DURATION_SEC,
   buildAssSubtitles,
   buildConcatArgs,
   buildCoverArgs,
   buildPostProdArgs,
   buildSrtSubtitles,
+  computeEndingCardWindow,
   defaultMaxCharsForAspectRatio,
+  escapeAssText,
   escapeFilterPath,
   escapeFilterText,
   splitSubtitleLines,
+  wrapEndingCardText,
+  type BuildAssOptions,
   type ConcatOptions,
   type ConcatShotInput,
   type CoverExtractOptions,
@@ -59,8 +64,19 @@ export {
   type SpawnFfmpegRunnerOptions,
 } from './ffmpeg/runner.js';
 export {
+  EXTENSION_MIME_MAP,
+  SAME_ORIGIN_MEDIA_PREFIX,
+  assertNotMarkupPayload,
+  detectMediaFormat,
+  isNonPublicMediaUrl,
+  type DetectedMediaFormat,
+  type DetectedMediaKind,
+} from './media-magic.js';
+export {
   S3MediaPersister,
   buildUserOutputKey,
+  resolveExternalImageUrl,
+  type MediaBufferResult,
   type MediaPersister,
   type PersistBufferParams,
   type PersistUrlParams,
@@ -75,7 +91,11 @@ export {
   defaultSleep,
   resolveEffectiveVoiceId,
 } from './orchestrator/orchestrator-helpers.js';
-export { FfmpegPostProdProcessor } from './orchestrator/post-prod.js';
+export {
+  FfmpegPostProdProcessor,
+  buildSyncedVoiceoverConcatArgs,
+  type VoiceoverSlot,
+} from './orchestrator/post-prod.js';
 export { mergeSplicedSegments } from './orchestrator/shot-flows.js';
 export { runScriptStage, type ScriptStageInput, type ScriptStageResult } from './orchestrator/stage-script.js';
 export {

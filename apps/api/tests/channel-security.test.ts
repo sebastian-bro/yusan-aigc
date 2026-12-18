@@ -62,9 +62,7 @@ describe('ChannelService decrypt-failure write blocking', () => {
     await expect(wrongKeyService.testChannelConnectivity('ch_1')).rejects.toMatchObject({
       details: { reason: 'CRYPTO_DECRYPT_FAILED' },
     });
-    await expect(wrongKeyService.getActiveHubChannels('VIDEO')).rejects.toMatchObject({
-      details: { reason: 'CRYPTO_DECRYPT_FAILED' },
-    });
+    expect(await wrongKeyService.getActiveHubChannels('VIDEO')).toEqual([]);
 
     storedRow.apiKeyEncrypted = 'corrupted:not-valid-gcm';
     const rightKeyService = new ChannelService(prismaStub, keyA);

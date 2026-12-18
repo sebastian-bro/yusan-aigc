@@ -148,3 +148,111 @@ export function mapAspectRatioToSize(aspectRatio: string | undefined): string {
   }
   return '1024x1024';
 }
+
+function extractUrlExtension(rawUrl: string | undefined): string | undefined {
+  if (rawUrl === undefined || rawUrl.trim().length === 0) return undefined;
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('data:')) return undefined;
+  try {
+    const pathname = new URL(trimmed).pathname.toLowerCase();
+    const dotIdx = pathname.lastIndexOf('.');
+    return dotIdx >= 0 ? pathname.slice(dotIdx + 1) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractDataUriMime(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const match = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,/i.exec(value.trim());
+  return match?.[1]?.toLowerCase();
+}
+
+function detectImageMimeFromBytes(base64: string): string | undefined {
+  const cleaned = base64.replace(/^data:[^;]+;base64,/i, '').trim();
+  const header = Buffer.from(cleaned.slice(0, 32), 'base64');
+  if (header.length >= 8 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) {
+    return 'image/png';
+  }
+  if (header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (header.length >= 12 && header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP') {
+    return 'image/webp';
+  }
+  if (header.length >= 4 && header.toString('ascii', 0, 4) === 'GIF8') {
+    return 'image/gif';
+  }
+  return undefined;
+}
+
+const IMAGE_MIME_BY_EXT: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
+
+export function detectImageMime(
+  explicitMime?: string,
+  base64?: string,
+  url?: string,
+): string | undefined {
+  if (explicitMime !== undefined && explicitMime.trim().length > 0) return explicitMime.trim();
+  const uriMime = extractDataUriMime(base64) ?? extractDataUriMime(url);
+  if (uriMime !== undefined) return uriMime;
+  if (base64 !== undefined && base64.trim().length > 0) {
+    const byBytes = detectImageMimeFromBytes(base64);
+    if (byBytes !== undefined) return byBytes;
+  }
+  const ext = extractUrlExtension(url);
+  return ext !== undefined ? IMAGE_MIME_BY_EXT[ext] : undefined;
+}
+
+function detectAudioMimeFromBytes(base64: string): string | undefined {
+  const cleaned = base64.replace(/^data:[^;]+;base64,/i, '').trim();
+  const header = Buffer.from(cleaned.slice(0, 32), 'base64');
+  if (header.length >= 12 && header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WAVE') {
+    return 'audio/wav';
+  }
+  if (header.length >= 3 && header.toString('ascii', 0, 3) === 'ID3') {
+    return 'audio/mpeg';
+  }
+  if (header.length >= 2 && header[0] === 0xff && ((header[1] ?? 0) & 0xe0) === 0xe0) {
+    return 'audio/mpeg';
+  }
+  if (header.length >= 4 && header.toString('ascii', 0, 4) === 'OggS') {
+    return 'audio/ogg';
+  }
+  if (header.length >= 4 && header.toString('ascii', 0, 4) === 'fLaC') {
+    return 'audio/flac';
+  }
+  return undefined;
+}
+
+const AUDIO_MIME_BY_EXT: Readonly<Record<string, string>> = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
+  m4a: 'audio/aac',
+  ogg: 'audio/ogg',
+  opus: 'audio/opus',
+  flac: 'audio/flac',
+};
+
+export function detectAudioMime(
+  explicitMime?: string,
+  base64?: string,
+  url?: string,
+): string | undefined {
+  if (explicitMime !== undefined && explicitMime.trim().length > 0) return explicitMime.trim();
+  const uriMime = extractDataUriMime(base64) ?? extractDataUriMime(url);
+  if (uriMime !== undefined) return uriMime;
+  if (base64 !== undefined && base64.trim().length > 0) {
+    const byBytes = detectAudioMimeFromBytes(base64);
+    if (byBytes !== undefined) return byBytes;
+  }
+  const ext = extractUrlExtension(url);
+  return ext !== undefined ? AUDIO_MIME_BY_EXT[ext] : undefined;
+}

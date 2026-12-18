@@ -84,11 +84,11 @@ async function submitKlingVideo(
   if (request.negativePrompt !== undefined) {
     body.negative_prompt = request.negativePrompt;
   }
-  if (isImageToVideo) {
-    body.image = request.imageUrl;
+  if (isImageToVideo && request.imageUrl !== undefined) {
+    body.image = request.imageUrl.trim();
   }
-  if (request.endImageUrl !== undefined) {
-    body.image_tail = request.endImageUrl;
+  if (request.endImageUrl !== undefined && request.endImageUrl.trim().length > 0) {
+    body.image_tail = request.endImageUrl.trim();
   }
   if (request.aspectRatio !== undefined) {
     body.aspect_ratio = request.aspectRatio;

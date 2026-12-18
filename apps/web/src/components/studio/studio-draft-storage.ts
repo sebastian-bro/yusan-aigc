@@ -19,6 +19,7 @@ export interface StudioSavedDraft {
   bgmFileName?: string | null;
   enableEndingCard?: boolean;
   endingCardText?: string;
+  endingCardTouched?: boolean;
 }
 
 const DRAFT_KEY_PREFIX = 'yusan_studio_draft:';

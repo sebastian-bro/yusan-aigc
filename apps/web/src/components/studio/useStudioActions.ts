@@ -7,15 +7,16 @@ import { assetApi, authApi, workflowApi } from '../../lib/api-endpoints';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyToast } from '../../stores/toast.store';
-import { extractSelectedSegmentImageMap } from './studio-helpers';
+import { extractSelectedSegmentImageMap, isReusableWorkflowStatus } from './studio-helpers';
 import type { useStudioState } from './useStudioState';
 
 type StudioState = ReturnType<typeof useStudioState>;
 
 function buildVideoPayload(state: StudioState, batchCount: number): GenerateVideoInput {
-  const images = state.activeWorkflow?.generatedImages ?? [];
+  const reusable = isReusableWorkflowStatus(state.activeWorkflow?.status);
+  const images = reusable ? (state.activeWorkflow?.generatedImages ?? []) : [];
   return {
-    workflowId: state.activeWorkflow?.id,
+    workflowId: reusable ? state.activeWorkflow?.id : undefined,
     templateId: state.template.id,
     copyText: state.copyText.trim() || undefined,
     userIdea: state.copyText.trim() || undefined,
@@ -79,7 +80,7 @@ function useCopyActions(state: StudioState) {
     setCopyBusyMode(mode);
     try {
       const wf = await workflowApi.generateCopy({
-        workflowId: state.activeWorkflow?.id, templateId: state.template.id,
+        workflowId: isReusableWorkflowStatus(state.activeWorkflow?.status) ? state.activeWorkflow?.id : undefined, templateId: state.template.id,
         userIdea: state.copyText.trim() || undefined,
         businessName: state.business.businessName.trim() || undefined,
         productHighlights: state.business.productHighlights.trim() || undefined,
@@ -110,7 +111,7 @@ function useCopyActions(state: StudioState) {
 }
 
 async function ensureCopyWorkflowId(state: StudioState, cleanCopy: string): Promise<string> {
-  if (!state.activeWorkflow) {
+  if (!state.activeWorkflow || !isReusableWorkflowStatus(state.activeWorkflow.status)) {
     const created = await workflowApi.generateCopy({
       templateId: state.template.id, userIdea: cleanCopy,
       businessName: state.business.businessName.trim() || undefined,

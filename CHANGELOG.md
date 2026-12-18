@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hard-blocked channel updates when stored `AES-256-GCM` ciphertext cannot be decrypted under the active master key.
 - Added double-confirmation modals on all irreversible delete actions, high-contrast hover/disabled theme tokens, and actionable empty/error recovery views.
+- Hardened security, quota atomicity, media/FFmpeg pipelines, and Studio state per independent audit: relative/LAN media data-URI resolution with public CDN passthrough, sandboxed media CSP & magic-byte XSS defense, transactional `FOR UPDATE` quota settlement/cancel/fission/refine guards, streaming Range 206 proxy, MiniMax `/v1` alignment, FFmpeg 2-level quote escaping & audio/subtitle sync, and Studio hydration/cache/SSE/clipboard fixes.
 
 ### Removed
 

@@ -5,7 +5,10 @@ import {
   buildAssSubtitles,
   buildSrtSubtitles,
   defaultMaxCharsForAspectRatio,
+  escapeAssText,
   splitSubtitleLines,
+  wrapEndingCardText,
+  type BuildAssOptions,
   type SubtitleSegment,
   type VideoDimensions,
 } from './subtitles.js';
@@ -15,10 +18,15 @@ export {
   buildAssSubtitles,
   buildSrtSubtitles,
   defaultMaxCharsForAspectRatio,
+  escapeAssText,
   splitSubtitleLines,
+  wrapEndingCardText,
+  type BuildAssOptions,
   type SubtitleSegment,
   type VideoDimensions,
 };
+
+export const DEFAULT_ENDING_CARD_DURATION_SEC = 2.5;
 
 export interface CoverExtractOptions {
   inputPath: string;
@@ -51,6 +59,7 @@ export interface PostProdOptions {
   bgmAudioPath?: string;
   bgmVolume?: number;
   endingCardText?: string;
+  endingCardTextFilePath?: string;
   endingCardDurationSec?: number;
   fontFilePath?: string;
 }
@@ -72,7 +81,7 @@ export function escapeFilterText(raw: string): string {
   return safe
     .replace(/\\/g, '\\\\')
     .replace(/:/g, '\\:')
-    .replace(/'/g, "\\'")
+    .replace(/'/g, "'\\\\\\''")
     .replace(/%/g, '\\%')
     .replace(/,/g, '\\,')
     .replace(/;/g, '\\;')
@@ -82,7 +91,16 @@ export function escapeFilterText(raw: string): string {
 
 export function escapeFilterPath(rawPath: string): string {
   const safe = assertSafeArg(rawPath, 'filterPath').replace(/\\/g, '/');
-  return safe.replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/,/g, '\\,').replace(/;/g, '\\;');
+  return safe.replace(/:/g, '\\:').replace(/'/g, "'\\\\\\''").replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
+export function computeEndingCardWindow(
+  totalDurationSec: number,
+  endingCardDurationSec?: number,
+): { startSec: number; endSec: number } {
+  const safeTotal = Math.max(0.5, totalDurationSec);
+  const cardDur = Math.max(1, Math.min(safeTotal, endingCardDurationSec ?? DEFAULT_ENDING_CARD_DURATION_SEC));
+  return { startSec: Math.max(0, safeTotal - cardDur), endSec: safeTotal };
 }
 
 function buildScaleCropFilter(aspectRatio: AspectRatio, fps?: number): string {
@@ -92,9 +110,7 @@ function buildScaleCropFilter(aspectRatio: AspectRatio, fps?: number): string {
     `crop=${width}:${height}`,
     'setsar=1',
   ];
-  if (fps !== undefined) {
-    chain.push(`fps=${fps}`);
-  }
+  if (fps !== undefined) chain.push(`fps=${fps}`);
   chain.push('format=yuv420p');
   return chain.join(',');
 }
@@ -107,23 +123,8 @@ export function buildCoverArgs(options: CoverExtractOptions): string[] {
   const dims = ASPECT_RATIO_DIMENSIONS[options.aspectRatio ?? '9:16'];
   const vf = `scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase,crop=${dims.width}:${dims.height}`;
   return [
-    '-hide_banner',
-    '-loglevel',
-    'error',
-    '-y',
-    '-ss',
-    timestampSec.toFixed(3),
-    '-i',
-    inputPath,
-    '-frames:v',
-    '1',
-    '-vf',
-    vf,
-    '-c:v',
-    'libwebp',
-    '-quality',
-    String(quality),
-    outputPath,
+    '-hide_banner', '-loglevel', 'error', '-y', '-ss', timestampSec.toFixed(3),
+    '-i', inputPath, '-frames:v', '1', '-vf', vf, '-c:v', 'libwebp', '-quality', String(quality), outputPath,
   ];
 }
 
@@ -142,9 +143,7 @@ function buildShotFilterSpec(
 }
 
 export function buildConcatArgs(options: ConcatOptions): string[] {
-  if (options.shots.length === 0) {
-    throw new Error('buildConcatArgs requires at least one shot input');
-  }
+  if (options.shots.length === 0) throw new Error('buildConcatArgs requires at least one shot input');
   const outputPath = assertSafeArg(options.outputPath, 'outputPath');
   const fps = Math.max(15, Math.min(60, Math.round(options.fps ?? 30)));
   const args: string[] = ['-hide_banner', '-loglevel', 'error', '-y'];
@@ -159,35 +158,40 @@ export function buildConcatArgs(options: ConcatOptions): string[] {
   });
   filterParts.push(`${concatInputs.join('')}concat=n=${options.shots.length}:v=1:a=1[vout][aout]`);
   args.push(
-    '-filter_complex', filterParts.join(';'),
-    '-map', '[vout]', '-map', '[aout]',
+    '-filter_complex', filterParts.join(';'), '-map', '[vout]', '-map', '[aout]',
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
-    outputPath,
+    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outputPath,
   );
   return args;
+}
+
+function buildEndingCardFilters(options: PostProdOptions, fontPrefix: string): string[] {
+  const hasFile = Boolean(options.endingCardTextFilePath?.trim());
+  const hasInline = Boolean(options.endingCardText?.trim());
+  if (!hasFile && !hasInline) return [];
+  const win = computeEndingCardWindow(options.totalDurationSec, options.endingCardDurationSec);
+  const startSec = win.startSec.toFixed(2);
+  const endSec = win.endSec.toFixed(2);
+  const textClause = hasFile
+    ? `textfile='${escapeFilterPath(options.endingCardTextFilePath ?? '')}':expansion=none`
+    : `text='${escapeFilterText(options.endingCardText?.trim() ?? '')}'`;
+  return [
+    `drawbox=x=0:y=ih*0.72:w=iw:h=ih*0.24:color=black@0.62:t=fill:enable='between(t,${startSec},${endSec})'`,
+    `drawtext=${fontPrefix}${textClause}:fontcolor=white:fontsize=44:line_spacing=10:x=(w-text_w)/2:y=h*0.77:enable='between(t,${startSec},${endSec})'`,
+  ];
 }
 
 function buildVideoPostFilters(options: PostProdOptions): string[] {
   const filters: string[] = [buildScaleCropFilter(options.aspectRatio)];
   const fontPrefix = options.fontFilePath
     ? `fontfile='${escapeFilterPath(options.fontFilePath)}':`
-    : '';
+    : "font='Noto Sans CJK SC':";
   if (options.subtitlePath) {
     const escapedPath = escapeFilterPath(options.subtitlePath);
     const filterName = options.subtitlePath.toLowerCase().endsWith('.ass') ? 'ass' : 'subtitles';
     filters.push(`${filterName}='${escapedPath}'`);
   }
-  if (options.endingCardText && options.endingCardText.trim().length > 0) {
-    const cardDur = Math.max(1, Math.min(options.totalDurationSec, options.endingCardDurationSec ?? 2.5));
-    const startSec = Math.max(0, options.totalDurationSec - cardDur).toFixed(2);
-    const endSec = options.totalDurationSec.toFixed(2);
-    const cardText = escapeFilterText(options.endingCardText.trim());
-    filters.push(`drawbox=x=0:y=ih*0.72:w=iw:h=ih*0.24:color=black@0.62:t=fill:enable='between(t,${startSec},${endSec})'`);
-    filters.push(
-      `drawtext=${fontPrefix}text='${cardText}':fontcolor=white:fontsize=44:x=(w-text_w)/2:y=h*0.80:enable='between(t,${startSec},${endSec})'`,
-    );
-  }
+  filters.push(...buildEndingCardFilters(options, fontPrefix));
   return filters;
 }
 
@@ -207,11 +211,12 @@ function buildAudioPostSection(
     inputArgs.push('-stream_loop', '-1', '-i', assertSafeArg(options.bgmAudioPath, 'bgmAudioPath'));
     bgmIdx = nextIdx;
   }
+  const dur = Math.max(0.5, options.totalDurationSec).toFixed(3);
   const bgmVol = Math.max(0.05, Math.min(1, options.bgmVolume ?? 0.22)).toFixed(2);
   if (voiceIdx !== null && bgmIdx !== null) {
     return {
       filters: [
-        `[${voiceIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit=2[voice_main][voice_sc]`,
+        `[${voiceIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${dur},atrim=0:${dur},asetpts=PTS-STARTPTS,asplit=2[voice_main][voice_sc]`,
         `[${bgmIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${bgmVol}[bgm_lvl]`,
         '[bgm_lvl][voice_sc]sidechaincompress=threshold=0.05:ratio=6:attack=20:release=250[bgm_duck]',
         '[voice_main][bgm_duck]amix=inputs=2:duration=first:dropout_transition=2[aout]',
@@ -222,14 +227,18 @@ function buildAudioPostSection(
   }
   if (voiceIdx !== null) {
     return {
-      filters: [`[${voiceIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]`],
+      filters: [
+        `[${voiceIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${dur},atrim=0:${dur},asetpts=PTS-STARTPTS[aout]`,
+      ],
       audioMap: '[aout]',
       shortest: false,
     };
   }
   if (bgmIdx !== null) {
     return {
-      filters: [`[${bgmIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${bgmVol}[aout]`],
+      filters: [
+        `[${bgmIdx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${bgmVol},atrim=0:${dur},asetpts=PTS-STARTPTS[aout]`,
+      ],
       audioMap: '[aout]',
       shortest: true,
     };
@@ -245,13 +254,10 @@ export function buildPostProdArgs(options: PostProdOptions): string[] {
   const audioSection = buildAudioPostSection(options, args);
   const filterGraph = [videoChain, ...audioSection.filters].join(';');
   args.push('-filter_complex', filterGraph, '-map', '[vout]', '-map', audioSection.audioMap);
-  if (audioSection.shortest) {
-    args.push('-shortest');
-  }
+  if (audioSection.shortest) args.push('-shortest');
   args.push(
     '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
-    outputPath,
+    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outputPath,
   );
   return args;
 }

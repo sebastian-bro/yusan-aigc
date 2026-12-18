@@ -6,7 +6,7 @@ import type {
   WorkflowProgressEvent,
   WorkflowStatus,
 } from '@yusan/shared';
-import type { MediaPersister, PersistedMedia } from '../src/media-persister.js';
+import type { MediaBufferResult, MediaPersister, PersistedMedia } from '../src/media-persister.js';
 import type {
   PostProdComposeInput,
   PostProdComposeResult,
@@ -47,6 +47,7 @@ export interface MemoryHarness {
   refunds: RefundRecord[];
   publishedEvents: Array<{ channel: string; event: WorkflowProgressEvent }>;
   persistedUrls: string[];
+  seededMediaBuffers: Map<string, MediaBufferResult>;
   composeInputs: PostProdComposeInput[];
   stateStore: WorkflowStateStore;
   quota: QuotaCallback;
@@ -55,7 +56,10 @@ export interface MemoryHarness {
   postProd: PostProdProcessor;
 }
 
-function createFakeMediaPersister(harness: { persistedUrls: string[] }): MediaPersister {
+function createFakeMediaPersister(harness: {
+  persistedUrls: string[];
+  seededMediaBuffers: Map<string, MediaBufferResult>;
+}): MediaPersister {
   let seq = 0;
   return {
     async persistFromUrl({ userId, workflowId, fallbackExtension }): Promise<PersistedMedia> {
@@ -73,6 +77,9 @@ function createFakeMediaPersister(harness: { persistedUrls: string[] }): MediaPe
       return { storageKey, publicUrl, contentType: 'application/octet-stream', sizeBytes: buffer.byteLength };
     },
     async downloadToFile() {},
+    async readBuffer(url: string): Promise<MediaBufferResult | null> {
+      return harness.seededMediaBuffers.get(url) ?? null;
+    },
   };
 }
 
@@ -95,6 +102,7 @@ function createFakePostProd(harness: { composeInputs: PostProdComposeInput[] }):
 export function createMemoryHarness(): MemoryHarness {
   const publishedEvents: Array<{ channel: string; event: WorkflowProgressEvent }> = [];
   const persistedUrls: string[] = [];
+  const seededMediaBuffers = new Map<string, MediaBufferResult>();
   const composeInputs: PostProdComposeInput[] = [];
   const redisSpy: RedisPublishClient = {
     async publish(channel, message) {
@@ -109,6 +117,7 @@ export function createMemoryHarness(): MemoryHarness {
     refunds: [],
     publishedEvents,
     persistedUrls,
+    seededMediaBuffers,
     composeInputs,
     progressBus: new ProgressBus(redisSpy, { redisPrefix: 'yusan:' }),
     stateStore: {
@@ -141,7 +150,7 @@ export function createMemoryHarness(): MemoryHarness {
         harness.refunds.push({ userId, videoCount, workflowId, reason });
       },
     },
-    mediaPersister: createFakeMediaPersister({ persistedUrls }),
+    mediaPersister: createFakeMediaPersister({ persistedUrls, seededMediaBuffers }),
     postProd: createFakePostProd({ composeInputs }),
   };
   return harness;

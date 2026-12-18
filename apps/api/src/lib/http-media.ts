@@ -28,7 +28,35 @@ const MIME_TO_EXT: Readonly<Record<string, string>> = {
   'audio/mpeg': 'mp3',
   'audio/wav': 'wav',
   'audio/x-wav': 'wav',
+  'audio/mp4': 'm4a',
+  'audio/ogg': 'ogg',
+  'audio/webm': 'webm',
 };
+
+export const SAFE_INLINE_MEDIA_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/webm',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/webm',
+]);
+
+export function sanitizeServedMediaContentType(rawContentType: string): {
+  contentType: string;
+  forceAttachment: boolean;
+} {
+  const normalized = rawContentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (SAFE_INLINE_MEDIA_MIMES.has(normalized)) {
+    return { contentType: normalized, forceAttachment: false };
+  }
+  return { contentType: 'application/octet-stream', forceAttachment: true };
+}
 
 export function inferMimeTypeFromPath(filePath: string): string {
   const cleanPath = filePath.split('?')[0] ?? filePath;

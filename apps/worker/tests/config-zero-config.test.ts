@@ -59,7 +59,7 @@ describe('parseWorkerConfig zero-config boot', () => {
       expect(() =>
         parseWorkerConfig({
           DATA_DIR: tempDir,
-          ENCRYPTION_MASTER_KEY: 'short-key',
+          ENCRYPTION_MASTER_KEY: 'a'.repeat(24),
         }),
       ).toThrow();
     } finally {

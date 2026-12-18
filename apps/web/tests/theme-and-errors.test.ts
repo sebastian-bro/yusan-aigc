@@ -15,6 +15,7 @@ import {
   type VideoModelCapabilitiesSummary,
 } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
+import { CAPABILITY_DRIVERS, defaultDriverForCapability } from '../src/components/admin/ChannelCapabilitySections';
 import { resolvePresetFromItem } from '../src/components/storyboard/QuickFixChipPanel';
 import {
   TEMPLATE_CATEGORY_TABS,
@@ -22,13 +23,16 @@ import {
   createNewSegment,
   estimateCopyDuration,
   extractSelectedSegmentImageMap,
+  isReusableWorkflowStatus,
   matchesTemplateCategory,
+  reconcileLiveMenuIds,
   reindexSegments,
   resolveSafeVideoSpecs,
 } from '../src/components/studio/studio-helpers';
 import { buildStudioDraftKey, clearStudioDraft, loadStudioDraft, saveStudioDraft } from '../src/components/studio/studio-draft-storage';
+import { shouldRunWorkflowRecovery } from '../src/components/studio/useWorkflowTracking';
 import { DEFAULT_MENU_GROUPS, DEFAULT_TEMPLATES } from '../src/lib/default-catalog';
-import { buildApiUrl, parseDownloadFilename } from '../src/lib/api-client';
+import { buildApiUrl, parseDownloadFilename, resolveDownloadFilename } from '../src/lib/api-client';
 import {
   ApiClientError,
   extractErrorCode,
@@ -234,5 +238,30 @@ describe('copy duration gauge, download filename parser, and draft storage', () 
     expect(loadStudioDraft('u-2')).toBeNull();
     clearStudioDraft('u-1');
     expect(loadStudioDraft('u-1')).toBeNull();
+  });
+
+  it('derives download extension from Content-Type, guards non-draft workflows, and reconciles live menu IDs', () => {
+    expect(resolveDownloadFilename(null, 'image/webp', 'demo-cover.png')).toBe('demo-cover.webp');
+    expect(resolveDownloadFilename(null, 'image/jpeg; charset=binary', 'demo-cover.png')).toBe('demo-cover.jpg');
+    expect(resolveDownloadFilename('attachment; filename="exact.mp4"', 'video/mp4', 'fallback.mp4')).toBe('exact.mp4');
+
+    expect(isReusableWorkflowStatus('DRAFT')).toBe(true);
+    expect(isReusableWorkflowStatus('IMAGES_READY')).toBe(true);
+    expect(isReusableWorkflowStatus('COMPLETED')).toBe(false);
+    expect(isReusableWorkflowStatus('PROCESSING')).toBe(false);
+    expect(isReusableWorkflowStatus('CANCELLED')).toBe(false);
+
+    expect(defaultDriverForCapability('AUDIO')).toBe('tts-compat');
+    expect(CAPABILITY_DRIVERS.AUDIO.map((d) => d.value)).not.toContain('muse2api');
+    expect(CAPABILITY_DRIVERS.IMAGE.map((d) => d.value)).not.toContain('jimeng-compat');
+    expect(CAPABILITY_DRIVERS.VIDEO.map((d) => d.value)).toContain('jimeng-compat');
+
+    expect(shouldRunWorkflowRecovery(false, false, false)).toBe(true);
+    expect(shouldRunWorkflowRecovery(false, false, true)).toBe(false);
+    expect(shouldRunWorkflowRecovery(true, false, false)).toBe(false);
+
+    const reconciled = reconcileLiveMenuIds(['stale-fake-id'], DEFAULT_MENU_GROUPS, 'short-drama-restaurant');
+    expect(reconciled.length).toBeGreaterThan(0);
+    expect(reconciled).not.toContain('stale-fake-id');
   });
 });

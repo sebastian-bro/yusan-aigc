@@ -52,7 +52,7 @@ export {
   type SafeFetchOptions,
   type SafeFetchResponse,
 } from './http-guard.js';
-export { isBlockedHostname, isBlockedIpAddress } from './ip-guard.js';
+export { isBlockedHostname, isBlockedIpAddress, isIpLiteral } from './ip-guard.js';
 export { buildOrderedCandidates } from './router-selection.js';
 export {
   AiHubRouter,

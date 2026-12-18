@@ -1,9 +1,11 @@
-// S3/MinIO object storage service enforcing Magic Bytes validation, safe Logo upload, and prefix purge.
+// S3/MinIO object storage service enforcing Magic Bytes validation, streaming Range reads, and prefix purge.
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -31,6 +33,23 @@ export interface StoredObjectPayload {
   contentType: string;
 }
 
+export interface StoredObjectHead {
+  contentLength: number;
+  contentType: string;
+}
+
+export interface StoredObjectStream {
+  stream: Readable;
+  contentLength: number;
+  contentType: string;
+  contentRange?: string;
+}
+
+export interface ByteRangeSpec {
+  start: number;
+  end: number;
+}
+
 export interface StoragePort {
   uploadValidatedAsset(
     userId: string,
@@ -39,6 +58,8 @@ export interface StoragePort {
     maxBytes?: number,
   ): Promise<UploadedObjectResult>;
   uploadValidatedLogo(fileName: string, buffer: Buffer): Promise<UploadedObjectResult>;
+  headObject(storageKey: string): Promise<StoredObjectHead>;
+  getObjectStream(storageKey: string, range?: ByteRangeSpec): Promise<StoredObjectStream>;
   getObjectBuffer(storageKey: string): Promise<Buffer>;
   getObjectWithMeta(storageKey: string): Promise<StoredObjectPayload>;
   deleteKey(storageKey: string): Promise<void>;
@@ -74,11 +95,15 @@ export class S3StorageService implements StoragePort {
     });
   }
 
-  private buildPublicUrl(storageKey: string): string {
+  public buildPublicUrl(storageKey: string): string {
     if (this.publicBaseUrl.length === 0) {
       return `/api/v1/media/files/${storageKey}`;
     }
-    return `${this.publicBaseUrl}/${this.bucket}/${storageKey}`;
+    const bucketSuffix = `/${this.bucket}`;
+    if (this.publicBaseUrl.endsWith(bucketSuffix)) {
+      return `${this.publicBaseUrl}/${storageKey}`;
+    }
+    return `${this.publicBaseUrl}${bucketSuffix}/${storageKey}`;
   }
 
   async uploadValidatedAsset(
@@ -115,6 +140,51 @@ export class S3StorageService implements StoragePort {
       mimeType: validated.mimeType,
       sizeBytes: validated.sizeBytes,
       safeFileName: validated.safeFileName,
+    };
+  }
+
+  async headObject(storageKey: string): Promise<StoredObjectHead> {
+    try {
+      const result = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: storageKey }),
+      );
+      return {
+        contentLength: Math.max(0, Number(result.ContentLength ?? 0)),
+        contentType: result.ContentType?.trim() || inferMimeTypeFromPath(storageKey),
+      };
+    } catch {
+      throw new AppError('ASSET_NOT_FOUND', '对象存储中未找到对应媒体文件。');
+    }
+  }
+
+  async getObjectStream(storageKey: string, range?: ByteRangeSpec): Promise<StoredObjectStream> {
+    let result;
+    try {
+      result = await this.client.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: storageKey,
+          ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
+        }),
+      );
+    } catch {
+      throw new AppError('ASSET_NOT_FOUND', '对象存储中未找到对应媒体文件。');
+    }
+    if (!result.Body) {
+      throw new AppError('ASSET_NOT_FOUND', '对象存储中未找到对应媒体文件。');
+    }
+    const contentType = result.ContentType?.trim() || inferMimeTypeFromPath(storageKey);
+    const fallbackLen = range ? range.end - range.start + 1 : 0;
+    const contentLength = Math.max(0, Number(result.ContentLength ?? fallbackLen));
+    const stream =
+      result.Body instanceof Readable
+        ? result.Body
+        : Readable.from(Buffer.from(await result.Body.transformToByteArray()));
+    return {
+      stream,
+      contentLength,
+      contentType,
+      ...(result.ContentRange ? { contentRange: result.ContentRange } : {}),
     };
   }
 

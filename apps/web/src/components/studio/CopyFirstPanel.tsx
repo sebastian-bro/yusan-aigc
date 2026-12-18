@@ -1,6 +1,7 @@
 // Step 1 Copy-First editor with live spoken-duration gauge and FREE AI generate/polish/rewrite actions.
 import type { TrafficPack, VideoStructureMode } from '@yusan/shared';
 import { Clock, Copy, FileText, RefreshCw, Save, Wand2 } from 'lucide-react';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -28,17 +29,18 @@ function TrafficPackBox(props: {
   onUpdateTitle: (index: number, value: string) => void;
   onUpdatePinnedHook: (value: string) => void;
 }) {
-  const copyAll = () => {
+  const copyAll = async () => {
     const text = `${props.pack.viralTitles.join('\n')}\n${props.pack.cityHashtags.join(' ')}\n置顶评论：${props.pack.pinnedCommentHook}`;
-    void navigator.clipboard?.writeText(text);
-    notifyToast('success', '爆款标题与话题已复制');
+    const ok = await copyTextToClipboard(text);
+    if (ok) notifyToast('success', '爆款标题与话题已复制');
+    else notifyToast('error', '当前环境无法自动复制，请手动选中复制');
   };
 
   return (
     <div className="p-3.5 rounded-2xl bg-primary-soft/45 border border-primary-border space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-primary">配套爆款标题与发布流量包（可直接修改）</span>
-        <Button variant="ghost" size="sm" icon={<Copy className="h-3 w-3" />} onClick={copyAll}>复制文案</Button>
+        <Button variant="ghost" size="sm" icon={<Copy className="h-3 w-3" />} onClick={() => void copyAll()}>复制文案</Button>
       </div>
       <div className="space-y-1.5">
         {props.pack.viralTitles.map((title, idx) => (

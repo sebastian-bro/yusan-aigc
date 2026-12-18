@@ -1,4 +1,4 @@
-// Step 4 workflow actions: cancel with auto-refund, multi-box segment refine, reroll, and viral fission.
+// Step 4 workflow actions: guarded multi-box segment refine, reroll, cancel, and viral fission registration.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   compileAnnotationRefinePrompt,
@@ -14,6 +14,7 @@ import type { AppServices } from '../app-context.js';
 import { AppError } from '../lib/errors.js';
 import { mapMenuItemDto, mapWorkflowDetail } from '../lib/mappers-workflow.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
+import { registerWorkflowCancelRoutes } from './workflow-cancel.routes.js';
 import { registerWorkflowFissionRoutes } from './workflow-fission.routes.js';
 import { buildShotRefinePayload, buildShotRerollPayload } from './workflow-payloads.js';
 import {
@@ -24,19 +25,10 @@ import {
   resolveAspectRatio,
 } from './workflow-queue-builder.js';
 
-const IdParamsSchema = z.object({ id: z.string().min(1) });
 const SegmentParamsSchema = z.object({
   id: z.string().min(1),
   segmentIndex: z.coerce.number().int().min(1).max(12),
 });
-const CANCELLABLE_STATUSES = new Set([
-  'DRAFT',
-  'COPY_READY',
-  'VISUAL_READY',
-  'IMAGES_READY',
-  'QUEUED',
-  'PROCESSING',
-]);
 
 async function resolveVoiceAndSubtitle(
   services: AppServices,
@@ -67,6 +59,9 @@ async function loadWorkflowSegmentContext(
     include: { jobs: true },
   });
   if (!workflow) throw new AppError('WORKFLOW_NOT_FOUND');
+  if (workflow.status !== 'COMPLETED') {
+    throw new AppError('WORKFLOW_INVALID_STATE', '仅支持对已完成的成片执行单镜精修或重拍。');
+  }
   const allSegments = extractPlanSegments(workflow.visualPlan, workflow.shots);
   const originalSegment = allSegments.find((s) => s.segmentIndex === segmentIndex);
   if (!originalSegment) throw new AppError('JOB_NOT_FOUND', '未找到需要操作的视频片段信息。');
@@ -86,33 +81,48 @@ async function loadWorkflowSegmentContext(
   };
 }
 
-async function handleCancelWorkflow(services: AppServices, request: FastifyRequest) {
-  const { user } = await requireAuthenticatedUser(services, request);
-  const { id } = parseBody(IdParamsSchema, request.params);
-  const workflow = await services.prisma.workflow.findFirst({ where: { id, userId: user.id } });
-  if (!workflow) throw new AppError('WORKFLOW_NOT_FOUND');
-  if (!CANCELLABLE_STATUSES.has(workflow.status)) throw new AppError('WORKFLOW_INVALID_STATE');
-  const refundable = Math.max(0, workflow.videoCostCount - workflow.refundedCount);
-  if (refundable > 0 && (workflow.status === 'QUEUED' || workflow.status === 'PROCESSING')) {
-    await services.quota.refundVideos({
-      userId: user.id,
-      workflowId: workflow.id,
-      idempotencyKey: `cancel:${workflow.id}`,
-      count: refundable,
-      reason: `主动取消任务退还视频次数：${workflow.title}`,
+interface SegmentOpPersistParams {
+  userId: string;
+  workflowId: string;
+  segmentIndex: number;
+  opKey: string;
+  promptFinal: string;
+  displayPrompt: string;
+}
+
+async function persistSegmentOpWithRefund(services: AppServices, params: SegmentOpPersistParams) {
+  try {
+    const transitioned = await services.prisma.workflow.updateMany({
+      where: { id: params.workflowId, userId: params.userId, status: 'COMPLETED' },
+      data: {
+        status: 'PROCESSING', progress: 25,
+        idempotencyKey: params.opKey, videoCostCount: { increment: 1 },
+      },
     });
+    if (transitioned.count === 0) {
+      throw new AppError('WORKFLOW_INVALID_STATE', '当前作品正在处理或状态已变更，请刷新后再试。');
+    }
+    await services.prisma.generationJob.create({
+      data: {
+        workflowId: params.workflowId, segmentIndex: params.segmentIndex, kind: 'VIDEO',
+        promptFinal: params.promptFinal, displayPrompt: params.displayPrompt, status: 'QUEUED',
+      },
+    });
+    const updated = await services.prisma.workflow.findFirst({
+      where: { id: params.workflowId, userId: params.userId },
+      include: { jobs: true },
+    });
+    if (!updated) throw new AppError('WORKFLOW_NOT_FOUND');
+    return updated;
+  } catch (err) {
+    await services.quota
+      .refundVideos({
+        userId: params.userId, workflowId: params.workflowId,
+        idempotencyKey: `refund:${params.opKey}`, count: 1, reason: '片段操作写入失败自动退还预扣视频次数',
+      })
+      .catch(() => undefined);
+    throw err;
   }
-  const updated = await services.prisma.workflow.update({
-    where: { id: workflow.id },
-    data: { status: 'CANCELLED', refundedCount: workflow.videoCostCount },
-    include: { jobs: true },
-  });
-  const parsedIds = z.array(z.string()).safeParse(updated.sourceAssetIds);
-  const assets =
-    parsedIds.success && parsedIds.data.length > 0
-      ? await services.prisma.mediaAsset.findMany({ where: { id: { in: parsedIds.data }, userId: user.id } })
-      : [];
-  return createSuccessResponse(mapWorkflowDetail(updated, assets));
 }
 
 async function handleSegmentRefine(services: AppServices, request: FastifyRequest) {
@@ -131,20 +141,16 @@ async function handleSegmentRefine(services: AppServices, request: FastifyReques
     fixMenuItems, instruction: body.instruction, originalSegment: segCtx.originalSegment,
     vlmTags: vlmParsed.success ? vlmParsed.data : null,
   });
+  const opKey = `refine:${body.idempotencyKey}`;
   await services.quota.reserveVideos({
     userId: user.id, workflowId: segCtx.workflow.id,
-    idempotencyKey: `refine:${body.idempotencyKey}`, count: 1,
-    reason: `片段 #${segmentIndex} 拉框局部微调`,
+    idempotencyKey: opKey, count: 1, reason: `片段 #${segmentIndex} 拉框局部微调`,
   });
-  await services.prisma.generationJob.create({
-    data: { workflowId: segCtx.workflow.id, segmentIndex, kind: 'VIDEO', promptFinal: compiled.refinedVisualPrompt, displayPrompt: compiled.editDirective, status: 'QUEUED' },
+  const updated = await persistSegmentOpWithRefund(services, {
+    userId: user.id, workflowId: segCtx.workflow.id,
+    segmentIndex, opKey, promptFinal: compiled.refinedVisualPrompt, displayPrompt: compiled.editDirective,
   });
-  const updated = await services.prisma.workflow.update({
-    where: { id: segCtx.workflow.id },
-    data: { status: 'PROCESSING', progress: 25 },
-    include: { jobs: true },
-  });
-  const ctx = buildQueueContext({ workflowId: segCtx.workflow.id, userId: user.id, idempotencyKey: body.idempotencyKey, reservedVideos: 1 });
+  const ctx = buildQueueContext({ workflowId: segCtx.workflow.id, userId: user.id, idempotencyKey: opKey, reservedVideos: 1 });
   const payload = buildShotRefinePayload({
     ctx, segmentIndex, frameTimestampSec: body.frameTimestampSec, boxes: body.boxes,
     actionPreset: body.actionPreset, fixMenuItems, instruction: body.instruction,
@@ -163,24 +169,18 @@ async function handleSegmentReroll(services: AppServices, request: FastifyReques
   const rawBody = (typeof request.body === 'object' && request.body !== null ? request.body : {}) as Record<string, unknown>;
   const body = parseBody(RerollShotInputSchema, { ...rawBody, segmentIndex });
   const segCtx = await loadWorkflowSegmentContext(services, user.id, id, segmentIndex);
+  const opKey = `reroll:${body.idempotencyKey}`;
   await services.quota.reserveVideos({
     userId: user.id, workflowId: segCtx.workflow.id,
-    idempotencyKey: `reroll:${body.idempotencyKey}`, count: 1,
-    reason: `片段 #${segmentIndex} 重拍`,
+    idempotencyKey: opKey, count: 1, reason: `片段 #${segmentIndex} 重拍`,
   });
-  await services.prisma.generationJob.create({
-    data: {
-      workflowId: segCtx.workflow.id, segmentIndex, kind: 'VIDEO',
-      promptFinal: body.customPrompt ?? segCtx.originalSegment.visualPrompt,
-      displayPrompt: body.customPrompt ?? `片段重拍 #${segmentIndex}`, status: 'QUEUED',
-    },
+  const updated = await persistSegmentOpWithRefund(services, {
+    userId: user.id, workflowId: segCtx.workflow.id,
+    segmentIndex, opKey,
+    promptFinal: body.customPrompt ?? segCtx.originalSegment.visualPrompt,
+    displayPrompt: body.customPrompt ?? `片段重拍 #${segmentIndex}`,
   });
-  const updated = await services.prisma.workflow.update({
-    where: { id: segCtx.workflow.id },
-    data: { status: 'PROCESSING', progress: 25 },
-    include: { jobs: true },
-  });
-  const ctx = buildQueueContext({ workflowId: segCtx.workflow.id, userId: user.id, idempotencyKey: body.idempotencyKey, reservedVideos: 1 });
+  const ctx = buildQueueContext({ workflowId: segCtx.workflow.id, userId: user.id, idempotencyKey: opKey, reservedVideos: 1 });
   const payload = buildShotRerollPayload({
     ctx, segmentIndex, segment: segCtx.originalSegment, allSegments: segCtx.allSegments,
     existingSegmentVideos: segCtx.existingSegmentVideos, referenceImageUrl: segCtx.referenceImageUrl,
@@ -192,7 +192,7 @@ async function handleSegmentReroll(services: AppServices, request: FastifyReques
 }
 
 export function registerWorkflowActionRoutes(app: FastifyInstance, services: AppServices): void {
-  app.post('/api/v1/workflows/:id/cancel', (req) => handleCancelWorkflow(services, req));
+  registerWorkflowCancelRoutes(app, services);
   app.post('/api/v1/workflows/:id/shots/:segmentIndex/refine', (req) => handleSegmentRefine(services, req));
   app.post('/api/v1/workflows/:id/shots/:segmentIndex/reroll', (req) => handleSegmentReroll(services, req));
   registerWorkflowFissionRoutes(app, services);

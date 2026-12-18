@@ -5,6 +5,7 @@ import {
   SsrfBlockedError,
   assertSafeOutboundUrl,
   isBlockedIpAddress,
+  isIpLiteral,
   openAiCompatDriver,
   safeFetch,
   type ChannelConfig,
@@ -50,11 +51,15 @@ describe('isBlockedIpAddress', () => {
     }
   });
 
-  it('allows public IPv4 and IPv6 addresses', () => {
+  it('allows public IPv4 and IPv6 addresses and distinguishes IP literals from hostnames', () => {
     const allowed = ['8.8.8.8', '1.1.1.1', '93.184.216.34', '172.32.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8'];
     for (const ip of allowed) {
       expect(isBlockedIpAddress(ip), `expected ${ip} allowed`).toBe(false);
+      expect(isIpLiteral(ip), `expected ${ip} to be IP literal`).toBe(true);
     }
+    expect(isIpLiteral('[::1]')).toBe(true);
+    expect(isIpLiteral('cdn.example.com')).toBe(false);
+    expect(isIpLiteral('localhost')).toBe(false);
   });
 });
 

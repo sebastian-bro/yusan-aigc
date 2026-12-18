@@ -3,6 +3,7 @@ import type { TrafficPack } from '@yusan/shared';
 import { Copy, Download, Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 import { workflowApi } from '../../lib/api-endpoints';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
@@ -16,9 +17,10 @@ export interface PublishPackPanelProps {
   trafficPack: TrafficPack | null;
 }
 
-function copySnippet(text: string, successMsg: string): void {
-  void navigator.clipboard?.writeText(text);
-  notifyToast('success', successMsg);
+async function copySnippet(text: string, successMsg: string): Promise<void> {
+  const ok = await copyTextToClipboard(text);
+  if (ok) notifyToast('success', successMsg);
+  else notifyToast('error', '当前环境无法自动复制，请手动选中复制');
 }
 
 function TrafficCopyRows({ pack }: { pack: TrafficPack }) {
@@ -30,7 +32,7 @@ function TrafficCopyRows({ pack }: { pack: TrafficPack }) {
     <div className="space-y-2 pt-2 border-t border-border-subtle">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold text-text-secondary">配套引流文案</span>
-        <Button variant="ghost" size="sm" icon={<Copy className="h-3 w-3" />} onClick={() => copySnippet(fullText, '已复制全部发布文案')}>
+        <Button variant="ghost" size="sm" icon={<Copy className="h-3 w-3" />} onClick={() => void copySnippet(fullText, '已复制全部发布文案')}>
           复制全部
         </Button>
       </div>
@@ -39,18 +41,18 @@ function TrafficCopyRows({ pack }: { pack: TrafficPack }) {
           <ul className="space-y-0.5 text-text-primary flex-1 min-w-0">
             {pack.viralTitles.slice(0, 3).map((t, i) => (<li key={i} className="line-clamp-1">{i + 1}. {t}</li>))}
           </ul>
-          <Button variant="ghost" size="sm" onClick={() => copySnippet(titlesText, '已复制推荐标题')}>复制标题</Button>
+          <Button variant="ghost" size="sm" onClick={() => void copySnippet(titlesText, '已复制推荐标题')}>复制标题</Button>
         </div>
         <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap gap-1 flex-1 min-w-0">
             {pack.cityHashtags.slice(0, 6).map((tag) => (<Badge key={tag} tone="neutral">{tag}</Badge>))}
           </div>
-          <Button variant="ghost" size="sm" onClick={() => copySnippet(tagsText, '已复制话题标签')}>复制标签</Button>
+          <Button variant="ghost" size="sm" onClick={() => void copySnippet(tagsText, '已复制话题标签')}>复制标签</Button>
         </div>
         {pack.pinnedCommentHook && (
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-text-secondary truncate flex-1">置顶评论：{pack.pinnedCommentHook}</span>
-            <Button variant="ghost" size="sm" onClick={() => copySnippet(pack.pinnedCommentHook, '已复制置顶评论')}>复制置顶</Button>
+            <Button variant="ghost" size="sm" onClick={() => void copySnippet(pack.pinnedCommentHook, '已复制置顶评论')}>复制置顶</Button>
           </div>
         )}
       </div>

@@ -123,6 +123,49 @@ function buildVideoWorkflowData(
   };
 }
 
+const DRAFT_REUSABLE_STATUSES = new Set(['DRAFT', 'COPY_READY', 'VISUAL_READY', 'IMAGES_READY']);
+
+async function persistSubmittedWorkflow(
+  services: AppServices,
+  userId: string,
+  body: GenerateVideoInput,
+  resolved: Awaited<ReturnType<typeof resolveVideoInputs>>,
+  title: string,
+  unitCost: number,
+  opKey: string,
+  index: number,
+) {
+  try {
+    const existing =
+      index === 1 && body.workflowId
+        ? await services.prisma.workflow.findFirst({ where: { id: body.workflowId, userId } })
+        : null;
+    const canReuse = existing !== null && DRAFT_REUSABLE_STATUSES.has(existing.status);
+    const data = buildVideoWorkflowData(body, resolved, title, unitCost);
+    return canReuse
+      ? await services.prisma.workflow.update({
+          where: { id: existing.id },
+          data: { ...data, idempotencyKey: opKey },
+          include: { jobs: true },
+        })
+      : await services.prisma.workflow.create({
+          data: { userId, idempotencyKey: opKey, ...data },
+          include: { jobs: true },
+        });
+  } catch (err) {
+    await services.quota
+      .refundVideos({
+        userId,
+        workflowId: null,
+        idempotencyKey: `refund:${opKey}`,
+        count: unitCost,
+        reason: '提交写入失败自动退还预扣视频次数',
+      })
+      .catch(() => undefined);
+    throw err;
+  }
+}
+
 async function createAndEnqueueBatchItem(
   services: AppServices,
   userId: string,
@@ -130,21 +173,15 @@ async function createAndEnqueueBatchItem(
   resolved: Awaited<ReturnType<typeof resolveVideoInputs>>,
   index: number,
 ) {
-  const itemKey = body.batchCount > 1 ? `${body.idempotencyKey}:b${index}` : body.idempotencyKey;
+  const opKey = body.batchCount > 1 ? `${body.idempotencyKey}:b${index}` : body.idempotencyKey;
   const title = body.batchCount > 1 ? `${resolved.baseTitle} #${index}` : resolved.baseTitle;
   const unitCost = Math.max(1, resolved.templateRow.videoCostCount);
   await services.quota.reserveVideos({
     userId, workflowId: index === 1 ? body.workflowId ?? null : null,
-    idempotencyKey: `video:${itemKey}`, count: unitCost, reason: `提交视频生成：${title}`,
+    idempotencyKey: `video:${opKey}`, count: unitCost, reason: `提交视频生成：${title}`,
   });
-  const existing = index === 1 && body.workflowId
-    ? await services.prisma.workflow.findFirst({ where: { id: body.workflowId, userId } })
-    : null;
-  const data = buildVideoWorkflowData(body, resolved, title, unitCost);
-  const workflow = existing
-    ? await services.prisma.workflow.update({ where: { id: existing.id }, data, include: { jobs: true } })
-    : await services.prisma.workflow.create({ data: { userId, idempotencyKey: itemKey, ...data }, include: { jobs: true } });
-  const ctx = buildQueueContext({ workflowId: workflow.id, userId, idempotencyKey: itemKey, reservedVideos: unitCost });
+  const workflow = await persistSubmittedWorkflow(services, userId, body, resolved, title, unitCost, opKey, index);
+  const ctx = buildQueueContext({ workflowId: workflow.id, userId, idempotencyKey: opKey, reservedVideos: unitCost });
   const payload = buildVideoGeneratePayload({
     ctx, structureMode: body.structureMode, aspectRatio: body.aspectRatio, clipDurationSec: body.clipDurationSec,
     assets: resolved.assets, templateRow: resolved.templateRow,

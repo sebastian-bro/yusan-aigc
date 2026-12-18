@@ -84,11 +84,27 @@ async function handlePatchWorkflow(services: AppServices, request: FastifyReques
   return createSuccessResponse(mapWorkflowDetail(updated, assets));
 }
 
+const ACTIVE_DELETE_BLOCKED_STATUSES = ['QUEUED', 'PROCESSING'];
+
 async function handleDeleteWorkflow(services: AppServices, request: FastifyRequest) {
   const { user } = await requireAuthenticatedUser(services, request);
   const { id } = parseBody(IdParamsSchema, request.params);
-  const deleted = await services.prisma.workflow.deleteMany({ where: { id, userId: user.id } });
-  if (deleted.count === 0) throw new AppError('WORKFLOW_NOT_FOUND');
+  await services.prisma.$transaction(async (tx) => {
+    const existing = await tx.workflow.findFirst({
+      where: { id, userId: user.id },
+      select: { id: true, status: true },
+    });
+    if (!existing) throw new AppError('WORKFLOW_NOT_FOUND');
+    if (ACTIVE_DELETE_BLOCKED_STATUSES.includes(existing.status)) {
+      throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
+    }
+    const deleted = await tx.workflow.deleteMany({
+      where: { id, userId: user.id, status: { notIn: ACTIVE_DELETE_BLOCKED_STATUSES } },
+    });
+    if (deleted.count === 0) {
+      throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
+    }
+  });
   await services.storage.deletePrefix(`users/${user.id}/outputs/${id}/`).catch(() => 0);
   return createSuccessResponse({ deleted: true });
 }

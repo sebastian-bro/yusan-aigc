@@ -12,6 +12,7 @@ import type {
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
 import {
+  detectImageMime,
   extractChatContent,
   extractJsonObject,
   isRecord,
@@ -31,8 +32,12 @@ function resolveImageInputUrl(request: VlmAnalyzeRequest): string {
     return request.imageUrl.trim();
   }
   if (request.imageBase64 !== undefined && request.imageBase64.trim().length > 0) {
+    const trimmed = request.imageBase64.trim();
+    if (trimmed.startsWith('data:')) {
+      return trimmed;
+    }
     const mime = request.imageMimeType ?? 'image/jpeg';
-    return `data:${mime};base64,${request.imageBase64.trim()}`;
+    return `data:${mime};base64,${trimmed}`;
   }
   throw new AiHubError('INVALID_CONFIG', '视觉分析请求必须提供 imageUrl 或 imageBase64');
 }
@@ -121,7 +126,7 @@ export function parseImageAssets(payload: Record<string, unknown>): ImageAsset[]
       assets.push({
         url,
         base64,
-        mimeType: readString(item, 'mime_type') ?? 'image/png',
+        mimeType: detectImageMime(readString(item, 'mime_type'), base64, url),
         revisedPrompt: readString(item, 'revised_prompt'),
       });
     }

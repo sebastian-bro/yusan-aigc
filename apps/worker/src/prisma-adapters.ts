@@ -1,4 +1,4 @@
-// Real PostgreSQL Prisma adapters for worker AI channels, workflow persistence, and quota settlement.
+// Real PostgreSQL Prisma adapters with FOR UPDATE locks, atomic CANCELLED guards, and extraHeaders.
 import type { Prisma } from '@prisma/client';
 import { decryptApiKey, type ChannelConfig } from '@yusan/ai-hub';
 import {
@@ -30,6 +30,34 @@ function toJsonValue(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function extractStringHeaders(raw: unknown): Record<string, string> {
+  if (!isPlainRecord(raw)) return {};
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string' && k.trim().length > 0 && v.trim().length > 0) {
+      headers[k.trim()] = v.trim();
+    }
+  }
+  return headers;
+}
+
+function buildExtraConfig(meta: unknown, rawHeaders: unknown): Record<string, unknown> | undefined {
+  const base = isPlainRecord(meta) ? { ...meta } : {};
+  const mergedHeaders = { ...extractStringHeaders(base.headers), ...extractStringHeaders(rawHeaders) };
+  if (Object.keys(mergedHeaders).length > 0) {
+    base.headers = mergedHeaders;
+  }
+  return Object.keys(base).length > 0 ? base : undefined;
+}
+
+function isPrismaErrorCode(error: unknown, code: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === code;
+}
+
 export function createMockChannelPool(): ChannelConfig[] {
   const capabilities = ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'] as const;
   return capabilities.map((capability) => ({
@@ -42,15 +70,12 @@ export function createMockChannelPool(): ChannelConfig[] {
 function toHubChannelConfig(row: PrismaAiChannelRow, masterKey: string): ChannelConfig {
   const cap = ChannelCapabilitySchema.safeParse(row.capability);
   const drv = ChannelDriverSchema.safeParse(row.driver);
-  const extraConfig =
-    typeof row.capabilitiesMeta === 'object' && row.capabilitiesMeta !== null && !Array.isArray(row.capabilitiesMeta)
-      ? (row.capabilitiesMeta as Record<string, unknown>)
-      : undefined;
+  const extraConfig = buildExtraConfig(row.capabilitiesMeta, row.extraHeaders);
   return {
     id: row.id, name: row.name, capability: cap.success ? cap.data : 'LLM',
     driver: drv.success ? drv.data : 'openai-compat', baseUrl: row.baseUrl,
     apiKey: decryptApiKey(row.apiKeyEncrypted, masterKey), model: row.modelId, enabled: row.enabled,
-    weight: row.weight, maxConcurrency: row.maxConcurrency, featureTags: [], timeoutMs: 30000,
+    weight: row.weight, maxConcurrency: row.maxConcurrency, featureTags: [], timeoutMs: 60000,
     ...(extraConfig ? { extraConfig } : {}),
   };
 }
@@ -63,10 +88,16 @@ export function createPrismaChannelLoader(
   return {
     async loadChannels(): Promise<readonly ChannelConfig[]> {
       const rows = await prisma.aiChannel.findMany({ where: { enabled: true }, orderBy: { weight: 'desc' } });
-      if (rows.length === 0 && mockMode) {
-        return createMockChannelPool();
+      if (rows.length === 0 && mockMode) return createMockChannelPool();
+      const loaded: ChannelConfig[] = [];
+      for (const row of rows) {
+        try {
+          loaded.push(toHubChannelConfig(row, masterKey));
+        } catch {
+          process.stderr.write(`[yusan-worker] skipping channel ${row.id}: key decryption failed\n`);
+        }
       }
-      return rows.map((row) => toHubChannelConfig(row, masterKey));
+      return loaded;
     },
   };
 }
@@ -100,60 +131,77 @@ function mergeCompletedShots(
   return toJsonValue(merged);
 }
 
-async function loadActiveWorkflow(prisma: WorkerPrismaLike, workflowId: string) {
-  const row = await prisma.workflow.findUnique({ where: { id: workflowId }, select: { status: true, shots: true } });
-  return row && row.status !== 'CANCELLED' ? row : null;
+async function recordJobSafely(
+  prisma: WorkerPrismaLike,
+  job: Parameters<WorkflowStateStore['recordJob']>[0],
+): Promise<void> {
+  const channelId = job.channelId && !job.channelId.startsWith('mock-') ? job.channelId : null;
+  try {
+    await prisma.generationJob.create({
+      data: {
+        workflowId: job.workflowId, segmentIndex: job.segmentIndex, kind: job.kind, status: job.status,
+        progress: job.progress, channelId, modelUsed: job.modelUsed ?? null, promptFinal: job.promptFinal ?? null,
+        upstreamTaskId: job.upstreamTaskId ?? null, resultUrl: job.resultUrl ?? null,
+        errorMsg: job.errorMsg ?? null, durationMs: Math.max(0, Math.round(job.durationMs)),
+      },
+    });
+  } catch (error) {
+    if (!isPrismaErrorCode(error, 'P2003')) throw error;
+  }
 }
 
 export function createPrismaWorkflowStateStore(prisma: WorkerPrismaLike): WorkflowStateStore {
+  const notCancelled = (id: string) => ({ id, status: { not: 'CANCELLED' } });
   return {
     async markStatus(workflowId, status, progress) {
-      if (!(await loadActiveWorkflow(prisma, workflowId))) return;
-      await prisma.workflow.update({ where: { id: workflowId }, data: { status, progress } });
+      await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { status, progress } });
     },
     async saveVlmAnalysis(workflowId, vlmTags) {
-      if (!(await loadActiveWorkflow(prisma, workflowId))) return;
-      await prisma.workflow.update({ where: { id: workflowId }, data: { vlmTags: toJsonValue(vlmTags) } });
+      await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { vlmTags: toJsonValue(vlmTags) } });
     },
     async saveVisualPlan(workflowId, copyText, visualPlan, trafficPack) {
-      if (!(await loadActiveWorkflow(prisma, workflowId))) return;
-      await prisma.workflow.update({
-        where: { id: workflowId },
+      await prisma.workflow.updateMany({
+        where: notCancelled(workflowId),
         data: { copyText, visualPlan: toJsonValue(visualPlan), trafficPack: toJsonValue(trafficPack), shots: buildPlannedShots(visualPlan) },
       });
     },
-    async recordJob(job) {
-      const channelId = job.channelId && !job.channelId.startsWith('mock-') ? job.channelId : null;
-      await prisma.generationJob.create({
-        data: {
-          workflowId: job.workflowId, segmentIndex: job.segmentIndex, kind: job.kind, status: job.status,
-          progress: job.progress, channelId, modelUsed: job.modelUsed ?? null, promptFinal: job.promptFinal ?? null,
-          upstreamTaskId: job.upstreamTaskId ?? null, resultUrl: job.resultUrl ?? null,
-          errorMsg: job.errorMsg ?? null, durationMs: Math.max(0, Math.round(job.durationMs)),
-        },
-      });
-    },
+    recordJob: (job) => recordJobSafely(prisma, job),
     async markCompleted(workflowId, record) {
-      const active = await loadActiveWorkflow(prisma, workflowId);
-      if (!active) return;
-      await prisma.workflow.update({
-        where: { id: workflowId },
+      const existing =
+        record.segmentVideos.length > 0
+          ? await prisma.workflow.findUnique({ where: { id: workflowId }, select: { status: true, shots: true } })
+          : null;
+      await prisma.workflow.updateMany({
+        where: notCancelled(workflowId),
         data: {
           status: 'COMPLETED', progress: 100, finalVideoUrl: record.finalVideoUrl, coverUrl: record.coverUrl,
           unseen: true, errorCode: null, errorMsg: null,
           ...(record.trafficPack ? { trafficPack: toJsonValue(record.trafficPack) } : {}),
-          ...(record.segmentVideos.length > 0 ? { shots: mergeCompletedShots(active.shots, record.segmentVideos) } : {}),
+          ...(record.segmentVideos.length > 0 ? { shots: mergeCompletedShots(existing?.shots, record.segmentVideos) } : {}),
         },
       });
     },
     async markFailed(workflowId, failure) {
-      if (!(await loadActiveWorkflow(prisma, workflowId))) return;
-      await prisma.workflow.update({
-        where: { id: workflowId },
+      await prisma.workflow.updateMany({
+        where: notCancelled(workflowId),
         data: { status: 'FAILED', errorCode: failure.errorCode, errorMsg: failure.errorMessage, refundedCount: failure.refundedVideos },
       });
     },
   };
+}
+
+async function lockUserAndWorkflow(tx: WorkerPrismaTxLike, userId: string, workflowId: string) {
+  await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT id, status FROM "Workflow" WHERE id = ${workflowId} FOR UPDATE`;
+}
+
+async function hasAnySettlementLedger(tx: WorkerPrismaTxLike, key: string): Promise<boolean> {
+  const [settledRow, refundRow, cancelRow] = await Promise.all([
+    tx.quotaLedger.findUnique({ where: { idempotencyKey: `settle:${key}` }, select: { id: true } }),
+    tx.quotaLedger.findUnique({ where: { idempotencyKey: `refund:${key}` }, select: { id: true } }),
+    tx.quotaLedger.findUnique({ where: { idempotencyKey: `cancel:${key}` }, select: { id: true } }),
+  ]);
+  return Boolean(settledRow || refundRow || cancelRow);
 }
 
 async function commitInTransaction(
@@ -163,13 +211,9 @@ async function commitInTransaction(
   workflowId: string,
   key: string,
 ): Promise<void> {
-  const settleKey = `settle:${key}`;
-  const [settledRow, cancelRow, wf] = await Promise.all([
-    tx.quotaLedger.findUnique({ where: { idempotencyKey: settleKey }, select: { id: true } }),
-    tx.quotaLedger.findUnique({ where: { idempotencyKey: `cancel:${workflowId}` }, select: { id: true } }),
-    tx.workflow.findUnique({ where: { id: workflowId }, select: { status: true } }),
-  ]);
-  if (settledRow || cancelRow || wf?.status === 'CANCELLED') return;
+  await lockUserAndWorkflow(tx, userId, workflowId);
+  const wf = await tx.workflow.findUnique({ where: { id: workflowId }, select: { status: true } });
+  if (!wf || wf.status === 'CANCELLED' || (await hasAnySettlementLedger(tx, key))) return;
   const user = await tx.user.findUnique({ where: { id: userId }, select: USER_QUOTA_SELECT });
   if (!user) return;
   const settled = Math.min(user.videoQuotaFrozen, count);
@@ -179,7 +223,7 @@ async function commitInTransaction(
   });
   await tx.quotaLedger.create({
     data: {
-      userId, workflowId, idempotencyKey: settleKey, action: 'SETTLE',
+      userId, workflowId, idempotencyKey: `settle:${key}`, action: 'SETTLE',
       deltaVideos: 0, balanceAfter: user.videoQuotaRemaining, reason: `成片完成结算 ${settled} 次`,
     },
   });
@@ -193,12 +237,8 @@ async function refundInTransaction(
   reason: string,
   key: string,
 ): Promise<void> {
-  const refundKey = `refund:${key}`;
-  const [refundRow, cancelRow] = await Promise.all([
-    tx.quotaLedger.findUnique({ where: { idempotencyKey: refundKey }, select: { id: true } }),
-    tx.quotaLedger.findUnique({ where: { idempotencyKey: `cancel:${workflowId}` }, select: { id: true } }),
-  ]);
-  if (refundRow || cancelRow) return;
+  await lockUserAndWorkflow(tx, userId, workflowId);
+  if (await hasAnySettlementLedger(tx, key)) return;
   const user = await tx.user.findUnique({ where: { id: userId }, select: USER_QUOTA_SELECT });
   if (!user) return;
   const refunded = Math.min(user.videoQuotaFrozen, count);
@@ -209,7 +249,7 @@ async function refundInTransaction(
   });
   await tx.quotaLedger.create({
     data: {
-      userId, workflowId, idempotencyKey: refundKey, action: 'REFUND',
+      userId, workflowId, idempotencyKey: `refund:${key}`, action: 'REFUND',
       deltaVideos: user.videoQuotaUnlimited ? 0 : refunded, balanceAfter: nextRemaining, reason,
     },
   });

@@ -1,4 +1,4 @@
-// Pure VLM-to-VlmImageTags mapper and LLM JSON VisualPlan response parser with safe fallback.
+// Pure VLM-to-VlmImageTags mapper and resilient LLM JSON VisualPlan response parser with safe fallback.
 import type { VlmAnalyzeResult } from '@yusan/ai-hub';
 import {
   VlmImageTagsSchema,
@@ -8,18 +8,28 @@ import {
 } from '@yusan/shared';
 import { z } from 'zod';
 
+const optionalTrimmedString = (maxLen: number) =>
+  z.preprocess(
+    (val) => {
+      if (typeof val !== 'string') return undefined;
+      const trimmed = val.trim();
+      return trimmed.length > 0 ? trimmed.slice(0, maxLen) : undefined;
+    },
+    z.string().max(maxLen).optional(),
+  );
+
 const LlmSegmentPatchSchema = z.object({
-  segmentIndex: z.coerce.number().int().min(1).max(12).optional(),
-  title: z.string().trim().min(1).max(80).optional(),
-  narration: z.string().trim().max(800).optional(),
-  visualPrompt: z.string().trim().min(1).max(1500).optional(),
-  cameraHint: z.string().trim().min(1).max(240).optional(),
-  imagePrompt: z.string().trim().min(1).max(1500).optional(),
+  segmentIndex: z.coerce.number().int().min(0).max(12).optional(),
+  title: optionalTrimmedString(80),
+  narration: optionalTrimmedString(800),
+  visualPrompt: optionalTrimmedString(1500),
+  cameraHint: optionalTrimmedString(240),
+  imagePrompt: optionalTrimmedString(1500),
 });
 
 const LlmVisualPlanResponseSchema = z.union([
   z.object({
-    summary: z.string().trim().min(1).max(1200).optional(),
+    summary: optionalTrimmedString(1200),
     segments: z.array(LlmSegmentPatchSchema).min(1).max(12),
   }),
   z.array(LlmSegmentPatchSchema).min(1).max(12),
@@ -52,7 +62,12 @@ export function parseEnhancedVisualPlanResponse(
   }
   const validated = LlmVisualPlanResponseSchema.safeParse(parsedJson);
   if (!validated.success) return basePlan;
-  const patches = Array.isArray(validated.data) ? validated.data : validated.data.segments;
+  const rawPatches = Array.isArray(validated.data) ? validated.data : validated.data.segments;
+  const zeroIndexed = rawPatches.some((p) => p.segmentIndex === 0);
+  const patches = rawPatches.map((p) => ({
+    ...p,
+    segmentIndex: p.segmentIndex !== undefined ? (zeroIndexed ? p.segmentIndex + 1 : p.segmentIndex) : undefined,
+  }));
   const nextSummary = Array.isArray(validated.data) ? undefined : validated.data.summary;
   const byIndex = new Map(
     patches
@@ -65,7 +80,7 @@ export function parseEnhancedVisualPlanResponse(
     return {
       ...seg,
       title: patch.title ?? seg.title,
-      narration: patch.narration !== undefined && patch.narration.length > 0 ? patch.narration : seg.narration,
+      narration: patch.narration ?? seg.narration,
       visualPrompt: patch.visualPrompt ?? seg.visualPrompt,
       cameraHint: patch.cameraHint ?? seg.cameraHint,
       imagePrompt: patch.imagePrompt ?? seg.imagePrompt,

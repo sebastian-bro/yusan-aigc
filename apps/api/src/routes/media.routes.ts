@@ -1,4 +1,4 @@
-// Same-origin HTTP 206 Range media proxy (/api/v1/media/files/*) and authenticated workflow download routes.
+// Sandboxed HTTP 206 streaming Range media proxy (/api/v1/media/files/*) and workflow download routes.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { safeFetch } from '@yusan/ai-hub';
 import { z } from 'zod';
@@ -8,41 +8,28 @@ import {
   buildAttachmentDisposition,
   inferExtensionFromMime,
   inferMimeTypeFromPath,
-  sendRangeAwareMedia,
+  parseByteRange,
+  sanitizeServedMediaContentType,
 } from '../lib/http-media.js';
+import { extractOwnStorageKey, validateProxyStorageKey } from '../lib/storage-url.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
 
-const MEDIA_PROXY_PREFIX = '/api/v1/media/files/';
-const SAFE_STORAGE_KEY_RE =
-  /^(?:users\/[a-zA-Z0-9_-]{2,64}\/(?:assets|outputs)\/[^\s\\]+|branding\/logo-[a-f0-9-]+\.[a-z0-9]+)$/;
+export { validateProxyStorageKey };
+
+const SANDBOX_MEDIA_CSP = "default-src 'none'; sandbox";
 const IdParamsSchema = z.object({ id: z.string().min(1) });
 const DownloadQuerySchema = z.object({
   type: z.enum(['video', 'cover']).default('video'),
 });
-
-export function validateProxyStorageKey(rawPath: string): string | null {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(rawPath);
-  } catch {
-    return null;
-  }
-  const normalized = decoded.replace(/^\/+/, '');
-  if (!normalized || normalized.includes('..') || normalized.includes('\0') || normalized.includes('\\')) {
-    return null;
-  }
-  return SAFE_STORAGE_KEY_RE.test(normalized) ? normalized : null;
-}
 
 async function resolveDownloadPayload(
   services: AppServices,
   targetUrl: string,
   isCover: boolean,
 ): Promise<{ buffer: Buffer; contentType: string }> {
-  if (targetUrl.startsWith(MEDIA_PROXY_PREFIX)) {
-    const key = validateProxyStorageKey(targetUrl.slice(MEDIA_PROXY_PREFIX.length));
-    if (!key) throw new AppError('ASSET_NOT_FOUND', '媒体资源路径不合法。');
-    return services.storage.getObjectWithMeta(key);
+  const ownKey = extractOwnStorageKey(targetUrl, services.env);
+  if (ownKey) {
+    return services.storage.getObjectWithMeta(ownKey);
   }
   if (/^https?:\/\//i.test(targetUrl)) {
     const res = await safeFetch(targetUrl, {
@@ -69,8 +56,33 @@ async function handleProxyMediaFile(
   const wildcard = (request.params as Record<string, unknown>)['*'];
   const key = typeof wildcard === 'string' ? validateProxyStorageKey(wildcard) : null;
   if (!key) throw new AppError('NOT_FOUND', '请求的媒体资源路径无效。');
-  const { buffer, contentType } = await services.storage.getObjectWithMeta(key);
-  return sendRangeAwareMedia(request, reply, buffer, contentType, 'public, max-age=3600');
+  const head = await services.storage.headObject(key);
+  const { contentType, forceAttachment } = sanitizeServedMediaContentType(head.contentType);
+  reply
+    .header('Content-Type', contentType)
+    .header('Content-Security-Policy', SANDBOX_MEDIA_CSP)
+    .header('X-Content-Type-Options', 'nosniff')
+    .header('Accept-Ranges', 'bytes')
+    .header('Cache-Control', 'public, max-age=3600');
+  if (forceAttachment) {
+    reply.header('Content-Disposition', 'attachment');
+  }
+  const rangeHeader = request.headers.range;
+  if (typeof rangeHeader === 'string' && rangeHeader.trim().length > 0) {
+    const parsed = parseByteRange(rangeHeader, head.contentLength);
+    if (!parsed) {
+      return reply.status(416).header('Content-Range', `bytes */${head.contentLength}`).send();
+    }
+    const ranged = await services.storage.getObjectStream(key, parsed);
+    const chunkLen = parsed.end - parsed.start + 1;
+    return reply
+      .status(206)
+      .header('Content-Range', `bytes ${parsed.start}-${parsed.end}/${head.contentLength}`)
+      .header('Content-Length', String(chunkLen))
+      .send(ranged.stream);
+  }
+  const full = await services.storage.getObjectStream(key);
+  return reply.header('Content-Length', String(head.contentLength)).send(full.stream);
 }
 
 async function handleDownloadWorkflowMedia(

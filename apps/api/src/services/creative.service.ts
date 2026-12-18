@@ -10,13 +10,13 @@ import type {
   VisualSegment,
   VlmImageTags,
 } from '@yusan/shared';
-import { createMinimalValidPngBuffer } from '../lib/demo-pack.js';
-import { inferExtensionFromMime } from '../lib/http-media.js';
+import { AppError, isAppError } from '../lib/errors.js';
 import type { ChannelService } from './channel.service.js';
 import {
   mapVlmResultToImageTags,
   parseEnhancedVisualPlanResponse,
 } from './creative-parsers.js';
+import { detectMagicSignature } from './storage-magic.js';
 import type { StoragePort } from './storage.service.js';
 
 const MAX_EXTERNAL_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -186,25 +186,34 @@ export class CreativeAssistService {
     referenceImageUrl?: string,
   ): Promise<string> {
     const imgChannels = await this.channels.getActiveHubChannels('IMAGE');
-    if (imgChannels.length > 0) {
-      const router = this.createRouter(imgChannels);
-      try {
-        const res = await router.generateImage({}, { prompt, aspectRatio, referenceImageUrl, count: 1 });
-        const persisted = await this.persistGeneratedImage(userId, res.data.images[0]);
-        if (persisted) return persisted;
-      } catch {
-        const fallback = await this.storage.uploadValidatedAsset(
-          userId,
-          'keyframe-fallback.png',
-          createMinimalValidPngBuffer(),
-        );
-        return fallback.publicUrl;
-      }
+    if (imgChannels.length === 0) {
+      throw new AppError('NO_HEALTHY_CHANNEL', '当前未启用可用的 AI 生图渠道，请先在后台配置图片通道。');
     }
+    const router = this.createRouter(imgChannels);
+    try {
+      const res = await router.generateImage({}, { prompt, aspectRatio, referenceImageUrl, count: 1 });
+      const persisted = await this.persistGeneratedImage(userId, res.data.images[0]);
+      if (!persisted) {
+        throw new AppError('UPSTREAM_PROVIDER_ERROR', '上游图像模型未返回有效图片，请重试。');
+      }
+      return persisted;
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new AppError('UPSTREAM_PROVIDER_ERROR', '首帧生图调用失败，请检查图片渠道配置后重试。');
+    }
+  }
+
+  private async persistValidatedImageBuffer(userId: string, buffer: Buffer): Promise<string> {
+    const detected = detectMagicSignature(buffer);
+    if (!detected || detected.kind !== 'IMAGE' || detected.extensions.length === 0) {
+      throw new AppError('UPSTREAM_PROVIDER_ERROR', '上游图像模型返回了非图片格式内容，已拦截。');
+    }
+    const ext = detected.extensions[0]!;
     const saved = await this.storage.uploadValidatedAsset(
       userId,
-      'keyframe-preview.png',
-      createMinimalValidPngBuffer(),
+      `keyframe.${ext}`,
+      buffer,
+      MAX_EXTERNAL_IMAGE_BYTES,
     );
     return saved.publicUrl;
   }
@@ -221,26 +230,12 @@ export class CreativeAssistService {
         allowPrivateHosts: this.allowPrivateHosts,
       });
       if (!downloaded.ok || downloaded.bodyBytes.byteLength === 0) {
-        throw new Error('Upstream image download failed');
+        throw new AppError('UPSTREAM_PROVIDER_ERROR', '拉取上游生成图片失败，请稍后重试。');
       }
-      const ext = inferExtensionFromMime(downloaded.headers.get('content-type') ?? '', 'png');
-      const saved = await this.storage.uploadValidatedAsset(
-        userId,
-        `keyframe.${ext}`,
-        Buffer.from(downloaded.bodyBytes),
-        MAX_EXTERNAL_IMAGE_BYTES,
-      );
-      return saved.publicUrl;
+      return this.persistValidatedImageBuffer(userId, Buffer.from(downloaded.bodyBytes));
     }
     if (first?.base64) {
-      const ext = inferExtensionFromMime(first.mimeType ?? '', 'png');
-      const saved = await this.storage.uploadValidatedAsset(
-        userId,
-        `keyframe.${ext}`,
-        Buffer.from(first.base64, 'base64'),
-        MAX_EXTERNAL_IMAGE_BYTES,
-      );
-      return saved.publicUrl;
+      return this.persistValidatedImageBuffer(userId, Buffer.from(first.base64, 'base64'));
     }
     return null;
   }

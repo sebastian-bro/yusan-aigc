@@ -33,6 +33,7 @@ export const ChannelCapabilitiesMetaSchema = z
     supportsFirstLastFrame: z.boolean().default(false),
     protocol: z.enum(['openai', 'minimax']).optional(),
     ttsPath: z.string().trim().max(120).optional(),
+    uploadPath: z.string().trim().max(120).optional(),
     clonePath: z.string().trim().max(120).optional(),
     defaultVoice: z.string().trim().max(80).optional(),
   })

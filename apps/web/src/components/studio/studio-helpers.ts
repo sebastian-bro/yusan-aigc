@@ -138,6 +138,32 @@ export function estimateCopyDuration(
   return { charCount, estimatedSec, overTarget, labelZh, hintZh };
 }
 
+const REUSABLE_DRAFT_STATUSES: ReadonlySet<string> = new Set([
+  'DRAFT',
+  'COPY_READY',
+  'VISUAL_READY',
+  'IMAGES_READY',
+]);
+
+export function isReusableWorkflowStatus(status: string | undefined | null): boolean {
+  return Boolean(status && REUSABLE_DRAFT_STATUSES.has(status));
+}
+
+export function reconcileLiveMenuIds(
+  currentIds: readonly string[],
+  liveGroups: readonly MenuGroup[],
+  templateSlug: string,
+): string[] {
+  const validIds = new Set(
+    filterMenuGroupsForTemplate(liveGroups, templateSlug).flatMap((g) => g.items.map((it) => it.id)),
+  );
+  const kept = currentIds.filter((id) => validIds.has(id));
+  if (kept.length > 0 && kept.length === currentIds.length) {
+    return [...currentIds];
+  }
+  return kept.length > 0 ? kept : buildDefaultSelectedChipIds(liveGroups, templateSlug);
+}
+
 export function inferCompletedStages(
   copyText: string,
   segments: readonly VisualSegment[],

@@ -20,6 +20,9 @@ export function buildEndpointUrl(baseUrl: string, path: string): string {
   }
   const normalizedBase = trimmedBase.replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (/\/v1$/i.test(normalizedBase) && /^\/v1(?:\/|$)/i.test(normalizedPath)) {
+    return `${normalizedBase}${normalizedPath.slice(3)}`;
+  }
   return `${normalizedBase}${normalizedPath}`;
 }
 

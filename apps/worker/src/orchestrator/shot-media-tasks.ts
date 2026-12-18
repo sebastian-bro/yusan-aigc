@@ -2,7 +2,8 @@
 import { AiHubError, type AiHubRouter, type CapabilityRoutingContext } from '@yusan/ai-hub';
 import type { AspectRatio, VisualSegment } from '@yusan/shared';
 import type { JobExecutionContext } from '../contracts.js';
-import type { MediaPersister } from '../media-persister.js';
+import { detectMediaFormat } from '../media-magic.js';
+import { resolveExternalImageUrl, type MediaPersister } from '../media-persister.js';
 import type { WorkflowStateStore } from './types.js';
 
 export interface SegmentMediaTaskContext {
@@ -22,31 +23,40 @@ export interface SegmentMediaTaskContext {
   signal?: AbortSignal;
 }
 
+async function persistKeyframeBuffer(
+  input: SegmentMediaTaskContext,
+  base64: string,
+  hintMime?: string,
+) {
+  const buffer = Buffer.from(base64, 'base64');
+  const detected = detectMediaFormat(buffer);
+  const fallbackExt = hintMime === 'image/jpeg' ? 'jpg' : hintMime === 'image/webp' ? 'webp' : 'png';
+  return input.mediaPersister.persistBuffer({
+    buffer,
+    userId: input.context.userId,
+    workflowId: input.context.workflowId,
+    extension: detected?.kind === 'IMAGE' ? detected.extension : fallbackExt,
+  });
+}
+
 export async function generateSegmentKeyframe(
   input: SegmentMediaTaskContext,
   routingCtx: CapabilityRoutingContext,
 ): Promise<string> {
   const prompt = input.segment.imagePrompt || input.segment.visualPrompt;
+  const resolvedRefUrl = await resolveExternalImageUrl(input.referenceImageUrl, input.mediaPersister, input.signal);
   const res = await input.router.generateImage(routingCtx, {
     prompt,
     aspectRatio: input.aspectRatio,
-    referenceImageUrl: input.referenceImageUrl,
+    referenceImageUrl: resolvedRefUrl,
     count: 1,
   });
   const first = res.data.images[0];
   if (!first) {
-    throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', '生图渠道未返回关键帧图片', {
-      channelId: res.channelId,
-    });
+    throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', '生图渠道未返回关键帧图片', { channelId: res.channelId });
   }
   const persisted = first.base64
-    ? await input.mediaPersister.persistBuffer({
-        buffer: Buffer.from(first.base64, 'base64'),
-        userId: input.context.userId,
-        workflowId: input.context.workflowId,
-        extension: 'png',
-        contentType: first.mimeType ?? 'image/png',
-      })
+    ? await persistKeyframeBuffer(input, first.base64, first.mimeType)
     : await input.mediaPersister.persistFromUrl({
         sourceUrl: first.url ?? '',
         userId: input.context.userId,

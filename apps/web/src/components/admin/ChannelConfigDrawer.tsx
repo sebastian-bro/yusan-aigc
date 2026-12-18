@@ -15,8 +15,10 @@ import { Drawer } from '../ui/Drawer';
 import { Switch } from '../ui/Switch';
 import {
   AudioCapabilityFields,
+  CAPABILITY_DRIVERS,
   CHANNEL_INPUT_CLASS,
   VideoCapabilityChips,
+  defaultDriverForCapability,
   toChannelFormState,
   type ChannelFormState,
 } from './ChannelCapabilitySections';
@@ -34,6 +36,8 @@ export interface ChannelConfigDrawerProps {
 }
 
 function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormState; isEditing: boolean; onChange: (p: Partial<ChannelFormState>) => void }) {
+  const drivers = CAPABILITY_DRIVERS[form.capability];
+  const hasCurrent = drivers.some((d) => d.value === form.driver);
   return (
     <div className="space-y-3">
       <label className="block space-y-1">
@@ -43,7 +47,15 @@ function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormStat
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
           <span className="text-xs font-medium text-text-secondary">模型能力分类</span>
-          <select disabled={isEditing} value={form.capability} onChange={(e) => onChange({ capability: e.target.value as ChannelCapability })} className={CHANNEL_INPUT_CLASS}>
+          <select
+            disabled={isEditing}
+            value={form.capability}
+            onChange={(e) => {
+              const nextCap = e.target.value as ChannelCapability;
+              onChange({ capability: nextCap, driver: defaultDriverForCapability(nextCap) });
+            }}
+            className={CHANNEL_INPUT_CLASS}
+          >
             <option value="VLM">AI 识图 (VLM)</option>
             <option value="LLM">AI 文案 (LLM)</option>
             <option value="IMAGE">AI 图片 (IMAGE)</option>
@@ -54,12 +66,8 @@ function ChannelTopFields({ form, isEditing, onChange }: { form: ChannelFormStat
         <label className="block space-y-1">
           <span className="text-xs font-medium text-text-secondary">协议驱动</span>
           <select value={form.driver} onChange={(e) => onChange({ driver: e.target.value as ChannelDriver })} className={CHANNEL_INPUT_CLASS}>
-            <option value="openai-compat">openai-compat</option>
-            <option value="muse2api">muse2api</option>
-            <option value="kling-compat">kling-compat</option>
-            <option value="jimeng-compat">jimeng-compat</option>
-            <option value="tts-compat">tts-compat</option>
-            <option value="mock">mock (仿真)</option>
+            {!hasCurrent && <option value={form.driver}>{form.driver}</option>}
+            {drivers.map((d) => (<option key={d.value} value={d.value}>{d.label}</option>))}
           </select>
         </label>
       </div>
@@ -106,6 +114,7 @@ function buildCapabilitiesMeta(form: ChannelFormState) {
           ...(form.defaultVoice.trim() ? { defaultVoice: form.defaultVoice.trim() } : {}),
           ...(form.ttsPath.trim() ? { ttsPath: form.ttsPath.trim() } : {}),
           ...(form.clonePath.trim() ? { clonePath: form.clonePath.trim() } : {}),
+          ...(form.audioProtocol === 'minimax' && form.uploadPath.trim() ? { uploadPath: form.uploadPath.trim() } : {}),
         }
       : {}),
   };

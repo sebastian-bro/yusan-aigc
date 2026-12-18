@@ -1,5 +1,6 @@
 // Root React application coordinating bootstrap branding, URL-synced routing, error recovery, and Shell.
 import type { AuthSession, UserProfile } from '@yusan/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
@@ -146,6 +147,7 @@ function AuthenticatedWorkspace(props: {
 
 export function App() {
   useSystemThemeListener();
+  const queryClient = useQueryClient();
   const { booting, bootstrapError, retry } = useInitialBootstrap();
   const { user, bootstrap, setSession, setBootstrap, clearSession } = useAuthStore();
 
@@ -153,8 +155,18 @@ export function App() {
     setSession(session);
     if (bootstrap && !bootstrap.initialized) setBootstrap({ ...bootstrap, initialized: true });
   };
-  const handleLogout = () => { clearStudioDraft(user?.id); void authApi.logout().catch(() => undefined); clearSession(); };
-  const handleFactoryReset = () => { clearStudioDraft(user?.id); clearSession(); if (bootstrap) setBootstrap({ ...bootstrap, initialized: false }); };
+  const handleLogout = () => {
+    clearStudioDraft(user?.id);
+    queryClient.clear();
+    void authApi.logout().catch(() => undefined);
+    clearSession();
+  };
+  const handleFactoryReset = () => {
+    clearStudioDraft(user?.id);
+    queryClient.clear();
+    clearSession();
+    if (bootstrap) setBootstrap({ ...bootstrap, initialized: false });
+  };
 
   if (booting) {
     return (

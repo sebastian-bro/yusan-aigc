@@ -2,7 +2,7 @@
 import type { AiHubRouter, CapabilityRoutingContext } from '@yusan/ai-hub';
 import type { AspectRatio, VisualSegment } from '@yusan/shared';
 import type { JobExecutionContext, SelectedSegmentImageMap } from '../contracts.js';
-import type { MediaPersister } from '../media-persister.js';
+import { resolveExternalImageUrl, type MediaPersister } from '../media-persister.js';
 import type { ProgressPublisher } from '../progress-bus.js';
 import { classifyWorkerError, type ClassifiedWorkerError } from './error-mapper.js';
 import {
@@ -80,10 +80,11 @@ async function generateAndPersistSegmentVideo(
 ): Promise<string> {
   const startedAt = input.now();
   const videoPrompt = `${input.segment.visualPrompt}。运镜：${input.segment.cameraHint}`;
+  const resolvedImageUrl = await resolveExternalImageUrl(imageUrl, input.mediaPersister, input.signal);
   const submitted = await input.router.submitVideo(routingCtx, {
     prompt: videoPrompt,
     negativePrompt: input.negativePrompt || undefined,
-    imageUrl,
+    imageUrl: resolvedImageUrl,
     aspectRatio: input.aspectRatio,
     durationSeconds: input.segment.durationSec,
     seed: input.seed,

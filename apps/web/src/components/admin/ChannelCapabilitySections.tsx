@@ -1,4 +1,4 @@
-// Capability-specific form sections for VIDEO specs and AUDIO TTS/voice-clone protocol fields.
+// Capability-specific form sections, driver compatibility map, VIDEO specs, and AUDIO clone protocol fields.
 import {
   ASPECT_RATIOS,
   type AspectRatio,
@@ -13,6 +13,36 @@ export const CHANNEL_INPUT_CLASS =
   'w-full h-9 px-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring';
 
 const DURATION_OPTIONS = [4, 5, 6, 8, 10, 12, 15] as const;
+
+export const CAPABILITY_DRIVERS: Readonly<Record<ChannelCapability, readonly { value: ChannelDriver; label: string }[]>> = {
+  VLM: [
+    { value: 'openai-compat', label: 'openai-compat（推荐）' },
+    { value: 'mock', label: 'mock（仿真）' },
+  ],
+  LLM: [
+    { value: 'openai-compat', label: 'openai-compat（推荐）' },
+    { value: 'mock', label: 'mock（仿真）' },
+  ],
+  IMAGE: [
+    { value: 'muse2api', label: 'muse2api（推荐）' },
+    { value: 'openai-compat', label: 'openai-compat' },
+    { value: 'mock', label: 'mock（仿真）' },
+  ],
+  VIDEO: [
+    { value: 'muse2api', label: 'muse2api（推荐）' },
+    { value: 'kling-compat', label: 'kling-compat' },
+    { value: 'jimeng-compat', label: 'jimeng-compat' },
+    { value: 'mock', label: 'mock（仿真）' },
+  ],
+  AUDIO: [
+    { value: 'tts-compat', label: 'tts-compat（推荐）' },
+    { value: 'mock', label: 'mock（仿真）' },
+  ],
+};
+
+export function defaultDriverForCapability(capability: ChannelCapability): ChannelDriver {
+  return CAPABILITY_DRIVERS[capability][0]!.value;
+}
 
 export interface ChannelFormState {
   name: string;
@@ -31,14 +61,16 @@ export interface ChannelFormState {
   defaultVoice: string;
   ttsPath: string;
   clonePath: string;
+  uploadPath: string;
 }
 
 export function toChannelFormState(channel: Channel | null): ChannelFormState {
   const meta = channel?.capabilitiesMeta;
+  const capability: ChannelCapability = channel?.capability ?? 'VIDEO';
   return {
     name: channel?.name ?? '',
-    capability: channel?.capability ?? 'VIDEO',
-    driver: channel?.driver ?? 'muse2api',
+    capability,
+    driver: channel?.driver ?? defaultDriverForCapability(capability),
     baseUrl: channel?.baseUrl ?? '',
     apiKey: '',
     modelId: channel?.modelId ?? '',
@@ -52,6 +84,7 @@ export function toChannelFormState(channel: Channel | null): ChannelFormState {
     defaultVoice: meta?.defaultVoice ?? '',
     ttsPath: meta?.ttsPath ?? '',
     clonePath: meta?.clonePath ?? '',
+    uploadPath: meta?.uploadPath ?? '',
   };
 }
 
@@ -95,6 +128,7 @@ export function VideoCapabilityChips({ form, onChange }: { form: ChannelFormStat
 }
 
 export function AudioCapabilityFields({ form, onChange }: { form: ChannelFormState; onChange: (p: Partial<ChannelFormState>) => void }) {
+  const isMiniMax = form.audioProtocol === 'minimax';
   return (
     <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle space-y-3">
       <div className="text-xs font-semibold text-text-primary">音频合成与 AI 声音复刻协议配置</div>
@@ -108,16 +142,22 @@ export function AudioCapabilityFields({ form, onChange }: { form: ChannelFormSta
         </label>
         <label className="block space-y-1">
           <span className="text-[11px] font-medium text-text-secondary">默认音色 ID</span>
-          <input value={form.defaultVoice} onChange={(e) => onChange({ defaultVoice: e.target.value })} maxLength={80} placeholder="例：alloy / male-qn-qingse" className={CHANNEL_INPUT_CLASS} />
+          <input value={form.defaultVoice} onChange={(e) => onChange({ defaultVoice: e.target.value })} maxLength={80} placeholder={isMiniMax ? '例：male-qn-qingse' : '例：alloy'} className={CHANNEL_INPUT_CLASS} />
         </label>
         <label className="block space-y-1">
           <span className="text-[11px] font-medium text-text-secondary">语音合成路径（选填）</span>
-          <input value={form.ttsPath} onChange={(e) => onChange({ ttsPath: e.target.value })} maxLength={120} placeholder="默认 /audio/speech 或 /v1/t2a_v2" className={CHANNEL_INPUT_CLASS} />
+          <input value={form.ttsPath} onChange={(e) => onChange({ ttsPath: e.target.value })} maxLength={120} placeholder={isMiniMax ? '默认 /v1/t2a_v2' : '默认 /audio/speech'} className={CHANNEL_INPUT_CLASS} />
         </label>
         <label className="block space-y-1">
           <span className="text-[11px] font-medium text-text-secondary">声音克隆路径（选填）</span>
-          <input value={form.clonePath} onChange={(e) => onChange({ clonePath: e.target.value })} maxLength={120} placeholder="默认 /audio/voices/clone" className={CHANNEL_INPUT_CLASS} />
+          <input value={form.clonePath} onChange={(e) => onChange({ clonePath: e.target.value })} maxLength={120} placeholder={isMiniMax ? '默认 /v1/voice_clone' : '默认 /audio/voices/clone'} className={CHANNEL_INPUT_CLASS} />
         </label>
+        {isMiniMax && (
+          <label className="block space-y-1 sm:col-span-2">
+            <span className="text-[11px] font-medium text-text-secondary">样本上传路径（选填）</span>
+            <input value={form.uploadPath} onChange={(e) => onChange({ uploadPath: e.target.value })} maxLength={120} placeholder="默认 /v1/files/upload" className={CHANNEL_INPUT_CLASS} />
+          </label>
+        )}
       </div>
     </div>
   );

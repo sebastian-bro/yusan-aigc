@@ -40,13 +40,28 @@ function handleCancel(store: SandboxStore, request: FastifyRequest) {
   const wf = store.workflows.get(id);
   if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
   if (!CANCELLABLE.has(wf.status)) throw new AppError('WORKFLOW_INVALID_STATE');
-  const refundable = Math.max(0, wf.videoCostCount - wf.refundedCount);
-  if (refundable > 0 && (wf.status === 'QUEUED' || wf.status === 'PROCESSING')) {
+  const isRefineOrReroll =
+    wf.idempotencyKey.startsWith('refine:') || wf.idempotencyKey.startsWith('reroll:');
+  const refundable =
+    wf.status === 'QUEUED' || wf.status === 'PROCESSING'
+      ? isRefineOrReroll
+        ? 1
+        : Math.max(0, wf.videoCostCount - wf.refundedCount)
+      : 0;
+  if (refundable > 0) {
     refundSandboxVideos(store, user, refundable, `主动取消退还视频次数：${wf.title}`, wf.id);
   }
   wf.status = 'CANCELLED';
-  wf.refundedCount = wf.videoCostCount;
+  wf.refundedCount += refundable;
   wf.updatedAt = new Date().toISOString();
+  store.events.emit(`wf:${wf.id}`, {
+    workflowId: wf.id,
+    status: 'CANCELLED',
+    stage: 'CANCELLED',
+    progress: wf.progress,
+    messageZh: '任务已取消，预扣视频次数已自动退还',
+    timestamp: wf.updatedAt,
+  });
   return createSuccessResponse(wf);
 }
 
@@ -55,6 +70,9 @@ function handleRefine(store: SandboxStore, request: FastifyRequest) {
   const { id, segmentIndex } = parseBody(SegmentParamsSchema, request.params);
   const wf = store.workflows.get(id);
   if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
+  if (wf.status !== 'COMPLETED') {
+    throw new AppError('WORKFLOW_INVALID_STATE', '仅支持对已完成的成片执行单镜精修或重拍。');
+  }
   const rawBody = (typeof request.body === 'object' && request.body !== null ? request.body : {}) as Record<string, unknown>;
   const body = parseBody(RefineVideoShotInputSchema, { ...rawBody, segmentIndex });
   const seg = wf.visualPlan?.segments.find((s) => s.segmentIndex === segmentIndex);
@@ -74,6 +92,8 @@ function handleRefine(store: SandboxStore, request: FastifyRequest) {
     promptFinal: compiled.refinedVisualPrompt, displayPrompt: compiled.editDirective,
     resultUrl: null, errorMsg: null, durationMs: null, createdAt: nowIso, updatedAt: nowIso,
   });
+  wf.idempotencyKey = `refine:${body.idempotencyKey}`;
+  wf.videoCostCount += 1;
   wf.status = 'PROCESSING';
   wf.progress = 30;
   wf.updatedAt = nowIso;
@@ -86,6 +106,9 @@ function handleReroll(store: SandboxStore, request: FastifyRequest) {
   const { id, segmentIndex } = parseBody(SegmentParamsSchema, request.params);
   const wf = store.workflows.get(id);
   if (!wf || wf.userId !== user.id) throw new AppError('WORKFLOW_NOT_FOUND');
+  if (wf.status !== 'COMPLETED') {
+    throw new AppError('WORKFLOW_INVALID_STATE', '仅支持对已完成的成片执行单镜精修或重拍。');
+  }
   const rawBody = (typeof request.body === 'object' && request.body !== null ? request.body : {}) as Record<string, unknown>;
   const body = parseBody(RerollShotInputSchema, { ...rawBody, segmentIndex });
   reserveSandboxVideos(store, user, 1, `片段 #${segmentIndex} 重拍`, wf.id);
@@ -98,6 +121,8 @@ function handleReroll(store: SandboxStore, request: FastifyRequest) {
     displayPrompt: body.customPrompt ?? `片段重拍 #${segmentIndex}`,
     resultUrl: null, errorMsg: null, durationMs: null, createdAt: nowIso, updatedAt: nowIso,
   });
+  wf.idempotencyKey = `reroll:${body.idempotencyKey}`;
+  wf.videoCostCount += 1;
   wf.status = 'PROCESSING';
   wf.progress = 25;
   wf.updatedAt = nowIso;

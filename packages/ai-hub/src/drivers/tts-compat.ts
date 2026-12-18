@@ -101,7 +101,7 @@ async function synthesizeMiniMaxAudio(
   options?: DriverExecutionOptions,
 ): Promise<AudioSynthesizeResult> {
   const format = resolveAudioFormat(request.format);
-  const path = readExtraString(channel, 'ttsPath') ?? '/t2a_v2';
+  const path = readExtraString(channel, 'ttsPath') ?? '/v1/t2a_v2';
   const body = {
     model: channel.model,
     text: request.text,

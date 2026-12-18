@@ -13,7 +13,7 @@ import {
   readErrorDetail,
   requestJson,
 } from './http.js';
-import { isRecord, readExtraString, readString } from './parsers.js';
+import { detectAudioMime, isRecord, readExtraString, readString } from './parsers.js';
 import type { DriverExecutionOptions } from './types.js';
 
 const DEFAULT_PREVIEW_TEXT = '您好，这是为您克隆的专属门店口播试听音色。';
@@ -97,11 +97,11 @@ function extractMiniMaxFileId(payload: Record<string, unknown>): string | undefi
   return undefined;
 }
 
-async function cloneMiniMaxVoice(
+async function uploadMiniMaxSampleFile(
   channel: ChannelConfig,
   request: VoiceCloneRequest,
   options?: DriverExecutionOptions,
-): Promise<VoiceCloneResult> {
+): Promise<string> {
   const uploadForm = new FormData();
   uploadForm.append('purpose', 'voice_clone');
   uploadForm.append(
@@ -118,6 +118,15 @@ async function cloneMiniMaxVoice(
       channelId: channel.id,
     });
   }
+  return fileId;
+}
+
+async function cloneMiniMaxVoice(
+  channel: ChannelConfig,
+  request: VoiceCloneRequest,
+  options?: DriverExecutionOptions,
+): Promise<VoiceCloneResult> {
+  const fileId = await uploadMiniMaxSampleFile(channel, request, options);
   const generatedVoiceId = `yusan_v_${randomBytes(8).toString('hex')}`;
   const clonePath = readExtraString(channel, 'clonePath') ?? '/v1/voice_clone';
   const clonePayload = await requestJson({
@@ -141,7 +150,11 @@ async function cloneMiniMaxVoice(
     providerVoiceId,
     previewAudioUrl,
     previewAudioBase64,
-    previewMimeType: previewAudioUrl !== undefined || previewAudioBase64 !== undefined ? 'audio/mpeg' : undefined,
+    previewMimeType: detectAudioMime(
+      readString(clonePayload, 'preview_mime_type') ?? readString(data, 'mime_type'),
+      previewAudioBase64,
+      previewAudioUrl,
+    ),
   };
 }
 
@@ -178,10 +191,11 @@ async function cloneGenericVoice(
   const previewAudioUrl =
     readString(data, 'preview_audio_url') ?? readString(data, 'audio_url') ?? readString(data, 'demo_audio');
   const previewAudioBase64 = readString(data, 'preview_audio_base64') ?? readString(data, 'audio_base64');
-  const previewMimeType =
-    readString(data, 'preview_mime_type') ??
-    readString(data, 'mime_type') ??
-    (previewAudioUrl !== undefined || previewAudioBase64 !== undefined ? 'audio/mpeg' : undefined);
+  const previewMimeType = detectAudioMime(
+    readString(data, 'preview_mime_type') ?? readString(data, 'mime_type'),
+    previewAudioBase64,
+    previewAudioUrl,
+  );
   return { providerVoiceId, previewAudioUrl, previewAudioBase64, previewMimeType };
 }
 
