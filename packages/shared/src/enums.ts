@@ -34,11 +34,15 @@ export const ChannelHealthStatusSchema = z.enum(CHANNEL_HEALTH_STATUSES);
 export type ChannelHealthStatus = z.infer<typeof ChannelHealthStatusSchema>;
 
 export const TEMPLATE_CATEGORIES = [
+  'COMEDY_DRAMA',
   'RESTAURANT',
-  'FACTORY',
-  'PERSONAL_IP',
-  'LOCAL_STORE',
   'ECOMMERCE',
+  'FACTORY',
+  'LOCAL_STORE',
+  'PERSONAL_IP',
+  'KNOWLEDGE_EDU',
+  'BRAND_TVC',
+  'LIFESTYLE_CREATIVE',
   'FREE_CREATE',
 ] as const;
 export const TemplateCategorySchema = z.enum(TEMPLATE_CATEGORIES);

@@ -36,7 +36,7 @@ function item(
   };
 }
 
-const FOOD_SLUGS = ['short-drama-restaurant', 'smoky-food-real', 'signature-dish-film', 'opening-promo-flash'];
+const FOOD_SLUGS = ['comedy-reversal-store', 'short-drama-restaurant', 'smoky-food-real', 'signature-dish-film', 'opening-promo-flash'];
 const FACTORY_SLUGS = ['factory-strength', 'factory-craft-compare'];
 const STORE_IP_SLUGS = ['boss-ip-talk', 'local-store-seeding', 'ecommerce-product-hook'];
 

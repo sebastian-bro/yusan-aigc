@@ -1,4 +1,4 @@
-// Root React application coordinating bootstrap branding, error recovery, login-only auth, and Shell.
+// Root React application coordinating bootstrap branding, URL-synced routing, error recovery, and Shell.
 import type { AuthSession, UserProfile } from '@yusan/shared';
 import { RefreshCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,6 +10,13 @@ import { ToastContainer } from './components/ui/ToastContainer';
 import { authApi, publicApi } from './lib/api-endpoints';
 import type { StudioPrefillDraft } from './lib/api-types';
 import { resolveFriendlyErrorZh } from './lib/error-mapper';
+import {
+  readAppLocation,
+  writeAppLocation,
+  type AdminTabId,
+  type AppLocationState,
+  type WorkFilter,
+} from './lib/url-nav';
 import { AuthPage } from './pages/AuthPage';
 import { MyWorksPage } from './pages/MyWorksPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
@@ -70,12 +77,43 @@ function BootstrapRecoveryScreen({ message, onRetry }: { message: string; onRetr
           <h1 className="text-base font-bold text-text-primary">暂时无法连接到平台服务</h1>
           <p className="text-xs text-text-muted leading-relaxed">{message}</p>
         </div>
-        <Button size="md" icon={<RefreshCw className="h-4 w-4" />} onClick={onRetry} className="w-full">
-          重新连接服务
-        </Button>
+        <Button size="md" icon={<RefreshCw className="h-4 w-4" />} onClick={onRetry} className="w-full">重新连接服务</Button>
       </div>
     </div>
   );
+}
+
+function useUrlSyncedNavigation(isAdmin: boolean) {
+  const [loc, setLoc] = useState<AppLocationState>(readAppLocation);
+
+  useEffect(() => {
+    const onPop = () => setLoc(readAppLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    if (loc.tab === 'admin' && !isAdmin) {
+      const fallback: AppLocationState = { ...loc, tab: 'studio' };
+      setLoc(fallback);
+      writeAppLocation(fallback, 'replace');
+      return;
+    }
+    writeAppLocation(loc, 'replace');
+  }, [loc, isAdmin]);
+
+  const navigate = (next: AppLocationState) => {
+    const safe: AppLocationState = next.tab === 'admin' && !isAdmin ? { ...next, tab: 'studio' } : next;
+    setLoc(safe);
+    writeAppLocation(safe, 'push');
+  };
+
+  return {
+    loc,
+    selectTab: (tab: NavTab) => navigate({ ...loc, tab }),
+    selectAdminTab: (adminTab: AdminTabId) => navigate({ ...loc, tab: 'admin', adminTab }),
+    selectWorksFilter: (worksFilter: WorkFilter) => navigate({ ...loc, tab: 'works', worksFilter }),
+  };
 }
 
 function AuthenticatedWorkspace(props: {
@@ -83,18 +121,23 @@ function AuthenticatedWorkspace(props: {
   onLogout: () => void;
   onFactoryReset: () => void;
 }) {
-  const [activeTab, setActiveTab] = useState<NavTab>('studio');
+  const isAdmin = props.user.role === 'ADMIN';
+  const nav = useUrlSyncedNavigation(isAdmin);
   const [prefill, setPrefill] = useState<StudioPrefillDraft | null>(null);
-  const safeTab: NavTab = activeTab === 'admin' && props.user.role !== 'ADMIN' ? 'studio' : activeTab;
+  const safeTab: NavTab = nav.loc.tab === 'admin' && !isAdmin ? 'studio' : nav.loc.tab;
 
   return (
-    <AppShell user={props.user} activeTab={safeTab} onSelectTab={setActiveTab} onLogout={props.onLogout}>
+    <AppShell user={props.user} activeTab={safeTab} onSelectTab={nav.selectTab} onLogout={props.onLogout}>
       {safeTab === 'studio' && <StudioPage prefill={prefill} onConsumePrefill={() => setPrefill(null)} />}
       {safeTab === 'works' && (
-        <MyWorksPage onGoCreate={(draft) => { if (draft) setPrefill(draft); setActiveTab('studio'); }} />
+        <MyWorksPage
+          filter={nav.loc.worksFilter}
+          onChangeFilter={nav.selectWorksFilter}
+          onGoCreate={(draft) => { if (draft) setPrefill(draft); nav.selectTab('studio'); }}
+        />
       )}
-      {safeTab === 'admin' && props.user.role === 'ADMIN' && (
-        <AdminConsolePage onFactoryReset={props.onFactoryReset} />
+      {safeTab === 'admin' && isAdmin && (
+        <AdminConsolePage activeTab={nav.loc.adminTab} onSelectTab={nav.selectAdminTab} onFactoryReset={props.onFactoryReset} />
       )}
     </AppShell>
   );
@@ -119,14 +162,8 @@ export function App() {
       </div>
     );
   }
-  if (bootstrapError && !bootstrap) {
-    return (<><BootstrapRecoveryScreen message={bootstrapError} onRetry={retry} /><ToastContainer /></>);
-  }
-  if (bootstrap && !bootstrap.initialized) {
-    return (<><SetupWizardPage onInitialized={handleAuthenticated} /><ToastContainer /></>);
-  }
-  if (!user) {
-    return (<><AuthPage onAuthenticated={handleAuthenticated} /><ToastContainer /></>);
-  }
+  if (bootstrapError && !bootstrap) return (<><BootstrapRecoveryScreen message={bootstrapError} onRetry={retry} /><ToastContainer /></>);
+  if (bootstrap && !bootstrap.initialized) return (<><SetupWizardPage onInitialized={handleAuthenticated} /><ToastContainer /></>);
+  if (!user) return (<><AuthPage onAuthenticated={handleAuthenticated} /><ToastContainer /></>);
   return (<><AuthenticatedWorkspace user={user} onLogout={handleLogout} onFactoryReset={handleFactoryReset} /><ToastContainer /></>);
 }

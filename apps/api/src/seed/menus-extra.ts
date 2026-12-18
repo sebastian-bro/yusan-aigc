@@ -1,14 +1,17 @@
 // Secondary menu groups (CONVERSION_HOOK, VOICE_PACK) and isolated ANNOTATION_FIX quick-fix chips.
+import {
+  BRAND_TVC_SLUGS,
+  COMEDY_SLUGS,
+  ECOM_SLUGS,
+  EDU_SLUGS,
+  FACTORY_SLUGS,
+  FOOD_SLUGS,
+  FREE_SLUGS,
+  LIFESTYLE_SLUGS,
+  LOCAL_STORE_SLUGS,
+  PERSONAL_IP_SLUGS,
+} from './menu-slugs.js';
 import type { SeedMenuGroupDef } from './menus.js';
-
-const FOOD_SLUGS = [
-  'short-drama-restaurant',
-  'smoky-food-real',
-  'signature-dish-film',
-  'opening-promo-flash',
-] as const;
-
-const FACTORY_SLUGS = ['factory-strength', 'factory-craft-compare'] as const;
 
 export const EXTRA_MENU_GROUPS: readonly SeedMenuGroupDef[] = [
   {
@@ -16,16 +19,18 @@ export const EXTRA_MENU_GROUPS: readonly SeedMenuGroupDef[] = [
     dimension: 'CONVERSION_HOOK',
     usage: 'CREATE_MENU',
     title: '引流钩子',
-    description: '精准推动团购核销、询价留资或小黄车下单的行动指令',
+    description: '精准推动团购核销、询价留资、资料领取或小黄车下单的行动指令',
     multiSelect: false,
     maxSelections: 1,
     required: false,
     sortOrder: 4,
     items: [
-      { code: 'conv_groupon_99', dimension: 'CONVERSION_HOOK', label: '左下角抢低价团购', subtitle: '餐饮/门店核销常用', icon: 'ticket', badge: '热门', promptFragment: '结尾强引导点击左下角锁定限时特惠团购券，并叠加到店报暗号加赠小礼', negativeFragment: '', applicableTemplateSlugs: [...FOOD_SLUGS, 'local-store-seeding'], recommendedParams: {}, sortOrder: 1 },
-      { code: 'conv_factory_quote', dimension: 'CONVERSION_HOOK', label: '评论区扣1领厂价表', subtitle: '工厂询盘线索收割', icon: 'message-square', badge: '获客', promptFragment: '结尾号召精准客户在评论区扣数字领取最新源头出厂价目表或申请寄样', negativeFragment: '', applicableTemplateSlugs: FACTORY_SLUGS, recommendedParams: {}, sortOrder: 2 },
-      { code: 'conv_ecom_cart', dimension: 'CONVERSION_HOOK', label: '小黄车限时加赠', subtitle: '拍一发二+运费险', icon: 'shopping-bag', badge: '转化', promptFragment: '结尾强调小黄车今日限时优惠加赠与无忧运费险保障，催促立即下单锁库存', negativeFragment: '', applicableTemplateSlugs: ['ecommerce-product-hook'], recommendedParams: {}, sortOrder: 3 },
-      { code: 'conv_follow_engage', dimension: 'CONVERSION_HOOK', label: '关注收藏+评论互动', subtitle: '人设IP沉淀私域', icon: 'heart', badge: null, promptFragment: '结尾以真诚提问引导点赞收藏关注，并在评论区开展一对一答疑互动', negativeFragment: '', applicableTemplateSlugs: ['boss-ip-talk', 'free-creation'], recommendedParams: {}, sortOrder: 4 },
+      { code: 'conv_comedy_soft_card', dimension: 'CONVERSION_HOOK', label: '笑点后自然挂团购/车', subtitle: '剧情软植转化不反感', icon: 'sparkles', badge: '剧情推荐', promptFragment: '在笑点反转落袋后顺理成章引出左下角团购券或小黄车链接，语调轻松自然不突兀', negativeFragment: '生硬口播叫卖', applicableTemplateSlugs: [...COMEDY_SLUGS, 'pet-cute-story'], recommendedParams: {}, sortOrder: 1 },
+      { code: 'conv_groupon_99', dimension: 'CONVERSION_HOOK', label: '左下角抢低价团购', subtitle: '餐饮/门店核销常用', icon: 'ticket', badge: '热门', promptFragment: '结尾强引导点击左下角锁定限时特惠团购券，并叠加到店报暗号加赠小礼', negativeFragment: '', applicableTemplateSlugs: [...FOOD_SLUGS, ...LOCAL_STORE_SLUGS], recommendedParams: {}, sortOrder: 2 },
+      { code: 'conv_factory_quote', dimension: 'CONVERSION_HOOK', label: '评论区扣1领厂价表', subtitle: '工厂询盘线索收割', icon: 'message-square', badge: '获客', promptFragment: '结尾号召精准客户在评论区扣数字领取最新源头出厂价目表或申请寄样', negativeFragment: '', applicableTemplateSlugs: FACTORY_SLUGS, recommendedParams: {}, sortOrder: 3 },
+      { code: 'conv_ecom_cart', dimension: 'CONVERSION_HOOK', label: '小黄车限时加赠', subtitle: '拍一发二+运费险', icon: 'shopping-bag', badge: '转化', promptFragment: '结尾强调小黄车今日限时优惠加赠与无忧运费险保障，催促立即下单锁库存', negativeFragment: '', applicableTemplateSlugs: [...ECOM_SLUGS, 'holiday-campaign-film', 'pet-cute-story'], recommendedParams: {}, sortOrder: 4 },
+      { code: 'conv_edu_guide', dimension: 'CONVERSION_HOOK', label: '评论区领资料/攻略', subtitle: '干货清单高收藏互动', icon: 'award', badge: '涨粉', promptFragment: '结尾提示点赞收藏并在评论区留言关键词，领取整理好的避坑清单、路线或实操资料', negativeFragment: '', applicableTemplateSlugs: [...EDU_SLUGS, ...PERSONAL_IP_SLUGS, 'travel-citywalk-vlog'], recommendedParams: {}, sortOrder: 5 },
+      { code: 'conv_follow_engage', dimension: 'CONVERSION_HOOK', label: '关注收藏+评论互动', subtitle: '人设与品牌沉淀粉丝', icon: 'heart', badge: null, promptFragment: '结尾以真诚提问引导点赞收藏关注，并在评论区开展一对一答疑互动', negativeFragment: '', applicableTemplateSlugs: [...PERSONAL_IP_SLUGS, ...BRAND_TVC_SLUGS, ...LIFESTYLE_SLUGS, ...FREE_SLUGS], recommendedParams: {}, sortOrder: 6 },
     ],
   },
   {
@@ -42,6 +47,8 @@ export const EXTRA_MENU_GROUPS: readonly SeedMenuGroupDef[] = [
       { code: 'voice_energetic', dimension: 'VOICE_PACK', label: '热情带货快节奏', subtitle: '活力抓耳高完播', icon: 'volume-2', badge: '热门', promptFragment: '语速明快有感染力的热情口播配音，重音落在价格与核心卖点上', negativeFragment: '', applicableTemplateSlugs: [], recommendedParams: { voiceId: 'energetic-host' }, sortOrder: 1 },
       { code: 'voice_warm_boss', dimension: 'VOICE_PACK', label: '真诚老板聊天腔', subtitle: '接地气强信任感', icon: 'user-check', badge: '推荐', promptFragment: '自然亲和的真实老板聊天口吻，不端架子像老朋友推荐好东西', negativeFragment: '', applicableTemplateSlugs: [], recommendedParams: { voiceId: 'warm-boss' }, sortOrder: 2 },
       { code: 'voice_steady_pro', dimension: 'VOICE_PACK', label: '沉稳专业解说声', subtitle: '工厂/大片高级范', icon: 'award', badge: null, promptFragment: '低沉稳重有说服力的商业旁白质感，吐字清晰彰显实力与高端调性', negativeFragment: '', applicableTemplateSlugs: [], recommendedParams: { voiceId: 'steady-narrator' }, sortOrder: 3 },
+      { code: 'voice_comedy_skit', dimension: 'VOICE_PACK', label: '戏精情景吐槽腔', subtitle: '段子反转超有梗', icon: 'smile', badge: '剧情', promptFragment: '富有喜剧起伏与反差幽默感的情景对话/吐槽配音，语气生动俏皮抓耳', negativeFragment: '', applicableTemplateSlugs: [...COMEDY_SLUGS, 'short-drama-restaurant', 'pet-cute-story', ...FREE_SLUGS], recommendedParams: { voiceId: 'comedy-skit' }, sortOrder: 4 },
+      { code: 'voice_healing_soft', dimension: 'VOICE_PACK', label: '治愈系温柔旁白', subtitle: '探店/文旅/萌宠氛围', icon: 'heart', badge: '治愈', promptFragment: '轻柔松弛有温度的治愈系旁白声线，节奏舒缓陪伴感强', negativeFragment: '', applicableTemplateSlugs: [...LOCAL_STORE_SLUGS, ...LIFESTYLE_SLUGS, 'founder-story-doc', 'food-making-asmr', 'brand-tvc-cinema', ...FREE_SLUGS], recommendedParams: { voiceId: 'healing-soft' }, sortOrder: 5 },
     ],
   },
   {

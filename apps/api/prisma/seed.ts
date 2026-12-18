@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 
 runSeed(prisma)
   .then(() => {
-    console.log('[seed] Site branding, template-scoped menus, and 10 viral templates seeded.');
+    console.log('[seed] Site branding, template-scoped menus, and 32 built-in templates seeded.');
   })
   .catch((err: unknown) => {
     console.error('[seed] Failed:', err);

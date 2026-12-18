@@ -1,10 +1,11 @@
-// Unit tests verifying theme tokens, Chinese error translation, spec-agnostic catalog, and dynamic video specs.
+// Unit tests verifying theme tokens, Chinese errors, 10-category catalog, URL routing, and dynamic video specs.
 import {
   APP_VERSION,
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
+  TEMPLATE_CATEGORIES,
   THEME_PALETTES,
   filterMenuGroupsForTemplate,
   getAnnotationFixMenuItems,
@@ -14,6 +15,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { resolvePresetFromItem } from '../src/components/storyboard/QuickFixChipPanel';
 import {
+  TEMPLATE_CATEGORY_TABS,
+  TEMPLATE_CATEGORY_ZH,
   createNewSegment,
   extractSelectedSegmentImageMap,
   matchesTemplateCategory,
@@ -35,6 +38,7 @@ import {
   isValidThemePalette,
   resolveEffectiveThemeMode,
 } from '../src/lib/theme-engine';
+import { buildAppPath, parseAppLocation } from '../src/lib/url-nav';
 import { formatVideoQuotaLabel } from '../src/stores/auth.store';
 import { generateStrongPassword } from '../src/pages/SetupWizardPage';
 
@@ -81,11 +85,15 @@ describe('error-mapper Chinese translation & quota formatting', () => {
 });
 
 describe('spec-agnostic catalog & dynamic model capabilities', () => {
-  it('isolates industry chips, excludes ANNOTATION_FIX, and keeps templates free of fixed duration/ratio', () => {
+  it('isolates industry chips, covers all 10 template categories, and excludes ANNOTATION_FIX', () => {
+    expect(TEMPLATE_CATEGORIES).toHaveLength(10);
+    expect(TEMPLATE_CATEGORY_TABS).toHaveLength(11);
     expect(DEFAULT_TEMPLATES).toHaveLength(10);
     expect(DEFAULT_TEMPLATES.every((t) => t.styleGuideSummary.length > 4)).toBe(true);
-    expect(DEFAULT_TEMPLATES.filter((t) => matchesTemplateCategory(t, 'RESTAURANT')).length).toBe(4);
-    expect(DEFAULT_TEMPLATES.filter((t) => matchesTemplateCategory(t, 'FREE_CREATE')).length).toBe(1);
+    for (const category of TEMPLATE_CATEGORIES) {
+      expect(TEMPLATE_CATEGORY_ZH[category].length).toBeGreaterThanOrEqual(2);
+      expect(DEFAULT_TEMPLATES.filter((t) => matchesTemplateCategory(t, category)).length).toBe(1);
+    }
 
     const restaurantLabels = filterMenuGroupsForTemplate(DEFAULT_MENU_GROUPS, 'short-drama-restaurant')
       .flatMap((g) => g.items.map((i) => i.label));
@@ -134,5 +142,29 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
     expect(/[A-Z]/.test(p1) && /[a-z]/.test(p1) && /[0-9]/.test(p1) && /[^A-Za-z0-9]/.test(p1)).toBe(true);
     expect(buildApiUrl('/api/health')).toBe('/api/health');
     expect(buildApiUrl('/v1/bootstrap')).toBe('/api/v1/bootstrap');
+  });
+});
+
+describe('url-nav SPA pathname & query routing', () => {
+  it('parses root, studio, works filters, and admin sub-tabs with safe fallbacks', () => {
+    expect(parseAppLocation('/')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/unknown/path')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/works')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/works', '?filter=STARRED')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'STARRED' });
+    expect(parseAppLocation('/works/', '?filter=unseen')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'UNSEEN' });
+    expect(parseAppLocation('/works', '?filter=INVALID')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin')).toEqual({ tab: 'admin', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/users')).toEqual({ tab: 'admin', adminTab: 'users', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/security/')).toEqual({ tab: 'admin', adminTab: 'security', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/unknown')).toEqual({ tab: 'admin', adminTab: 'channels', worksFilter: 'ALL' });
+  });
+
+  it('builds canonical paths round-tripping all tabs and filters cleanly', () => {
+    expect(buildAppPath({ tab: 'studio', adminTab: 'users', worksFilter: 'STARRED' })).toBe('/studio');
+    expect(buildAppPath({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/works');
+    expect(buildAppPath({ tab: 'works', adminTab: 'channels', worksFilter: 'PROCESSING' })).toBe('/works?filter=PROCESSING');
+    expect(buildAppPath({ tab: 'admin', adminTab: 'branding', worksFilter: 'ALL' })).toBe('/admin/branding');
+    expect(buildAppPath({ tab: 'admin', adminTab: 'menus', worksFilter: 'ALL' })).toBe('/admin/menus');
   });
 });

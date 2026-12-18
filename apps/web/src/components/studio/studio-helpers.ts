@@ -1,4 +1,4 @@
-// Pure domain helpers for the Copy-First Studio: categories, dynamic capabilities, and segment editors.
+// Pure domain helpers for the Copy-First Studio: 10 categories, dynamic capabilities, and segment editors.
 import {
   filterMenuGroupsForTemplate,
   type AspectRatio,
@@ -11,7 +11,7 @@ import {
   type WorkflowDetail,
 } from '@yusan/shared';
 
-export type TemplateFilterKey = 'ALL' | 'RESTAURANT' | 'FACTORY' | 'IP_STORE' | 'ECOMMERCE' | 'FREE_CREATE';
+export type TemplateFilterKey = 'ALL' | TemplateCategory;
 export type StudioStageId = 'copy' | 'visual' | 'images' | 'video';
 
 export interface TemplateCategoryTab {
@@ -19,28 +19,35 @@ export interface TemplateCategoryTab {
   label: string;
 }
 
-export const TEMPLATE_CATEGORY_TABS: readonly TemplateCategoryTab[] = [
-  { id: 'ALL', label: '全部模板' },
-  { id: 'RESTAURANT', label: '餐饮美食' },
-  { id: 'FACTORY', label: '工厂源头' },
-  { id: 'IP_STORE', label: '人设门店' },
-  { id: 'ECOMMERCE', label: '电商带货' },
-  { id: 'FREE_CREATE', label: '自由创作' },
-];
-
 export const TEMPLATE_CATEGORY_ZH: Record<TemplateCategory, string> = {
+  COMEDY_DRAMA: '搞笑剧情',
   RESTAURANT: '餐饮美食',
-  FACTORY: '工厂源头',
-  PERSONAL_IP: '老板人设',
+  ECOMMERCE: '商品带货',
+  FACTORY: '源头工厂',
   LOCAL_STORE: '同城门店',
-  ECOMMERCE: '电商带货',
+  PERSONAL_IP: '老板人设',
+  KNOWLEDGE_EDU: '干货科普',
+  BRAND_TVC: '品牌大片',
+  LIFESTYLE_CREATIVE: '萌宠创意',
   FREE_CREATE: '自由创作',
 };
 
+export const TEMPLATE_CATEGORY_TABS: readonly TemplateCategoryTab[] = [
+  { id: 'ALL', label: '全部模板' },
+  { id: 'COMEDY_DRAMA', label: TEMPLATE_CATEGORY_ZH.COMEDY_DRAMA },
+  { id: 'RESTAURANT', label: TEMPLATE_CATEGORY_ZH.RESTAURANT },
+  { id: 'ECOMMERCE', label: TEMPLATE_CATEGORY_ZH.ECOMMERCE },
+  { id: 'FACTORY', label: TEMPLATE_CATEGORY_ZH.FACTORY },
+  { id: 'LOCAL_STORE', label: TEMPLATE_CATEGORY_ZH.LOCAL_STORE },
+  { id: 'PERSONAL_IP', label: TEMPLATE_CATEGORY_ZH.PERSONAL_IP },
+  { id: 'KNOWLEDGE_EDU', label: TEMPLATE_CATEGORY_ZH.KNOWLEDGE_EDU },
+  { id: 'BRAND_TVC', label: TEMPLATE_CATEGORY_ZH.BRAND_TVC },
+  { id: 'LIFESTYLE_CREATIVE', label: TEMPLATE_CATEGORY_ZH.LIFESTYLE_CREATIVE },
+  { id: 'FREE_CREATE', label: TEMPLATE_CATEGORY_ZH.FREE_CREATE },
+];
+
 export function matchesTemplateCategory(tpl: VideoTemplate, filter: TemplateFilterKey): boolean {
-  if (filter === 'ALL') return true;
-  if (filter === 'IP_STORE') return tpl.category === 'PERSONAL_IP' || tpl.category === 'LOCAL_STORE';
-  return tpl.category === filter;
+  return filter === 'ALL' || tpl.category === filter;
 }
 
 export function buildDefaultSelectedChipIds(groups: readonly MenuGroup[], templateSlug: string): string[] {

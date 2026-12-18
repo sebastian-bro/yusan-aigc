@@ -144,8 +144,10 @@ export async function createSeededSandboxStore(
   const users = uninitialized ? [] : await buildSeedUsers(nowIso);
   const media = new SandboxMediaStore(publicBaseUrl);
   const templates = buildSeedTemplates(nowIso);
-  const foodTplId = templates[0]?.id ?? 'tpl_1';
-  const factoryTplId = templates[4]?.id ?? 'tpl_5';
+  const foodTplId =
+    templates.find((t) => t.slug === 'short-drama-restaurant')?.id ?? templates[0]?.id ?? 'tpl_1';
+  const factoryTplId =
+    templates.find((t) => t.slug === 'factory-strength')?.id ?? templates[0]?.id ?? 'tpl_1';
   const demos = uninitialized
     ? []
     : [

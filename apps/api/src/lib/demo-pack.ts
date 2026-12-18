@@ -157,5 +157,8 @@ export function getDemoPackSpecs(templateSlug?: string): DemoPackItemSpec[] {
   if (templateSlug && PACKS_BY_SLUG[templateSlug]) {
     return PACKS_BY_SLUG[templateSlug];
   }
+  if (templateSlug?.startsWith('factory-')) {
+    return PACKS_BY_SLUG['factory-strength'] ?? DEFAULT_FOOD_PACK;
+  }
   return DEFAULT_FOOD_PACK;
 }

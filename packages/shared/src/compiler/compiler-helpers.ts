@@ -34,12 +34,16 @@ export const BASE_NEGATIVE_TOKENS = [
 ] as const;
 
 export const TEMPLATE_CATEGORY_LABELS: Record<TemplateCategory, string> = {
+  COMEDY_DRAMA: '搞笑剧情',
   RESTAURANT: '餐饮美食',
+  ECOMMERCE: '商品带货',
   FACTORY: '源头工厂',
-  PERSONAL_IP: '老板人设IP',
-  LOCAL_STORE: '同城实体门店',
-  ECOMMERCE: '电商带货',
-  FREE_CREATE: '自由创意',
+  LOCAL_STORE: '同城门店',
+  PERSONAL_IP: '老板人设',
+  KNOWLEDGE_EDU: '干货科普',
+  BRAND_TVC: '品牌大片',
+  LIFESTYLE_CREATIVE: '萌宠创意',
+  FREE_CREATE: '自由创作',
 };
 
 export const ACTION_PRESET_DIRECTIVES: Record<AnnotationActionPreset, string> = {

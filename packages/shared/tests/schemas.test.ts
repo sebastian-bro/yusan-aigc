@@ -32,6 +32,8 @@ import {
   SaveCopyInputSchema,
   SiteBrandingSchema,
   summarizeVideoModelCapabilities,
+  TEMPLATE_CATEGORIES,
+  TEMPLATE_CATEGORY_LABELS,
   THEME_PALETTE_METAS,
   toCssVariables,
   UserProfileSchema,
@@ -110,6 +112,10 @@ describe('errors, auth, users, and dynamic video model capabilities', () => {
 
 describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas', () => {
   it('validates spec-agnostic template catalog and 4-step workflow inputs', () => {
+    expect(TEMPLATE_CATEGORIES).toHaveLength(10);
+    for (const cat of TEMPLATE_CATEGORIES) {
+      expect(TEMPLATE_CATEGORY_LABELS[cat].length).toBeGreaterThanOrEqual(2);
+    }
     const tpl = VideoTemplateSchema.parse({
       id: 'tpl_hotpot', slug: 'short-drama-restaurant', name: '短剧反转餐厅引流',
       category: 'RESTAURANT', styleGuideSummary: '反转留人 + 痛点/菜品实拍收口',

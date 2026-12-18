@@ -44,10 +44,11 @@ describe('Copy-First + Dynamic VisualPlan + Images + Video Sandbox E2E', () => {
       const catalog = await app.inject({ method: 'GET', url: '/api/v1/catalog/menus' });
       expect(catalog.statusCode).toBe(200);
       const catData = catalog.json().data as {
-        templates: { id: string; styleGuideSummary: string }[];
+        templates: { id: string; slug: string; category: string; styleGuideSummary: string }[];
         videoCapabilities: { aspectRatios: string[]; durations: number[]; activeModels: unknown[] };
       };
-      expect(catData.templates).toHaveLength(10);
+      expect(catData.templates).toHaveLength(32);
+      expect(new Set(catData.templates.map((t) => t.category)).size).toBe(10);
       expect(catData.templates[0]!.styleGuideSummary.length).toBeGreaterThan(5);
       expect(catData.videoCapabilities.activeModels).toHaveLength(2);
       expect(catData.videoCapabilities.durations).toEqual([5, 8, 10]);

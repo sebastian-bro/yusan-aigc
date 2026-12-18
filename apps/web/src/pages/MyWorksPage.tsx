@@ -1,4 +1,4 @@
-// My Works gallery page with filters, Refine modal launch, Remake, Fission, and double-confirmed delete.
+// My Works gallery defaulting to compact grid with URL-synced filters, Refine modal, and double-confirm delete.
 import type { WorkflowSummary } from '@yusan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Film, Grid2X2, LayoutGrid, Sparkles } from 'lucide-react';
@@ -13,12 +13,15 @@ import { createIdempotencyKey } from '../lib/api-client';
 import { authApi, workflowApi } from '../lib/api-endpoints';
 import type { StudioPrefillDraft } from '../lib/api-types';
 import { resolveFriendlyErrorZh } from '../lib/error-mapper';
+import type { WorkFilter } from '../lib/url-nav';
 import { useAuthStore } from '../stores/auth.store';
 import { notifyToast } from '../stores/toast.store';
 
-type WorkFilter = 'ALL' | 'UNSEEN' | 'PROCESSING' | 'STARRED';
+const DENSE_STORAGE_KEY = 'yusan_works_dense';
 
 export interface MyWorksPageProps {
+  filter: WorkFilter;
+  onChangeFilter: (filter: WorkFilter) => void;
   onGoCreate: (prefill?: StudioPrefillDraft) => void;
 }
 
@@ -28,6 +31,11 @@ const FILTER_LABELS: readonly { id: WorkFilter; label: string }[] = [
   { id: 'PROCESSING', label: '生成中' },
   { id: 'STARRED', label: '已精选' },
 ];
+
+function readInitialDense(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  return localStorage.getItem(DENSE_STORAGE_KEY) !== '0';
+}
 
 function filterWorks(items: readonly WorkflowSummary[], filter: WorkFilter): WorkflowSummary[] {
   if (filter === 'UNSEEN') return items.filter((w) => w.unseen);
@@ -113,27 +121,35 @@ function WorksToolbar(props: {
         {FILTER_LABELS.map((f) => (<Chip key={f.id} selected={props.filter === f.id} onClick={() => props.onFilter(f.id)}>{f.label}</Chip>))}
       </div>
       <div className="flex items-center gap-2">
-        <Button variant={props.dense ? 'ghost' : 'secondary'} size="sm" icon={<Grid2X2 className="h-3.5 w-3.5" />} onClick={() => props.onDense(false)}>舒适</Button>
         <Button variant={props.dense ? 'secondary' : 'ghost'} size="sm" icon={<LayoutGrid className="h-3.5 w-3.5" />} onClick={() => props.onDense(true)}>紧凑</Button>
+        <Button variant={props.dense ? 'ghost' : 'secondary'} size="sm" icon={<Grid2X2 className="h-3.5 w-3.5" />} onClick={() => props.onDense(false)}>舒适</Button>
         <Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onNew}>去做新作品</Button>
       </div>
     </div>
   );
 }
 
-export function MyWorksPage({ onGoCreate }: MyWorksPageProps) {
+export function MyWorksPage({ filter, onChangeFilter, onGoCreate }: MyWorksPageProps) {
   const query = useQuery({ queryKey: ['workflows'], queryFn: () => workflowApi.list() });
-  const [filter, setFilter] = useState<WorkFilter>('ALL');
-  const [dense, setDense] = useState(false);
+  const [dense, setDense] = useState<boolean>(readInitialDense);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [refineWorkId, setRefineWorkId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkflowSummary | null>(null);
   const actions = useWorksActions(onGoCreate);
   const visible = filterWorks(query.data ?? [], filter);
 
+  const handleSetDense = (next: boolean) => {
+    setDense(next);
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DENSE_STORAGE_KEY, next ? '1' : '0');
+  };
+
+  const gridCls = dense
+    ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3'
+    : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3.5';
+
   return (
-    <div className="space-y-5">
-      <WorksToolbar filter={filter} dense={dense} onFilter={setFilter} onDense={setDense} onNew={() => onGoCreate()} />
+    <div className="space-y-4">
+      <WorksToolbar filter={filter} dense={dense} onFilter={onChangeFilter} onDense={handleSetDense} onNew={() => onGoCreate()} />
       {visible.length === 0 ? (
         <EmptyState
           icon={<Film className="h-6 w-6" />}
@@ -141,17 +157,15 @@ export function MyWorksPage({ onGoCreate }: MyWorksPageProps) {
           description={filter === 'ALL' ? '前往「创作工作台」选择内置风格模板，一键生成文案、首帧图与高清成片。' : '当前筛选分类下暂无作品，可切换查看全部作品或去创作新视频。'}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {filter !== 'ALL' && (
-                <Button variant="outline" onClick={() => setFilter('ALL')}>查看全部作品</Button>
-              )}
+              {filter !== 'ALL' && <Button variant="outline" onClick={() => onChangeFilter('ALL')}>查看全部作品</Button>}
               <Button onClick={() => onGoCreate()}>立即去创作一条视频</Button>
             </div>
           }
         />
       ) : (
-        <div className={dense ? 'grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'}>
+        <div className={gridCls}>
           {visible.map((item) => (
-            <WorkCard key={item.id} item={item} isPlaying={playingId === item.id} fissionBusy={actions.fissionId === item.id} onTogglePlay={() => { actions.markSeen(item); setPlayingId(playingId === item.id ? null : item.id); }} onToggleStar={() => void actions.toggleStar(item)} onCopyTitle={() => void actions.copyTitle(item)} onRefine={() => { actions.markSeen(item); setRefineWorkId(item.id); }} onRemake={() => void actions.remakeWork(item)} onFission={() => void actions.runFission(item)} onDelete={() => setDeleteTarget(item)} />
+            <WorkCard key={item.id} item={item} compact={dense} isPlaying={playingId === item.id} fissionBusy={actions.fissionId === item.id} onTogglePlay={() => { actions.markSeen(item); setPlayingId(playingId === item.id ? null : item.id); }} onToggleStar={() => void actions.toggleStar(item)} onCopyTitle={() => void actions.copyTitle(item)} onRefine={() => { actions.markSeen(item); setRefineWorkId(item.id); }} onRemake={() => void actions.remakeWork(item)} onFission={() => void actions.runFission(item)} onDelete={() => setDeleteTarget(item)} />
           ))}
         </div>
       )}

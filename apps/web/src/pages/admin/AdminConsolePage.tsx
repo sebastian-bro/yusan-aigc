@@ -1,13 +1,13 @@
-// Admin Console shell (ADMIN role ONLY) with 5 focused management modules.
-import { useState } from 'react';
+// Admin Console shell (ADMIN role ONLY) with URL-controlled 5-module sub-tab navigation.
 import { Tabs, type TabOption } from '../../components/ui/Tabs';
+import type { AdminTabId } from '../../lib/url-nav';
 import { AdminBrandingTab } from './AdminBrandingTab';
 import { AdminChannelsTab } from './AdminChannelsTab';
 import { AdminMenusTemplatesTab } from './AdminMenusTemplatesTab';
 import { AdminSecurityPurgeTab } from './AdminSecurityPurgeTab';
 import { AdminUsersTab } from './AdminUsersTab';
 
-export type AdminTabId = 'channels' | 'users' | 'menus' | 'branding' | 'security';
+export type { AdminTabId };
 
 const ADMIN_TABS: readonly TabOption<AdminTabId>[] = [
   { id: 'channels', label: 'API 模型配置' },
@@ -17,9 +17,15 @@ const ADMIN_TABS: readonly TabOption<AdminTabId>[] = [
   { id: 'security', label: '安全与一键销毁' },
 ];
 
-export function AdminConsolePage({ onFactoryReset }: { onFactoryReset: () => void }) {
-  const [tab, setTab] = useState<AdminTabId>('channels');
-
+export function AdminConsolePage({
+  activeTab,
+  onSelectTab,
+  onFactoryReset,
+}: {
+  activeTab: AdminTabId;
+  onSelectTab: (tab: AdminTabId) => void;
+  onFactoryReset: () => void;
+}) {
   return (
     <div className="space-y-5">
       <div className="bg-surface border border-border-subtle rounded-2xl px-5 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3">
@@ -29,14 +35,14 @@ export function AdminConsolePage({ onFactoryReset }: { onFactoryReset: () => voi
             全局多模型配置 · 用户开户与次数分配 · 内置模板菜单 · 网站品牌 Logo · 安全销毁
           </p>
         </div>
-        <Tabs items={ADMIN_TABS} activeId={tab} onChange={setTab} />
+        <Tabs items={ADMIN_TABS} activeId={activeTab} onChange={onSelectTab} />
       </div>
 
-      {tab === 'channels' && <AdminChannelsTab />}
-      {tab === 'users' && <AdminUsersTab />}
-      {tab === 'menus' && <AdminMenusTemplatesTab />}
-      {tab === 'branding' && <AdminBrandingTab />}
-      {tab === 'security' && <AdminSecurityPurgeTab onFactoryReset={onFactoryReset} />}
+      {activeTab === 'channels' && <AdminChannelsTab />}
+      {activeTab === 'users' && <AdminUsersTab />}
+      {activeTab === 'menus' && <AdminMenusTemplatesTab />}
+      {activeTab === 'branding' && <AdminBrandingTab />}
+      {activeTab === 'security' && <AdminSecurityPurgeTab onFactoryReset={onFactoryReset} />}
     </div>
   );
 }

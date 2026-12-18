@@ -28,7 +28,7 @@ import {
 } from './compiler-helpers.js';
 import type { CompilableTemplate } from './copy-compiler.js';
 
-export type { CreationMenuDimension } from './compiler-helpers.js';
+export { TEMPLATE_CATEGORY_LABELS, type CreationMenuDimension } from './compiler-helpers.js';
 export {
   compileCopyDraft,
   type CompilableTemplate,
