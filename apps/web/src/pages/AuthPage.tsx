@@ -1,5 +1,5 @@
 // Login-only authentication page rendering live SiteBranding name/logo with zero public registration.
-import { APP_VERSION, type AuthSession } from '@yusan/shared';
+import { APP_VERSION, DEFAULT_SITE_SUBTITLE, type AuthSession } from '@yusan/shared';
 import { LogIn, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { SiteBrandLogo } from '../components/ui/BrandEmblem';
@@ -72,7 +72,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
           <SiteBrandLogo logoUrl={branding.logoUrl} siteName={branding.siteName} size={56} />
           <div>
             <h1 className="text-xl font-bold text-text-primary">{branding.siteName}</h1>
-            <p className="text-xs text-text-muted mt-1">{branding.siteSubtitle || '一站式 AI 爆款视频创作平台'}</p>
+            <p className="text-xs text-text-muted mt-1">{branding.siteSubtitle || DEFAULT_SITE_SUBTITLE}</p>
           </div>
         </div>
         <LoginFormBox username={username} password={password} submitting={submitting} onUsername={setUsername} onPassword={setPassword} onSubmit={(e) => void handleSubmit(e)} />
@@ -82,7 +82,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
         </div>
       </div>
       <footer className="text-center text-[11px] text-text-muted pb-3">
-        {branding.footerText || `${branding.siteName} · 一站式 AI 文案、生图、视频与微调创作台`} · v{version}
+        {branding.footerText || `${branding.siteName} · ${DEFAULT_SITE_SUBTITLE}`} · v{version}
       </footer>
     </div>
   );

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 御三智能 Linux 一键安装与零配置初始化脚本，自动准备 data 目录、生成强密钥并完成建表与健康检查
+# 御三万象 Linux 一键安装与零配置初始化脚本，自动准备 data 目录、生成强密钥并完成建表与健康检查
 
 set -euo pipefail
 
@@ -93,7 +93,7 @@ collect_site_config() {
 
   printf '\n=== 1. 域名与站点信息 ===\n'
   prompt_value "访问域名（留空 IP 直连；填域名自动启用 Caddy HTTPS）" "${APP_DOMAIN:-}" APP_DOMAIN
-  prompt_value "站点名称" "${BRAND_NAME:-御三智能}" BRAND_NAME
+  prompt_value "站点名称" "${BRAND_NAME:-御三万象}" BRAND_NAME
   APP_BASE_URL="$( [ -n "${APP_DOMAIN}" ] && printf 'https://%s' "${APP_DOMAIN}" || printf 'http://%s:%s' "${SERVER_IP}" "${WEB_PORT}" )"
 }
 

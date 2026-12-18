@@ -1,6 +1,7 @@
 // Zod-validated zero-config environment loader with persistent data/.secret fallback and isolated defaults.
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { DEFAULT_SITE_NAME } from '@yusan/shared';
 import { z } from 'zod';
 import { loadOrCreatePersistedSecrets } from './secret-store.js';
 
@@ -24,7 +25,7 @@ export const ApiEnvSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(13101),
   DATA_DIR: z.string().trim().min(1).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  BRAND_NAME: z.string().trim().min(1).default('御三智能'),
+  BRAND_NAME: z.string().trim().min(1).default(DEFAULT_SITE_NAME),
   DEPLOYMENT_MODE: z.enum(['SAAS', 'PRIVATE_PURE']).default('SAAS'),
   APP_BASE_URL: z.string().trim().default('http://127.0.0.1:13100'),
   DATABASE_URL: z

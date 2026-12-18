@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 御三智能双包脱敏发版脚本，委托 scripts/release.mjs 在 releases/v<version>/ 输出成品与校验文件
+# 御三万象双包脱敏发版脚本，委托 scripts/release.mjs 在 releases/v<version>/ 输出成品与校验文件
 
 set -euo pipefail
 

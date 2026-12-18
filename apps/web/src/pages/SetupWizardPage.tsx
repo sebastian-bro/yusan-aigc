@@ -1,5 +1,5 @@
 // One-time first-boot setup wizard generating a CSPRNG admin password and closing /setup upon confirmation.
-import { APP_VERSION, type AuthSession } from '@yusan/shared';
+import { APP_VERSION, DEFAULT_SITE_NAME, type AuthSession } from '@yusan/shared';
 import { AlertTriangle, Copy, Eye, EyeOff, RefreshCw, Rocket } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { BrandEmblem } from '../components/ui/BrandEmblem';
@@ -90,7 +90,7 @@ function SetupFormFields(props: {
   return (
     <div className="space-y-3.5">
       <div className="grid sm:grid-cols-2 gap-3.5">
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">网站名称（登录页与顶栏实时展示）</span><input type="text" required value={props.form.siteName} onChange={(e) => props.onPatch({ siteName: e.target.value })} placeholder="御三智能" className={INPUT_CLASS} /></label>
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">网站名称（登录页与顶栏实时展示）</span><input type="text" required value={props.form.siteName} onChange={(e) => props.onPatch({ siteName: e.target.value })} placeholder={DEFAULT_SITE_NAME} className={INPUT_CLASS} /></label>
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">管理员称呼</span><input type="text" required value={props.form.adminDisplayName} onChange={(e) => props.onPatch({ adminDisplayName: e.target.value })} placeholder="系统管理员" className={INPUT_CLASS} /></label>
       </div>
       <div className="grid sm:grid-cols-2 gap-3.5">
@@ -134,7 +134,7 @@ export function SetupWizardPage({ onInitialized }: SetupWizardPageProps) {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const cleanName = form.siteName.trim() || '御三智能';
+      const cleanName = form.siteName.trim() || DEFAULT_SITE_NAME;
       const session = await publicApi.initSetup({
         adminUsername: form.adminUsername.trim(), adminPassword: form.adminPassword,
         adminDisplayName: form.adminDisplayName.trim() || '系统管理员', siteName: cleanName,

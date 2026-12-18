@@ -1,6 +1,11 @@
 // Prisma and Redis implementations of AuthRepository and TokenRevocationStore.
 import type { PrismaClient, User as PrismaUser } from '@prisma/client';
-import { ThemeModeSchema, ThemePaletteSchema } from '@yusan/shared';
+import {
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
+  ThemeModeSchema,
+  ThemePaletteSchema,
+} from '@yusan/shared';
 import type { RedisStore } from '../lib/redis.js';
 import type {
   AuthRepository,
@@ -41,8 +46,8 @@ export class PrismaAuthRepository implements AuthRepository {
     if (!row) {
       return {
         initialized: false,
-        siteName: '御三智能',
-        siteSubtitle: '一站式 AI 爆款视频创作平台',
+        siteName: DEFAULT_SITE_NAME,
+        siteSubtitle: DEFAULT_SITE_SUBTITLE,
         logoUrl: null,
         defaultThemeMode: 'system',
         defaultThemePalette: 'vermilion',
@@ -97,11 +102,11 @@ export class PrismaAuthRepository implements AuthRepository {
           id: 'default',
           initialized: true,
           siteName: params.siteName,
-          siteSubtitle: '一站式 AI 爆款视频创作平台',
+          siteSubtitle: DEFAULT_SITE_SUBTITLE,
           logoUrl: params.logoUrl,
           defaultThemeMode: 'system',
           defaultThemePalette: 'vermilion',
-          footerText: `${params.siteName} · 多模型爆款短视频创作平台`,
+          footerText: `${params.siteName} · ${DEFAULT_SITE_SUBTITLE}`,
         },
       });
       return user;

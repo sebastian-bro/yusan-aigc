@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   CHANNEL_CAPABILITIES,
   createSuccessResponse,
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
   UpdateSiteBrandingInputSchema,
   type AdminOverviewStats,
   type ChannelCapability,
@@ -76,8 +78,8 @@ async function handleUpdateBranding(services: AppServices, request: FastifyReque
     create: {
       id: 'default',
       initialized: true,
-      siteName: body.siteName ?? '御三智能',
-      siteSubtitle: body.siteSubtitle ?? '一站式 AI 爆款视频创作平台',
+      siteName: body.siteName ?? DEFAULT_SITE_NAME,
+      siteSubtitle: body.siteSubtitle ?? DEFAULT_SITE_SUBTITLE,
       logoUrl: body.logoUrl ?? null,
       defaultThemeMode: body.defaultThemeMode ?? 'system',
       defaultThemePalette: body.defaultThemePalette ?? 'vermilion',

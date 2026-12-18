@@ -1,5 +1,5 @@
 // Integration tests for security headers, v0.1.0 public projections, no-SVG uploads, and setup wizard.
-import { APP_VERSION, DB_SCHEMA_VERSION } from '@yusan/shared';
+import { APP_VERSION, DB_SCHEMA_VERSION, DEFAULT_SITE_NAME } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
 import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
 import { buildSandboxApp } from '../src/sandbox/server.js';
@@ -97,14 +97,14 @@ describe('Security headers, sanitized v0.1.0 public routes, and no-SVG/HTML uplo
 
       const initRes = await app.inject({
         method: 'POST', url: '/api/v1/setup/init',
-        payload: { adminUsername: 'admin', adminPassword: 'StrongInit#2026!', adminDisplayName: '超管', siteName: '御三智能' },
+        payload: { adminUsername: 'admin', adminPassword: 'StrongInit#2026!', adminDisplayName: '超管', siteName: DEFAULT_SITE_NAME },
       });
       expect(initRes.statusCode).toBe(201);
       const token1 = initRes.json().data.accessToken as string;
 
       const repeatInit = await app.inject({
         method: 'POST', url: '/api/v1/setup/init',
-        payload: { adminUsername: 'admin2', adminPassword: 'StrongInit#2026!', adminDisplayName: '超管2', siteName: '御三智能' },
+        payload: { adminUsername: 'admin2', adminPassword: 'StrongInit#2026!', adminDisplayName: '超管2', siteName: DEFAULT_SITE_NAME },
       });
       expect(repeatInit.statusCode).toBe(409);
 

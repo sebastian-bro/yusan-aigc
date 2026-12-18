@@ -1,4 +1,4 @@
-# 御三智能 Caddy 自动 HTTPS 反向代理配置（安全响应头、隐藏服务端标识与 SSE 零缓冲透传）
+# 御三万象 Caddy 自动 HTTPS 反向代理配置（安全响应头、隐藏服务端标识与 SSE 零缓冲透传）
 
 {$APP_DOMAIN::80} {
 	encode zstd gzip

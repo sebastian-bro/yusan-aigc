@@ -1,5 +1,6 @@
 // In-memory sandbox media registry serving uploaded assets, themed 9:16 SVG posters, and demo MP4 clips.
 import crypto from 'node:crypto';
+import { DEFAULT_SITE_FOOTER } from '@yusan/shared';
 import { DEMO_MP4_BYTES } from './demo-mp4.js';
 
 export interface SandboxMediaEntry {
@@ -41,7 +42,7 @@ function buildSvgPoster(
     '<rect x="44" y="640" rx="22" width="452" height="240" fill="#0d0b14" fill-opacity="0.74"/>',
     `<text x="72" y="715" fill="#ffffff" font-family="sans-serif" font-size="30" font-weight="700">${safeTitle}</text>`,
     `<text x="72" y="768" fill="#e5dce8" font-family="sans-serif" font-size="18">${safeSub}</text>`,
-    '<text x="72" y="838" fill="#ff9f6e" font-family="sans-serif" font-size="16" font-weight="600">御三智能 · 多模型爆款短视频引擎</text>',
+    `<text x="72" y="838" fill="#ff9f6e" font-family="sans-serif" font-size="16" font-weight="600">${escapeXml(DEFAULT_SITE_FOOTER)}</text>`,
     '</svg>',
   ].join('');
   return Buffer.from(svg, 'utf8');

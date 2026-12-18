@@ -1,5 +1,12 @@
 // Zustand store managing persisted Light/Dark/System theme mode, 4 palettes, and live SiteBranding.
-import type { ResolvedThemeMode, SiteBranding, ThemeMode, ThemePalette } from '@yusan/shared';
+import {
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
+  type ResolvedThemeMode,
+  type SiteBranding,
+  type ThemeMode,
+  type ThemePalette,
+} from '@yusan/shared';
 import { create } from 'zustand';
 import {
   THEME_MODE_STORAGE_KEY,
@@ -10,9 +17,11 @@ import {
   readSystemPrefersDark,
 } from '../lib/theme-engine';
 
+const DEFAULT_FAVICON_HREF = '/favicon.svg';
+
 const DEFAULT_BRANDING: SiteBranding = {
-  siteName: import.meta.env.VITE_BRAND_NAME || '御三智能',
-  siteSubtitle: '一站式 AI 爆款视频创作平台',
+  siteName: import.meta.env.VITE_BRAND_NAME || DEFAULT_SITE_NAME,
+  siteSubtitle: DEFAULT_SITE_SUBTITLE,
   logoUrl: null,
   defaultThemeMode: 'system',
   defaultThemePalette: 'vermilion',
@@ -51,9 +60,30 @@ function persistAndApply(mode: ThemeMode, palette: ThemePalette): ResolvedThemeM
   return applyThemeToDocument(mode, palette, readSystemPrefersDark());
 }
 
-function syncDocumentTitle(siteName: string): void {
-  if (typeof document !== 'undefined') {
-    document.title = siteName.trim() || '御三智能';
+function syncDocumentTitle(siteName: string, siteSubtitle: string): void {
+  if (typeof document === 'undefined') return;
+  const cleanName = siteName.trim() || DEFAULT_SITE_NAME;
+  const cleanSub = siteSubtitle.trim();
+  document.title = cleanSub ? `${cleanName} · ${cleanSub}` : cleanName;
+}
+
+function syncDocumentFavicon(logoUrl: string | null | undefined): void {
+  if (typeof document === 'undefined') return;
+  const head = document.head;
+  if (!head) return;
+  let link = head.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    head.appendChild(link);
+  }
+  const cleanUrl = logoUrl?.trim();
+  if (cleanUrl) {
+    link.href = cleanUrl;
+    link.removeAttribute('type');
+  } else {
+    link.href = DEFAULT_FAVICON_HREF;
+    link.type = 'image/svg+xml';
   }
 }
 
@@ -80,10 +110,11 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   setBranding: (branding) => {
     const clean: SiteBranding = {
       ...branding,
-      siteName: branding.siteName.trim() || '御三智能',
+      siteName: branding.siteName.trim() || DEFAULT_SITE_NAME,
     };
     set({ branding: clean });
-    syncDocumentTitle(clean.siteName);
+    syncDocumentTitle(clean.siteName, clean.siteSubtitle);
+    syncDocumentFavicon(clean.logoUrl);
   },
 
   hydrateBranding: (branding) => {

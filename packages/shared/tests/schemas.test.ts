@@ -9,6 +9,9 @@ import {
   ChannelSchema,
   createErrorResponse,
   createSuccessResponse,
+  DEFAULT_SITE_FOOTER,
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
   filterMenuGroupsForTemplate,
@@ -16,6 +19,7 @@ import {
   GenerateImagesInputSchema,
   GenerateVideoInputSchema,
   getAnnotationFixMenuItems,
+  InitSetupInputSchema,
   isValidPurgePhrase,
   LoginInputSchema,
   MediaUrlSchema,
@@ -194,7 +198,12 @@ describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas',
         createdAt: '2026-01-01T00:00:00.000Z',
       }).publicUrl,
     ).toBe('/api/v1/sandbox-media/a1');
-    expect(SiteBrandingSchema.parse({ logoUrl: '/media/logo.png' }).logoUrl).toBe('/media/logo.png');
+    const defaultBrand = SiteBrandingSchema.parse({ logoUrl: '/media/logo.png' });
+    expect(defaultBrand.logoUrl).toBe('/media/logo.png');
+    expect(defaultBrand.siteName).toBe(DEFAULT_SITE_NAME);
+    expect(defaultBrand.siteSubtitle).toBe(DEFAULT_SITE_SUBTITLE);
+    expect(DEFAULT_SITE_FOOTER).toBe(`${DEFAULT_SITE_NAME} · ${DEFAULT_SITE_SUBTITLE}`);
+    expect(InitSetupInputSchema.parse({ adminPassword: 'Password123' }).siteName).toBe(DEFAULT_SITE_NAME);
     for (const bad of ['javascript:alert(1)', '//evil.com/x.mp4', '/api/../secret']) {
       expect(MediaUrlSchema.safeParse(bad).success).toBe(false);
     }

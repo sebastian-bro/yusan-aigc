@@ -1,6 +1,6 @@
 # 工程边界、业务规则、安全基线与商业发版规范（CONTRIBUTING）
 
-本文档为「御三智能」（`v0.1.0` 起步）TypeScript Monorepo 的**唯一工程约束与治理真相源**。任何代码开发、重构、文档维护、部署或发版均须严格遵守以下八大强制约束，并由 `pnpm boundary:check`、`pnpm privacy-scan`、`pnpm boundary:test` 与 `.github/workflows/ci.yml` 自动硬拦截。
+本文档为「御三万象」多模态 AIGC 商业影像引擎（`v0.1.0` 起步）TypeScript Monorepo 的**唯一工程约束与治理真相源**。任何代码开发、重构、文档维护、部署或发版均须严格遵守以下八大强制约束，并由 `pnpm boundary:check`、`pnpm privacy-scan`、`pnpm boundary:test` 与 `.github/workflows/ci.yml` 自动硬拦截。
 
 ## 1. 严格四份根目录英文 Markdown 白名单
 

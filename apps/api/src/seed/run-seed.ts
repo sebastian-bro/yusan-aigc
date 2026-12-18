@@ -1,5 +1,6 @@
 // Idempotent database seeder initializing SiteBranding, template-scoped menus, and 10 viral templates.
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { DEFAULT_SITE_FOOTER, DEFAULT_SITE_NAME, DEFAULT_SITE_SUBTITLE } from '@yusan/shared';
 import { SEED_MENU_GROUPS } from './menus.js';
 import { SEED_TEMPLATES } from './templates-more.js';
 
@@ -14,12 +15,12 @@ async function seedSiteBranding(prisma: PrismaClient): Promise<void> {
     create: {
       id: 'default',
       initialized: false,
-      siteName: process.env.BRAND_NAME || '御三智能',
-      siteSubtitle: '一站式 AI 爆款视频创作平台',
+      siteName: process.env.BRAND_NAME || DEFAULT_SITE_NAME,
+      siteSubtitle: DEFAULT_SITE_SUBTITLE,
       logoUrl: null,
       defaultThemeMode: 'system',
       defaultThemePalette: 'vermilion',
-      footerText: '御三智能 · 多模型爆款短视频创作平台',
+      footerText: DEFAULT_SITE_FOOTER,
     },
   });
 }

@@ -1,5 +1,5 @@
 // Offline unit tests for AuthService, v0.1.0 bootstrap, and sessionVersion immediate revocation.
-import { APP_VERSION } from '@yusan/shared';
+import { APP_VERSION, DEFAULT_SITE_NAME, DEFAULT_SITE_SUBTITLE } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
 import type {
   AuthRepository,
@@ -13,8 +13,8 @@ import { AuthService } from '../src/services/auth.service.js';
 class InMemoryAuthHarness {
   public branding: SiteBrandingRecord = {
     initialized: false,
-    siteName: '御三智能',
-    siteSubtitle: '一站式 AI 爆款视频创作平台',
+    siteName: DEFAULT_SITE_NAME,
+    siteSubtitle: DEFAULT_SITE_SUBTITLE,
     logoUrl: null,
     defaultThemeMode: 'system',
     defaultThemePalette: 'vermilion',
@@ -117,7 +117,7 @@ describe('AuthService (Login-Only ADMIN/USER + sessionVersion revocation)', () =
         adminUsername: 'admin2',
         adminPassword: 'AdminPassword123',
         adminDisplayName: '重复初始化',
-        siteName: '御三智能',
+        siteName: DEFAULT_SITE_NAME,
       }),
     ).rejects.toMatchObject({ code: 'SYSTEM_ALREADY_INITIALIZED' });
   });
@@ -129,7 +129,7 @@ describe('AuthService (Login-Only ADMIN/USER + sessionVersion revocation)', () =
       adminUsername: 'admin',
       adminPassword: 'OldPassword123',
       adminDisplayName: '系统管理员',
-      siteName: '御三智能',
+      siteName: DEFAULT_SITE_NAME,
     });
 
     const verifiedBefore = await auth.verifyAccessToken(init.accessToken);

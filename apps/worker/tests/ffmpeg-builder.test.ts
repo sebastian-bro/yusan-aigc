@@ -64,7 +64,7 @@ describe('FFmpeg command builders', () => {
     });
     const filter = args[args.indexOf('-filter_complex') + 1] ?? '';
     expect(filter).not.toContain('drawtext=');
-    expect(filter).not.toContain('御三智能');
+    expect(filter).not.toContain('御三万象');
   });
 
   it('builds full post-prod pipeline with subtitles, ducked BGM + voiceover mix, and promo ending card', () => {

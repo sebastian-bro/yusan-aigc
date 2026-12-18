@@ -235,8 +235,8 @@ model GenerationJob {
 model SiteBranding {
   id                  String   @id @default("default")
   initialized         Boolean  @default(false)
-  siteName            String   @default("御三智能")
-  siteSubtitle        String   @default("一站式 AI 爆款视频创作平台")
+  siteName            String   @default("御三万象")
+  siteSubtitle        String   @default("多模态 AIGC 商业影像引擎")
   logoUrl             String?
   defaultThemeMode    String   @default("system")
   defaultThemePalette String   @default("vermilion")

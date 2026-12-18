@@ -1,4 +1,4 @@
-# 御三智能独立隔离 Docker Compose 编排配置（yusan_net / data 隔离挂载 / yusan_* 持久化卷）
+# 御三万象独立隔离 Docker Compose 编排配置（yusan_net / data 隔离挂载 / yusan_* 持久化卷）
 
 name: yusan_ai
 
@@ -131,7 +131,7 @@ services:
       API_PORT: 13101
       DATA_DIR: /app/data
       TZ: ${TZ:-Asia/Shanghai}
-      BRAND_NAME: ${BRAND_NAME:-御三智能}
+      BRAND_NAME: ${BRAND_NAME:-御三万象}
       APP_DOMAIN: ${APP_DOMAIN:-}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:13100}
       DATABASE_URL: postgresql://${POSTGRES_USER:-yusan}:${POSTGRES_PASSWORD:-yusan_local_pg}@postgres:5432/${POSTGRES_DB:-yusan_ai}?schema=public
@@ -188,7 +188,7 @@ services:
       NODE_ENV: production
       DATA_DIR: /app/data
       TZ: ${TZ:-Asia/Shanghai}
-      BRAND_NAME: ${BRAND_NAME:-御三智能}
+      BRAND_NAME: ${BRAND_NAME:-御三万象}
       DATABASE_URL: postgresql://${POSTGRES_USER:-yusan}:${POSTGRES_PASSWORD:-yusan_local_pg}@postgres:5432/${POSTGRES_DB:-yusan_ai}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -226,7 +226,7 @@ services:
       dockerfile: deploy/Dockerfile.web
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_BRAND_NAME: ${BRAND_NAME:-御三智能}
+        VITE_BRAND_NAME: ${BRAND_NAME:-御三万象}
     image: yusan_ai/web:0.1.0
     container_name: yusan_web
     restart: unless-stopped

@@ -1,5 +1,5 @@
 // Ultra-clean top navigation bar with live SiteBranding logo, 2 user tabs (+ Admin), quota pill, and user menu.
-import type { SiteBranding, UserProfile } from '@yusan/shared';
+import { DEFAULT_SITE_SUBTITLE, type SiteBranding, type UserProfile } from '@yusan/shared';
 import { ChevronDown, Film, KeyRound, LogOut, ShieldCheck, Sparkles, Trash2, UserCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { formatVideoQuotaLabel } from '../../stores/auth.store';
@@ -88,7 +88,7 @@ export function TopNavBar(props: TopNavBarProps) {
           <SiteBrandLogo logoUrl={props.branding.logoUrl} siteName={props.branding.siteName} size={34} />
           <div className="min-w-0">
             <div className="text-sm font-bold text-text-primary leading-tight truncate max-w-[140px] sm:max-w-[200px]">{props.branding.siteName}</div>
-            <div className="text-[11px] text-text-muted leading-tight hidden sm:block truncate max-w-[180px]">{props.branding.siteSubtitle || 'AI 爆款视频创作平台'}</div>
+            <div className="text-[11px] text-text-muted leading-tight hidden sm:block truncate max-w-[180px]">{props.branding.siteSubtitle || DEFAULT_SITE_SUBTITLE}</div>
           </div>
         </button>
         <DesktopNavTabs isAdmin={props.user.role === 'ADMIN'} activeTab={props.activeTab} onSelectTab={props.onSelectTab} />

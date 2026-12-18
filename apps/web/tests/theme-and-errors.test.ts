@@ -1,6 +1,8 @@
 // Unit tests verifying theme tokens, Chinese error translation, spec-agnostic catalog, and dynamic video specs.
 import {
   APP_VERSION,
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
   THEME_PALETTES,
@@ -122,6 +124,8 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
 
   it('generates distinct CSPRNG strong passwords with all character classes and aligns APP_VERSION', () => {
     expect(APP_VERSION).toBe('0.1.0');
+    expect(DEFAULT_SITE_NAME).toBe('御三万象');
+    expect(DEFAULT_SITE_SUBTITLE).toBe('多模态 AIGC 商业影像引擎');
     const p1 = generateStrongPassword(16);
     const p2 = generateStrongPassword(16);
     expect(p1).toHaveLength(16);

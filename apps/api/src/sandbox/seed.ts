@@ -2,7 +2,14 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { encryptApiKey, maskApiKey } from '@yusan/ai-hub';
-import { ChannelCapabilitiesMetaSchema, type MenuGroup, type VideoTemplate } from '@yusan/shared';
+import {
+  ChannelCapabilitiesMetaSchema,
+  DEFAULT_SITE_FOOTER,
+  DEFAULT_SITE_NAME,
+  DEFAULT_SITE_SUBTITLE,
+  type MenuGroup,
+  type VideoTemplate,
+} from '@yusan/shared';
 import { SEED_MENU_GROUPS } from '../seed/menus.js';
 import { SEED_TEMPLATES } from '../seed/templates-more.js';
 import { hashPassword } from '../services/password.js';
@@ -154,9 +161,9 @@ export async function createSeededSandboxStore(
     globalRevokedBefore: 0,
     initialized: !uninitialized,
     branding: {
-      siteName: '御三智能', siteSubtitle: '一站式 AI 爆款视频创作平台', logoUrl: null,
+      siteName: DEFAULT_SITE_NAME, siteSubtitle: DEFAULT_SITE_SUBTITLE, logoUrl: null,
       defaultThemeMode: 'system', defaultThemePalette: 'vermilion',
-      footerText: '御三智能 · 多模型爆款短视频创作平台',
+      footerText: DEFAULT_SITE_FOOTER,
     },
     users: new Map(users.map((u) => [u.id, u])),
     menuGroups: buildSeedMenuGroups(),

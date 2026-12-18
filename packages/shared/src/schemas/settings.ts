@@ -7,9 +7,13 @@ import {
 } from '../enums.js';
 import { MediaUrlSchema } from './media-url.js';
 
+export const DEFAULT_SITE_NAME = '御三万象';
+export const DEFAULT_SITE_SUBTITLE = '多模态 AIGC 商业影像引擎';
+export const DEFAULT_SITE_FOOTER = '御三万象 · 多模态 AIGC 商业影像引擎';
+
 export const SiteBrandingSchema = z.object({
-  siteName: z.string().trim().min(1).max(40).default('御三智能'),
-  siteSubtitle: z.string().trim().max(80).default('一站式 AI 爆款视频创作平台'),
+  siteName: z.string().trim().min(1).max(40).default(DEFAULT_SITE_NAME),
+  siteSubtitle: z.string().trim().max(80).default(DEFAULT_SITE_SUBTITLE),
   logoUrl: MediaUrlSchema.nullable().default(null),
   defaultThemeMode: ThemeModeSchema.default('system'),
   defaultThemePalette: ThemePaletteSchema.default('vermilion'),
@@ -24,7 +28,7 @@ export const InitSetupInputSchema = z.object({
   adminUsername: z.string().trim().min(2).max(40).default('admin'),
   adminPassword: z.string().min(6).max(72),
   adminDisplayName: z.string().trim().min(1).max(60).default('系统管理员'),
-  siteName: z.string().trim().min(1).max(40).default('御三智能'),
+  siteName: z.string().trim().min(1).max(40).default(DEFAULT_SITE_NAME),
   logoUrl: MediaUrlSchema.nullable().optional(),
 });
 export type InitSetupInput = z.infer<typeof InitSetupInputSchema>;

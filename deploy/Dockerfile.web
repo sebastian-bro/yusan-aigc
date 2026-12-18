@@ -1,4 +1,4 @@
-# 御三智能 Web 前端多阶段构建文件（强制禁 sourcemap，非 root 轻量 Nginx 托管）
+# 御三万象 Web 前端多阶段构建文件（强制禁 sourcemap，非 root 轻量 Nginx 托管）
 
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -18,7 +18,7 @@ COPY packages/shared ./packages/shared
 COPY apps/web ./apps/web
 
 ARG VITE_API_BASE_URL=/api
-ARG VITE_BRAND_NAME=御三智能
+ARG VITE_BRAND_NAME=御三万象
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 ENV VITE_BRAND_NAME=${VITE_BRAND_NAME}
 ENV NODE_ENV=production
