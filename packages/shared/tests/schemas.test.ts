@@ -1,0 +1,221 @@
+// Unit tests for dynamic video capabilities, spec-agnostic templates, Copy-First workflow, and themes.
+import { describe, expect, it } from 'vitest';
+import {
+  AdminAdjustVideoQuotaInputSchema,
+  AdminCreateUserInputSchema,
+  AdminOverviewStatsSchema,
+  AssetSchema,
+  BuildVisualPlanInputSchema,
+  ChannelSchema,
+  createErrorResponse,
+  createSuccessResponse,
+  ERROR_CODES,
+  ERROR_MESSAGES_ZH,
+  filterMenuGroupsForTemplate,
+  GenerateCopyInputSchema,
+  GenerateImagesInputSchema,
+  GenerateVideoInputSchema,
+  getAnnotationFixMenuItems,
+  isValidPurgePhrase,
+  LoginInputSchema,
+  MediaUrlSchema,
+  MenuCatalogResponseSchema,
+  PURGE_CONFIRM_PHRASES,
+  PurgeRequestInputSchema,
+  RefineImageInputSchema,
+  RefineVideoShotInputSchema,
+  resolveThemeTokens,
+  SaveCopyInputSchema,
+  SiteBrandingSchema,
+  summarizeVideoModelCapabilities,
+  THEME_PALETTE_METAS,
+  toCssVariables,
+  UserProfileSchema,
+  VideoTemplateSchema,
+  ViralFissionInputSchema,
+  WorkflowProgressEventSchema,
+  type MenuGroup,
+} from '../src/index.js';
+
+describe('errors, auth, users, and dynamic video model capabilities', () => {
+  it('provides actionable Chinese messages and typed API envelopes', () => {
+    for (const code of ERROR_CODES) {
+      expect(ERROR_MESSAGES_ZH[code].length).toBeGreaterThan(4);
+    }
+    expect(ERROR_MESSAGES_ZH.QUOTA_INSUFFICIENT).toContain('可用视频次数不足');
+    expect(createSuccessResponse({ id: 'wf_1' }).ok).toBe(true);
+    expect(createErrorResponse('ADMIN_ONLY').error.message).toContain('管理员');
+  });
+
+  it('validates login, user profiles, quota adjustment, and overview stats', () => {
+    expect(LoginInputSchema.parse({ username: 'laozhao', password: 'secret' }).username).toBe(
+      'laozhao',
+    );
+    expect(
+      AdminCreateUserInputSchema.parse({
+        username: 'merchant01', password: 'Password123', displayName: '川味老灶老板',
+      }).role,
+    ).toBe('USER');
+    expect(
+      UserProfileSchema.parse({
+        id: 'u_1', username: 'laozhao', displayName: '老灶老板', role: 'USER', status: 'ACTIVE',
+        videoQuotaRemaining: 30, videoQuotaFrozen: 0, videoQuotaUsed: 5, videoQuotaUnlimited: false,
+        maxConcurrency: 2, expiresAt: null, createdAt: '2026-01-01T00:00:00.000Z',
+      }).videoQuotaRemaining,
+    ).toBe(30);
+    expect(
+      AdminAdjustVideoQuotaInputSchema.parse({ mode: 'ADD', amount: 20, reason: '补充次数' }).mode,
+    ).toBe('ADD');
+    expect(
+      AdminOverviewStatsSchema.parse({
+        todayVideos: 12, totalVideos: 200, totalUsers: 25, activeUsers: 24,
+        channelAvailabilityPct: 100,
+        enabledChannelsByCapability: { VLM: 1, LLM: 1, IMAGE: 1, VIDEO: 2, AUDIO: 1 },
+        totalQuotaRemaining: 500, totalQuotaUsed: 200,
+      }).enabledChannelsByCapability.VIDEO,
+    ).toBe(2);
+  });
+
+  it('aggregates live enabled VIDEO channel aspect ratios and durations dynamically', () => {
+    const ch1 = ChannelSchema.parse({
+      id: 'ch_vid_1', capability: 'VIDEO', driver: 'kling-compat', name: 'Kling 主通道',
+      baseUrl: 'https://api.example.com/v1', apiKeyMask: 'sk-****1111', modelId: 'kling-v2',
+      capabilitiesMeta: {
+        supportedAspectRatios: ['9:16', '16:9'], supportedDurations: [5, 10], supportsImageToVideo: true,
+      },
+      weight: 100, maxConcurrency: 5, enabled: true, healthStatus: 'HEALTHY',
+      lastLatencyMs: 180, updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const ch2 = ChannelSchema.parse({
+      id: 'ch_vid_2', capability: 'VIDEO', driver: 'jimeng-compat', name: '即梦通道',
+      baseUrl: 'https://api.example.com/v2', apiKeyMask: 'sk-****2222', modelId: 'seedance-pro',
+      capabilitiesMeta: {
+        supportedAspectRatios: ['9:16', '1:1'], supportedDurations: [5, 8], supportsImageToVideo: true,
+      },
+      weight: 80, maxConcurrency: 5, enabled: true, healthStatus: 'HEALTHY',
+      lastLatencyMs: 220, updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const summary = summarizeVideoModelCapabilities([ch1, ch2]);
+    expect(summary.aspectRatios).toEqual(['9:16', '16:9', '1:1']);
+    expect(summary.durations).toEqual([5, 8, 10]);
+    expect(summary.defaultAspectRatio).toBe('9:16');
+    expect(summary.defaultDurationSec).toBe(5);
+    expect(summary.activeModels).toHaveLength(2);
+  });
+});
+
+describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas', () => {
+  it('validates spec-agnostic template catalog and 4-step workflow inputs', () => {
+    const tpl = VideoTemplateSchema.parse({
+      id: 'tpl_hotpot', slug: 'short-drama-restaurant', name: '短剧反转餐厅引流',
+      category: 'RESTAURANT', styleGuideSummary: '反转留人 + 痛点/菜品实拍收口',
+      fullSkillMd: '# 餐饮引流规范', shortRule: '前3秒反差吸引，实拍质感',
+    });
+    expect(tpl.suggestedStructureMode).toBe('SINGLE_CLIP');
+
+    const catalog = MenuCatalogResponseSchema.parse({
+      groups: [],
+      templates: [tpl],
+      videoCapabilities: summarizeVideoModelCapabilities([]),
+    });
+    expect(catalog.videoCapabilities.durations).toEqual([5, 8, 10]);
+
+    expect(
+      GenerateCopyInputSchema.parse({
+        templateId: 'tpl_hotpot', userIdea: '顾客嫌贵结果一尝惊艳', mode: 'POLISH',
+      }).mode,
+    ).toBe('POLISH');
+    expect(SaveCopyInputSchema.parse({ copyText: '完整口播文案内容。' }).copyText).toContain('完整');
+    expect(
+      BuildVisualPlanInputSchema.parse({
+        copyText: '开场抓住眼球。中段展示鲜切吊龙。结尾团购下单。',
+        structureMode: 'MULTI_SEGMENT', aspectRatio: '9:16', clipDurationSec: 5, segmentCount: 3,
+      }).clipDurationSec,
+    ).toBe(5);
+    expect(
+      GenerateImagesInputSchema.parse({ countPerSegment: 2, aspectRatio: '9:16' }).countPerSegment,
+    ).toBe(2);
+    expect(
+      RefineImageInputSchema.parse({
+        segmentIndex: 1, sourceImageUrl: '/api/v1/sandbox-media/img_1',
+        boxes: [{ x: 0.1, y: 0.1, width: 0.25, height: 0.25 }],
+      }).segmentIndex,
+    ).toBe(1);
+    expect(
+      GenerateVideoInputSchema.parse({
+        templateId: 'tpl_hotpot', structureMode: 'SINGLE_CLIP', aspectRatio: '16:9',
+        clipDurationSec: 10, selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img_1' },
+        batchCount: 2, idempotencyKey: 'idem_vid_0001',
+      }).structureMode,
+    ).toBe('SINGLE_CLIP');
+    expect(
+      RefineVideoShotInputSchema.safeParse({
+        segmentIndex: 1, boxes: [{ x: 0.85, y: 0.2, width: 0.3, height: 0.2 }],
+        idempotencyKey: 'idem_bad_box',
+      }).success,
+    ).toBe(false);
+    expect(
+      ViralFissionInputSchema.safeParse({ count: 5, idempotencyKey: 'idem_bad_fis' }).success,
+    ).toBe(false);
+  });
+
+  it('filters template-scoped menu items and validates safe relative media URLs', () => {
+    const base = { subtitle: '', icon: '', badge: null, negativeFragment: '', recommendedParams: {}, enabled: true };
+    const groups: MenuGroup[] = [
+      {
+        id: 'g_1', dimension: 'STORY_HOOK', usage: 'CREATE_MENU', code: 'story', title: '剧情',
+        description: '', multiSelect: false, maxSelections: 1, required: false, sortOrder: 1, enabled: true,
+        items: [
+          { ...base, id: 'i_all', groupId: 'g_1', dimension: 'STORY_HOOK', code: 'rev', label: '反转', promptFragment: '反转', applicableTemplateSlugs: [], sortOrder: 1 },
+          { ...base, id: 'i_fac', groupId: 'g_1', dimension: 'STORY_HOOK', code: 'fac', label: '产线', promptFragment: '产线', applicableTemplateSlugs: ['factory-strength'], sortOrder: 2 },
+        ],
+      },
+      {
+        id: 'g_fix', dimension: 'ANNOTATION_FIX', usage: 'ANNOTATION_FIX', code: 'fix', title: '微调',
+        description: '', multiSelect: true, maxSelections: 4, required: false, sortOrder: 9, enabled: true,
+        items: [
+          { ...base, id: 'i_fix', groupId: 'g_fix', dimension: 'ANNOTATION_FIX', code: 'steam', label: '热气', promptFragment: '加强热气', applicableTemplateSlugs: [], sortOrder: 1 },
+        ],
+      },
+    ];
+    expect(filterMenuGroupsForTemplate(groups, 'short-drama-restaurant')[0]?.items.map((i) => i.id)).toEqual(['i_all']);
+    expect(getAnnotationFixMenuItems(groups).map((i) => i.id)).toEqual(['i_fix']);
+
+    expect(
+      WorkflowProgressEventSchema.parse({
+        workflowId: 'wf_1', status: 'COMPLETED', stage: 'COMPLETED', progress: 100,
+        messageZh: '成片已就绪', outputUrl: '/api/v1/sandbox-media/v1', timestamp: '2026-01-01T00:00:00.000Z',
+      }).outputUrl,
+    ).toBe('/api/v1/sandbox-media/v1');
+    expect(
+      AssetSchema.parse({
+        id: 'a1', userId: 'u1', kind: 'IMAGE', fileName: 'a.png', mimeType: 'image/png',
+        sizeBytes: 1024, storageKey: 'users/u1/a.png', publicUrl: '/api/v1/sandbox-media/a1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }).publicUrl,
+    ).toBe('/api/v1/sandbox-media/a1');
+    expect(SiteBrandingSchema.parse({ logoUrl: '/media/logo.png' }).logoUrl).toBe('/media/logo.png');
+    for (const bad of ['javascript:alert(1)', '//evil.com/x.mp4', '/api/../secret']) {
+      expect(MediaUrlSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+describe('purge confirmation and light/dark theme tokens', () => {
+  it('validates purge modes and all 4 light/dark theme palettes', () => {
+    expect(
+      PurgeRequestInputSchema.parse({
+        mode: 'USER_SELF', password: 'pw', confirmPhrase: PURGE_CONFIRM_PHRASES.USER_SELF,
+      }).mode,
+    ).toBe('USER_SELF');
+    expect(isValidPurgePhrase('ADMIN_FACTORY', PURGE_CONFIRM_PHRASES.ADMIN_FACTORY)).toBe(true);
+    expect(THEME_PALETTE_METAS).toHaveLength(4);
+    for (const palette of THEME_PALETTE_METAS) {
+      for (const mode of ['light', 'dark'] as const) {
+        expect(toCssVariables(resolveThemeTokens(mode, palette.id))['--ys-primary']).toMatch(
+          /^#[0-9A-Fa-f]{6}$/,
+        );
+      }
+    }
+  });
+});

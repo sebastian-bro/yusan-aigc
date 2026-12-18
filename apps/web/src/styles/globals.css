@@ -1,0 +1,80 @@
+/* Tailwind CSS v4 entry mapping semantic utility tokens to --ys CSS custom properties. */
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-canvas: var(--ys-bg-canvas);
+  --color-surface: var(--ys-bg-surface);
+  --color-elevated: var(--ys-bg-elevated);
+  --color-muted: var(--ys-bg-muted);
+  --color-hover: var(--ys-bg-hover);
+  --color-border-subtle: var(--ys-border-subtle);
+  --color-border-strong: var(--ys-border-strong);
+  --color-text-primary: var(--ys-text-primary);
+  --color-text-secondary: var(--ys-text-secondary);
+  --color-text-muted: var(--ys-text-muted);
+  --color-primary: var(--ys-primary);
+  --color-primary-hover: var(--ys-primary-hover);
+  --color-primary-fg: var(--ys-primary-foreground);
+  --color-primary-soft: var(--ys-primary-soft);
+  --color-primary-border: var(--ys-primary-border);
+  --color-accent: var(--ys-accent);
+  --color-accent-fg: var(--ys-accent-foreground);
+  --color-ring: var(--ys-ring);
+  --color-success: var(--ys-status-success);
+  --color-success-bg: var(--ys-status-success-bg);
+  --color-warning: var(--ys-status-warning);
+  --color-warning-bg: var(--ys-status-warning-bg);
+  --color-danger: var(--ys-status-danger);
+  --color-danger-hover: var(--ys-status-danger-hover);
+  --color-danger-fg: var(--ys-status-danger-fg);
+  --color-danger-bg: var(--ys-status-danger-bg);
+  --color-disabled-bg: var(--ys-disabled-bg);
+  --color-disabled-text: var(--ys-disabled-text);
+  --color-disabled-border: var(--ys-disabled-border);
+  --color-info: var(--ys-status-info);
+  --color-info-bg: var(--ys-status-info-bg);
+  --color-stage: var(--ys-stage-bg);
+  --color-stage-fg: var(--ys-stage-fg);
+  --shadow-card: var(--ys-shadow-card);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--ys-bg-canvas);
+    color: var(--ys-text-primary);
+    font-family:
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      'Inter',
+      system-ui,
+      -apple-system,
+      sans-serif;
+  }
+
+  * {
+    border-color: var(--ys-border-subtle);
+  }
+}
+
+.ys-backdrop {
+  background-color: var(--ys-overlay-backdrop);
+}
+
+.ys-swatch-vermilion {
+  background-color: var(--ys-swatch-vermilion);
+}
+
+.ys-swatch-indigo {
+  background-color: var(--ys-swatch-indigo);
+}
+
+.ys-swatch-emerald {
+  background-color: var(--ys-swatch-emerald);
+}
+
+.ys-swatch-amber {
+  background-color: var(--ys-swatch-amber);
+}

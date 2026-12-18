@@ -1,0 +1,37 @@
+# 御三智能 Caddy 自动 HTTPS 反向代理配置（安全响应头、隐藏服务端标识与 SSE 零缓冲透传）
+
+{$APP_DOMAIN::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+		-X-Powered-By
+	}
+
+	@blocked {
+		path_regexp (?i)(^/(_dev|\.git|tests)(/|$)|\.(md|sql|env|secret|bak|dump)$)
+	}
+	respond @blocked 404
+
+	handle /api/* {
+		reverse_proxy api:13101 {
+			flush_interval -1
+			header_up X-Real-IP {remote_host}
+			header_down -Server
+			header_down -X-Powered-By
+		}
+	}
+
+	handle {
+		reverse_proxy web:8080 {
+			header_down -Server
+			header_down -X-Powered-By
+		}
+	}
+}

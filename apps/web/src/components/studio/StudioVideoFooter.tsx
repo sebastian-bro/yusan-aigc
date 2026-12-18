@@ -1,0 +1,70 @@
+// Step 4 video generation controls displaying dynamic spec summary, audio/subtitle toggles, and batch count.
+import type { AspectRatio, VideoStructureMode } from '@yusan/shared';
+import { Clapperboard, Sparkles } from 'lucide-react';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { Chip } from '../ui/Chip';
+import { Switch } from '../ui/Switch';
+
+const BATCH_COUNTS = [1, 2, 3, 4] as const;
+
+export interface StudioVideoFooterProps {
+  structureMode: VideoStructureMode;
+  aspectRatio: AspectRatio;
+  clipDurationSec: number;
+  segmentCount: number;
+  totalDurationSec: number;
+  batchCount: number;
+  unitCost: number;
+  enableAudio: boolean;
+  enableSubtitle: boolean;
+  hasVisualPlan: boolean;
+  submitting: boolean;
+  onBatchCount: (count: number) => void;
+  onToggleAudio: (val: boolean) => void;
+  onToggleSubtitle: (val: boolean) => void;
+  onGenerateVideo: () => void;
+}
+
+export function StudioVideoFooter(props: StudioVideoFooterProps) {
+  const totalCost = props.batchCount * props.unitCost;
+  const specBadge =
+    props.structureMode === 'SINGLE_CLIP'
+      ? `单条一镜直出 · ${props.aspectRatio} · ${props.clipDurationSec}s`
+      : `多段动态拼接（${Math.max(1, props.segmentCount)} 段）· ${props.aspectRatio} · 约 ${props.totalDurationSec}s`;
+
+  return (
+    <section className="pt-4 border-t border-border-subtle space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">4</span>
+          <h2 className="text-sm font-semibold text-text-primary">合成视频成片</h2>
+          <Badge tone="primary">{specBadge}</Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-text-secondary">出片数量：</span>
+          {BATCH_COUNTS.map((n) => (
+            <Chip key={n} selected={props.batchCount === n} onClick={() => props.onBatchCount(n)}>{n} 条</Chip>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-elevated border border-border-subtle">
+        <div className="flex flex-wrap items-center gap-4">
+          <Switch checked={props.enableAudio} onChange={props.onToggleAudio} label="AI 配音与 BGM" />
+          <Switch checked={props.enableSubtitle} onChange={props.onToggleSubtitle} label="自动花字字幕" />
+        </div>
+        <Button
+          size="lg"
+          loading={props.submitting}
+          icon={props.hasVisualPlan ? <Clapperboard className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+          onClick={props.onGenerateVideo}
+        >
+          {props.hasVisualPlan
+            ? `按当前润色画面生成视频（消耗 ${totalCost} 次）`
+            : `一键全自动生成视频（消耗 ${totalCost} 次）`}
+        </Button>
+      </div>
+    </section>
+  );
+}

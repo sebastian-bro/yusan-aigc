@@ -1,0 +1,275 @@
+# 御三智能独立隔离 Docker Compose 编排配置（yusan_net / data 隔离挂载 / yusan_* 持久化卷）
+
+name: yusan_ai
+
+networks:
+  yusan_net:
+    name: yusan_net
+    driver: bridge
+
+volumes:
+  yusan_pg_data:
+    name: yusan_pg_data
+  yusan_redis_data:
+    name: yusan_redis_data
+  yusan_minio_data:
+    name: yusan_minio_data
+  yusan_caddy_data:
+    name: yusan_caddy_data
+  yusan_caddy_config:
+    name: yusan_caddy_config
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: yusan_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-yusan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-yusan_local_pg}
+      POSTGRES_DB: ${POSTGRES_DB:-yusan_ai}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "${LOCAL_BIND_HOST:-127.0.0.1}:${PG_PORT:-15432}:5432"
+    volumes:
+      - yusan_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-yusan} -d $${POSTGRES_DB:-yusan_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - yusan_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: yusan_redis
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-yusan_local_redis}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "${LOCAL_BIND_HOST:-127.0.0.1}:${REDIS_PORT:-16379}:6379"
+    volumes:
+      - yusan_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - yusan_net
+
+  minio:
+    image: minio/minio:latest
+    container_name: yusan_minio
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-yusanadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-yusan_local_minio}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "${MINIO_API_BIND_HOST:-0.0.0.0}:${MINIO_API_PORT:-19000}:9000"
+      - "${LOCAL_BIND_HOST:-127.0.0.1}:${MINIO_CONSOLE_PORT:-19001}:9001"
+    volumes:
+      - yusan_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - yusan_net
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: yusan_minio_init
+    profiles: ["minio"]
+    restart: on-failure
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-yusanadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-yusan_local_minio}
+      S3_BUCKET: ${S3_BUCKET:-yusan-media}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+    networks:
+      - yusan_net
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: yusan_ai/api:0.1.0
+    container_name: yusan_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 13101
+      API_PORT: 13101
+      DATA_DIR: /app/data
+      TZ: ${TZ:-Asia/Shanghai}
+      BRAND_NAME: ${BRAND_NAME:-御三智能}
+      APP_DOMAIN: ${APP_DOMAIN:-}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:13100}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-yusan}:${POSTGRES_PASSWORD:-yusan_local_pg}@postgres:5432/${POSTGRES_DB:-yusan_ai}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-yusan_local_redis}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-yusan_local_redis}@redis:6379/0
+      REDIS_PREFIX: ${REDIS_PREFIX:-yusan:}
+      BULL_PREFIX: ${BULL_PREFIX:-yusan:bull}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:-}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
+      S3_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-${S3_ENDPOINT:-http://minio:9000}}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-yusan-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-yusanadmin}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-yusan_local_minio}}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      AI_HUB_MOCK_MODE: ${AI_HUB_MOCK_MODE:-false}
+      UPLOAD_MAX_SIZE_MB: ${UPLOAD_MAX_SIZE_MB:-20}
+    volumes:
+      - "${DATA_HOST_DIR:-../data}:/app/data"
+    ports:
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-13101}:13101"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:13101/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - yusan_net
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    image: yusan_ai/worker:0.1.0
+    container_name: yusan_worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /app/data
+      TZ: ${TZ:-Asia/Shanghai}
+      BRAND_NAME: ${BRAND_NAME:-御三智能}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-yusan}:${POSTGRES_PASSWORD:-yusan_local_pg}@postgres:5432/${POSTGRES_DB:-yusan_ai}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-yusan_local_redis}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-yusan_local_redis}@redis:6379/0
+      REDIS_PREFIX: ${REDIS_PREFIX:-yusan:}
+      BULL_PREFIX: ${BULL_PREFIX:-yusan:bull}
+      ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:-}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
+      S3_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-${S3_ENDPOINT:-http://minio:9000}}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-yusan-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-yusanadmin}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-yusan_local_minio}}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      AI_HUB_MOCK_MODE: ${AI_HUB_MOCK_MODE:-false}
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      FFPROBE_PATH: /usr/bin/ffprobe
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+    volumes:
+      - "${DATA_HOST_DIR:-../data}:/app/data"
+    healthcheck:
+      test: ["CMD-SHELL", "ffmpeg -version >/dev/null 2>&1 && node -e \"const n=require('net');const s=n.createConnection({host:'redis',port:6379},()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),3000)\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - yusan_net
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_BRAND_NAME: ${BRAND_NAME:-御三智能}
+    image: yusan_ai/web:0.1.0
+    container_name: yusan_web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND_HOST:-0.0.0.0}:${WEB_PORT:-13100}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - yusan_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: yusan_caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-:80}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - yusan_caddy_data:/data
+      - yusan_caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - yusan_net

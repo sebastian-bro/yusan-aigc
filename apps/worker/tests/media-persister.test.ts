@@ -1,0 +1,188 @@
+// Unit tests for worker config parsing, SSRF-protected S3 persistence, and Redis progress bus.
+import { ResponseSizeExceededError, SsrfBlockedError, type DnsLookupFn } from '@yusan/ai-hub';
+import { describe, expect, it } from 'vitest';
+import { parseWorkerConfig } from '../src/config.js';
+import { S3MediaPersister, type S3PutClient } from '../src/media-persister.js';
+import { ProgressBus } from '../src/progress-bus.js';
+
+const PUBLIC_DNS_LOOKUP: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+
+function createTestS3Config() {
+  return {
+    endpoint: 'http://127.0.0.1:19000',
+    publicUrl: 'https://cdn.yusan.local/yusan-media',
+    region: 'us-east-1',
+    bucket: 'yusan-media',
+    accessKey: 'mock-access',
+    secretKey: 'mock-secret',
+    forcePathStyle: true,
+  };
+}
+
+describe('Worker config, S3 media persister, and progress bus', () => {
+  it('parses worker env booleans and S3 publicUrl fallback accurately', () => {
+    const config = parseWorkerConfig({
+      ENCRYPTION_MASTER_KEY: 'b'.repeat(64),
+      REDIS_URL: 'redis://127.0.0.1:16379/0',
+      REDIS_PREFIX: 'yusan',
+      BULL_PREFIX: 'yusan:bull:',
+      WORKER_CONCURRENCY: '6',
+      S3_ENDPOINT: 'http://127.0.0.1:19000',
+      S3_PUBLIC_URL: '',
+      S3_BUCKET: 'yusan-media',
+      S3_FORCE_PATH_STYLE: 'false',
+      AI_HUB_MOCK_MODE: 'true',
+    });
+    expect(config.redisPrefix).toBe('yusan:');
+    expect(config.bullPrefix).toBe('yusan:bull');
+    expect(config.workerConcurrency).toBe(6);
+    expect(config.s3.forcePathStyle).toBe(false);
+    expect(config.s3.publicUrl).toBe('http://127.0.0.1:19000/yusan-media');
+    expect(config.aiHubMockMode).toBe(true);
+    expect(config.masterKeySource).toBe('env');
+  });
+
+  it('persists upstream media under users/{userId}/outputs/{wfId}/{uuid}.{ext} and enforces size/path guards', async () => {
+    const uploaded: Array<{ bucket: string; key: string; contentType: string; size: number }> = [];
+    const putClient: S3PutClient = {
+      async putObject({ bucket, key, body, contentType }) {
+        uploaded.push({ bucket, key, contentType, size: body.byteLength });
+      },
+    };
+    const fakeFetch: typeof fetch = async () =>
+      new Response(new Uint8Array([1, 2, 3, 4]), {
+        status: 200,
+        headers: { 'content-type': 'video/mp4' },
+      });
+
+    const persister = new S3MediaPersister({
+      s3: createTestS3Config(),
+      putClient,
+      fetchImpl: fakeFetch,
+      dnsLookup: PUBLIC_DNS_LOOKUP,
+      maxBytes: 1024,
+      uuidFactory: () => 'fixed-uuid-1234',
+    });
+
+    const persisted = await persister.persistFromUrl({
+      sourceUrl: 'https://upstream.example.com/temp/video.mp4?token=expiring',
+      userId: 'usr_01',
+      workflowId: 'wf_99',
+      fallbackExtension: 'mp4',
+    });
+    expect(persisted.storageKey).toBe('users/usr_01/outputs/wf_99/fixed-uuid-1234.mp4');
+    expect(persisted.publicUrl).toBe(
+      'https://cdn.yusan.local/yusan-media/users/usr_01/outputs/wf_99/fixed-uuid-1234.mp4',
+    );
+    expect(uploaded[0]?.size).toBe(4);
+
+    await expect(
+      persister.persistBuffer({
+        buffer: Buffer.from('test'),
+        userId: '../escape',
+        workflowId: 'wf_99',
+        extension: 'mp4',
+      }),
+    ).rejects.toThrow(/Invalid storage key segment/);
+
+    await expect(
+      persister.persistBuffer({
+        buffer: Buffer.alloc(2048),
+        userId: 'usr_01',
+        workflowId: 'wf_99',
+        extension: 'mp4',
+      }),
+    ).rejects.toThrow(/max size limit/i);
+  });
+
+  it('blocks SSRF targets, private redirects, non-HTTP protocols, and oversized upstream streams', async () => {
+    let fetchCalled = 0;
+    const redirectFetch: typeof fetch = async () => {
+      fetchCalled += 1;
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'http://127.0.0.1:16379/secret' },
+      });
+    };
+    const noopPut: S3PutClient = {
+      async putObject() {
+        return;
+      },
+    };
+    const persister = new S3MediaPersister({
+      s3: createTestS3Config(),
+      putClient: noopPut,
+      fetchImpl: redirectFetch,
+      dnsLookup: PUBLIC_DNS_LOOKUP,
+      maxBytes: 128,
+    });
+
+    const blockedUrls = [
+      'http://169.254.169.254/latest/meta-data/',
+      'http://127.0.0.1:13101/api/v1/health',
+      'http://localhost:19000/yusan-media/private.mp4',
+      'http://[::1]/secret.mp4',
+      'file:///etc/passwd',
+    ];
+    for (const sourceUrl of blockedUrls) {
+      await expect(
+        persister.persistFromUrl({
+          sourceUrl,
+          userId: 'usr_01',
+          workflowId: 'wf_ssrf',
+          fallbackExtension: 'mp4',
+        }),
+      ).rejects.toBeInstanceOf(SsrfBlockedError);
+    }
+    expect(fetchCalled).toBe(0);
+
+    await expect(
+      persister.persistFromUrl({
+        sourceUrl: 'https://upstream.example.com/redirect',
+        userId: 'usr_01',
+        workflowId: 'wf_ssrf',
+        fallbackExtension: 'mp4',
+      }),
+    ).rejects.toBeInstanceOf(SsrfBlockedError);
+    expect(fetchCalled).toBe(1);
+
+    const oversizedPersister = new S3MediaPersister({
+      s3: createTestS3Config(),
+      putClient: noopPut,
+      fetchImpl: async () =>
+        new Response(new Uint8Array(256), {
+          status: 200,
+          headers: { 'content-type': 'video/mp4' },
+        }),
+      dnsLookup: PUBLIC_DNS_LOOKUP,
+      maxBytes: 128,
+    });
+    await expect(
+      oversizedPersister.persistFromUrl({
+        sourceUrl: 'https://upstream.example.com/too-large.mp4',
+        userId: 'usr_01',
+        workflowId: 'wf_size',
+        fallbackExtension: 'mp4',
+      }),
+    ).rejects.toBeInstanceOf(ResponseSizeExceededError);
+  });
+
+  it('publishes validated WorkflowProgressEvent JSON to yusan:wf:{workflowId}', async () => {
+    const published: Array<{ channel: string; payload: string }> = [];
+    const bus = new ProgressBus(
+      {
+        async publish(channel, message) {
+          published.push({ channel, payload: message });
+          return 1;
+        },
+      },
+      { redisPrefix: 'yusan:' },
+    );
+
+    const event = await bus.publishStage('wf_abc', 'POST_PRODUCTION', 85);
+    expect(published).toHaveLength(1);
+    expect(published[0]?.channel).toBe('yusan:wf:wf_abc');
+    expect(event.messageZh).toBe('音频字幕与片尾精装合成中');
+    expect(event.progress).toBe(85);
+  });
+});

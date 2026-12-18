@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id                  String        @id @default(cuid())
+  username            String        @unique
+  passwordHash        String
+  displayName         String
+  role                UserRole      @default(USER)
+  status              UserStatus    @default(ACTIVE)
+  sessionVersion      Int           @default(1)
+  videoQuotaRemaining Int           @default(0)
+  videoQuotaFrozen    Int           @default(0)
+  videoQuotaUsed      Int           @default(0)
+  videoQuotaUnlimited Boolean       @default(false)
+  maxConcurrency      Int           @default(2)
+  expiresAt           DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  assets              MediaAsset[]
+  workflows           Workflow[]
+  quotaLedgers        QuotaLedger[]
+
+  @@index([status])
+  @@index([role])
+}
+
+model QuotaLedger {
+  id             String   @id @default(cuid())
+  userId         String
+  workflowId     String?
+  idempotencyKey String   @unique
+  action         String
+  deltaVideos    Int      @default(0)
+  balanceAfter   Int      @default(0)
+  reason         String   @default("")
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([workflowId])
+}
+
+model AiChannel {
+  id               String          @id @default(cuid())
+  capability       String
+  driver           String
+  name             String
+  baseUrl          String
+  apiKeyEncrypted  String
+  apiKeyMask       String
+  modelId          String
+  extraModels      Json            @default("[]")
+  capabilitiesMeta Json            @default("{}")
+  extraHeaders     Json?
+  weight           Int             @default(100)
+  maxConcurrency   Int             @default(5)
+  enabled          Boolean         @default(true)
+  healthStatus     String          @default("HEALTHY")
+  lastLatencyMs    Int?
+  lastCheckedAt    DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  jobs             GenerationJob[]
+
+  @@index([capability, enabled])
+}
+
+model MenuGroup {
+  id            String     @id @default(cuid())
+  dimension     String
+  usage         String     @default("CREATE_MENU")
+  code          String     @unique
+  title         String
+  description   String     @default("")
+  multiSelect   Boolean    @default(false)
+  maxSelections Int        @default(1)
+  required      Boolean    @default(false)
+  sortOrder     Int        @default(0)
+  enabled       Boolean    @default(true)
+  items         MenuItem[]
+
+  @@index([usage, dimension, sortOrder])
+}
+
+model MenuItem {
+  id                      String    @id @default(cuid())
+  groupId                 String
+  dimension               String
+  code                    String    @unique
+  label                   String
+  subtitle                String    @default("")
+  icon                    String    @default("")
+  badge                   String?
+  promptFragment          String
+  negativeFragment        String    @default("")
+  applicableTemplateSlugs Json      @default("[]")
+  recommendedParams       Json      @default("{}")
+  sortOrder               Int       @default(0)
+  enabled                 Boolean   @default(true)
+  group                   MenuGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, sortOrder])
+  @@index([dimension, enabled])
+}
+
+model VideoTemplate {
+  id                             String     @id @default(cuid())
+  slug                           String     @unique
+  name                           String
+  category                       String
+  tagline                        String     @default("")
+  coverTheme                     String     @default("vermilion")
+  styleGuideSummary              String
+  suggestedStructureMode         String     @default("SINGLE_CLIP")
+  videoCostCount                 Int        @default(1)
+  defaultBusinessNamePlaceholder String     @default("")
+  defaultProductPlaceholder      String     @default("")
+  defaultHookPlaceholder         String     @default("")
+  fullSkillMd                    String
+  shortRule                      String
+  enabled                        Boolean    @default(true)
+  sortOrder                      Int        @default(0)
+  createdAt                      DateTime   @default(now())
+  updatedAt                      DateTime   @updatedAt
+  workflows                      Workflow[]
+
+  @@index([category, enabled, sortOrder])
+}
+
+model MediaAsset {
+  id          String   @id @default(cuid())
+  userId      String
+  kind        String
+  fileName    String
+  storageKey  String   @unique
+  publicUrl   String
+  mimeType    String
+  sizeBytes   Int
+  roleTag     String?
+  vlmTags     Json?
+  width       Int?
+  height      Int?
+  durationSec Float?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Workflow {
+  id                  String          @id @default(cuid())
+  userId              String
+  templateId          String?
+  parentWorkflowId    String?
+  title               String
+  status              String          @default("DRAFT")
+  structureMode       String          @default("SINGLE_CLIP")
+  aspectRatio         String          @default("9:16")
+  clipDurationSec     Int             @default(5)
+  targetDurationSec   Int             @default(5)
+  progress            Int             @default(0)
+  copyText            String?
+  copyHook            String?
+  businessName        String?
+  productHighlights   String?
+  promoHook           String?
+  sourceAssetIds      Json            @default("[]")
+  selectedMenuItemIds Json            @default("[]")
+  vlmTags             Json?
+  visualPlan          Json?
+  generatedImages     Json            @default("[]")
+  trafficPack         Json?
+  shots               Json            @default("[]")
+  finalVideoUrl       String?
+  coverUrl            String?
+  videoCostCount      Int             @default(0)
+  refundedCount       Int             @default(0)
+  unseen              Boolean         @default(true)
+  starred             Boolean         @default(false)
+  errorCode           String?
+  errorMsg            String?
+  idempotencyKey      String          @unique
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template            VideoTemplate?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  jobs                GenerationJob[]
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([parentWorkflowId])
+}
+
+model GenerationJob {
+  id             String     @id @default(cuid())
+  workflowId     String
+  segmentIndex   Int?
+  kind           String
+  channelId      String?
+  modelUsed      String?
+  promptFinal    String?
+  displayPrompt  String?
+  upstreamTaskId String?
+  progress       Int        @default(0)
+  status         String     @default("QUEUED")
+  resultUrl      String?
+  errorMsg       String?
+  durationMs     Int?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  workflow       Workflow   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  channel        AiChannel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+
+  @@index([workflowId, segmentIndex])
+  @@index([status])
+}
+
+model SiteBranding {
+  id                  String   @id @default("default")
+  initialized         Boolean  @default(false)
+  siteName            String   @default("御三智能")
+  siteSubtitle        String   @default("一站式 AI 爆款视频创作平台")
+  logoUrl             String?
+  defaultThemeMode    String   @default("system")
+  defaultThemePalette String   @default("vermilion")
+  footerText          String   @default("")
+  updatedAt           DateTime @updatedAt
+}

@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-12-19
+
+### Added
+
+- Full-stack TypeScript Monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/shared`, `packages/ai-hub`, `deploy/`) with isolated namespaces (`yusan_ai`, `yusan_net`, `yusan:*`) and non-conflict high ports (`13100`, `13101`, `15432`, `16379`, `19000`, `19001`).
+- Copy-First one-stop AI short-video studio (`COPY_READY -> VISUAL_READY -> IMAGES_READY -> QUEUED -> PROCESSING -> COMPLETED`) supporting dynamic video model capability propagation, default `SINGLE_CLIP` direct output, optional `MULTI_SEGMENT` stitching, optional keyframe image generation, multi-box Canvas refinement, single-segment reroll, viral fission, and SSE real-time progress.
+- Admin global 5-capability multi-model routing (`VLM`, `LLM`, `IMAGE`, `VIDEO`, `AUDIO`) with `AES-256-GCM` key encryption, circuit breaker failover, outbound SSRF + response-size guard (`safeFetch`), dynamic site name/logo branding, 10 built-in viral templates with template-scoped menus, user video-count quota ledger, and 3-tier atomic data purge.
+- Zero-config local sandbox (`pnpm dev:zero`), persistent `data/.secret` key initialization, one-time CSPRNG Setup Wizard, `data/backups/` consistent online PostgreSQL snapshot upgrades (`deploy/upgrade.sh`), unified `/api/health` (`version` + `dbSchemaVersion`), Same-Origin CSRF guard, `sessionVersion` revocation, and security response headers.
+- Automated governance & CI suite (`CONTRIBUTING.md`, `ARCHITECTURE.md`, `scripts/boundary-check.mjs`, `scripts/privacy-scan.mjs`, `scripts/bump-version.mjs`, `scripts/release.mjs`, `tests/boundary-privacy.test.ts`, `.github/workflows/ci.yml`).
+
+### Changed
+
+- Standardized health checks across API, Web, Docker Compose, Nginx, Caddy, and deploy scripts to `GET /api/health` with `X-Robots-Tag: noindex, nofollow, noarchive`.
+- Enforced strict 4-root Markdown whitelist (`README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `ARCHITECTURE.md`) and versioned `releases/v<version>/` dual-zip packaging (`deploy.zip`, `source.zip`, `SHA256SUMS.txt`).
+
+### Fixed
+
+- Hard-blocked channel updates when stored `AES-256-GCM` ciphertext cannot be decrypted under the active master key.
+- Added double-confirmation modals on all irreversible delete actions, high-contrast hover/disabled theme tokens, and actionable empty/error recovery views.
+
+### Removed
+
+- Removed legacy To B multi-tenant workspace, registration, invite code, voucher/redeem code, user BYOK, hardcoded `9:16` / `15s` template assumptions, SVG/HTML upload support, and subdirectory Markdown files.

@@ -1,0 +1,119 @@
+// Pure domain helpers for the Copy-First Studio: categories, dynamic capabilities, and segment editors.
+import {
+  filterMenuGroupsForTemplate,
+  type AspectRatio,
+  type GeneratedImageOption,
+  type MenuGroup,
+  type TemplateCategory,
+  type VideoModelCapabilitiesSummary,
+  type VideoTemplate,
+  type VisualSegment,
+  type WorkflowDetail,
+} from '@yusan/shared';
+
+export type TemplateFilterKey = 'ALL' | 'RESTAURANT' | 'FACTORY' | 'IP_STORE' | 'ECOMMERCE' | 'FREE_CREATE';
+export type StudioStageId = 'copy' | 'visual' | 'images' | 'video';
+
+export interface TemplateCategoryTab {
+  id: TemplateFilterKey;
+  label: string;
+}
+
+export const TEMPLATE_CATEGORY_TABS: readonly TemplateCategoryTab[] = [
+  { id: 'ALL', label: '全部模板' },
+  { id: 'RESTAURANT', label: '餐饮美食' },
+  { id: 'FACTORY', label: '工厂源头' },
+  { id: 'IP_STORE', label: '人设门店' },
+  { id: 'ECOMMERCE', label: '电商带货' },
+  { id: 'FREE_CREATE', label: '自由创作' },
+];
+
+export const TEMPLATE_CATEGORY_ZH: Record<TemplateCategory, string> = {
+  RESTAURANT: '餐饮美食',
+  FACTORY: '工厂源头',
+  PERSONAL_IP: '老板人设',
+  LOCAL_STORE: '同城门店',
+  ECOMMERCE: '电商带货',
+  FREE_CREATE: '自由创作',
+};
+
+export function matchesTemplateCategory(tpl: VideoTemplate, filter: TemplateFilterKey): boolean {
+  if (filter === 'ALL') return true;
+  if (filter === 'IP_STORE') return tpl.category === 'PERSONAL_IP' || tpl.category === 'LOCAL_STORE';
+  return tpl.category === filter;
+}
+
+export function buildDefaultSelectedChipIds(groups: readonly MenuGroup[], templateSlug: string): string[] {
+  return filterMenuGroupsForTemplate(groups, templateSlug)
+    .map((group) => group.items[0]?.id)
+    .filter((id): id is string => Boolean(id));
+}
+
+export function toggleChipSelection(group: MenuGroup, itemId: string, currentIds: readonly string[]): string[] {
+  const exists = currentIds.includes(itemId);
+  if (!group.multiSelect) {
+    const others = currentIds.filter((id) => !group.items.some((it) => it.id === id));
+    return exists ? others : [...others, itemId];
+  }
+  if (exists) return currentIds.filter((id) => id !== itemId);
+  const groupItemIds = new Set(group.items.map((it) => it.id));
+  const selectedInGroup = currentIds.filter((id) => groupItemIds.has(id));
+  if (selectedInGroup.length >= group.maxSelections) {
+    return [...currentIds.filter((id) => id !== selectedInGroup[0]), itemId];
+  }
+  return [...currentIds, itemId];
+}
+
+export function resolveSafeVideoSpecs(
+  caps: VideoModelCapabilitiesSummary,
+  currentRatio: AspectRatio,
+  currentDuration: number,
+): { aspectRatio: AspectRatio; clipDurationSec: number } {
+  const aspectRatio = caps.aspectRatios.includes(currentRatio)
+    ? currentRatio
+    : caps.defaultAspectRatio;
+  const clipDurationSec = caps.durations.includes(currentDuration)
+    ? currentDuration
+    : caps.defaultDurationSec;
+  return { aspectRatio, clipDurationSec };
+}
+
+export function extractSelectedSegmentImageMap(
+  images: readonly GeneratedImageOption[],
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const img of images) {
+    const key = String(img.segmentIndex);
+    if (img.selected || !map[key]) map[key] = img.imageUrl;
+  }
+  return map;
+}
+
+export function createNewSegment(segmentIndex: number, durationSec: number): VisualSegment {
+  return {
+    segmentIndex,
+    title: `新增第 ${segmentIndex} 段`,
+    durationSec,
+    narration: '',
+    visualPrompt: '自然手持实拍画面，主体清晰突出，光影真实柔和',
+    cameraHint: '平稳缓推运镜',
+    imagePrompt: '高清写实首帧定妆画面，主体居中细节清晰',
+  };
+}
+
+export function reindexSegments(segments: readonly VisualSegment[]): VisualSegment[] {
+  return segments.map((seg, idx) => ({ ...seg, segmentIndex: idx + 1 }));
+}
+
+export function inferCompletedStages(
+  copyText: string,
+  segments: readonly VisualSegment[],
+  workflow: WorkflowDetail | null,
+): Record<StudioStageId, boolean> {
+  return {
+    copy: copyText.trim().length > 0,
+    visual: segments.length > 0,
+    images: Boolean(workflow?.generatedImages.length),
+    video: workflow?.status === 'COMPLETED' && Boolean(workflow.finalVideoUrl),
+  };
+}

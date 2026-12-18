@@ -1,0 +1,59 @@
+// Offline unit tests verifying zero-config defaults and persistent <DATA_DIR>/.secret reloading.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { loadApiEnv } from '../src/services/env.js';
+
+const HEX_64_REGEX = /^[0-9a-f]{64}$/;
+
+describe('loadApiEnv zero-config defaults and persistent data/.secret store', () => {
+  it('persists and reloads identical 64-hex secrets across restarts in isolated DATA_DIR (dev & prod)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-api-secret-'));
+    try {
+      const first = loadApiEnv({ DATA_DIR: tmpDir, NODE_ENV: 'production' });
+      expect(first.HOST).toBe('127.0.0.1');
+      expect(first.API_PORT).toBe(13101);
+      expect(first.resolvedPort).toBe(13101);
+      expect(first.REDIS_PREFIX).toBe('yusan:');
+      expect(first.BULL_PREFIX).toBe('yusan:bull');
+      expect(first.S3_BUCKET).toBe('yusan-media');
+      expect(first.DATABASE_URL).toBe('postgresql://yusan:yusan@127.0.0.1:15432/yusan');
+      expect(first.REDIS_URL).toBe('redis://127.0.0.1:16379');
+      expect(first.S3_ENDPOINT).toBe('http://127.0.0.1:19000');
+      expect(first.JWT_SECRET).toMatch(HEX_64_REGEX);
+      expect(first.ENCRYPTION_MASTER_KEY).toMatch(HEX_64_REGEX);
+      expect(first.JWT_SECRET).not.toBe(first.ENCRYPTION_MASTER_KEY);
+      expect(fs.existsSync(path.join(tmpDir, '.secret'))).toBe(true);
+
+      const second = loadApiEnv({ DATA_DIR: tmpDir, NODE_ENV: 'production' });
+      expect(second.JWT_SECRET).toBe(first.JWT_SECRET);
+      expect(second.ENCRYPTION_MASTER_KEY).toBe(first.ENCRYPTION_MASTER_KEY);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('prefers explicit env secrets, rejects short invalid explicit secrets, and blocks corrupted .secret files', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-api-corrupt-'));
+    try {
+      const explicit = loadApiEnv({
+        DATA_DIR: tmpDir,
+        JWT_SECRET: 'explicit-strong-jwt-secret-value-0001',
+        ENCRYPTION_MASTER_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      });
+      expect(explicit.ephemeralSecrets).toBe(false);
+      expect(explicit.secretFilePath).toBeNull();
+      expect(fs.existsSync(path.join(tmpDir, '.secret'))).toBe(false);
+
+      expect(() => loadApiEnv({ DATA_DIR: tmpDir, JWT_SECRET: 'short' })).toThrow();
+      expect(() => loadApiEnv({ DATA_DIR: tmpDir, ENCRYPTION_MASTER_KEY: 'too-short' })).toThrow();
+
+      fs.writeFileSync(path.join(tmpDir, '.secret'), '{corrupted-json', 'utf8');
+      expect(() => loadApiEnv({ DATA_DIR: tmpDir })).toThrow(/已损坏/);
+      expect(fs.readFileSync(path.join(tmpDir, '.secret'), 'utf8')).toBe('{corrupted-json');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

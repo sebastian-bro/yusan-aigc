@@ -1,0 +1,57 @@
+# 御三智能 API 服务多阶段容器构建文件（非 root node 运行）
+
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+RUN apk add --no-cache openssl libc6-compat \
+    && corepack enable \
+    && corepack prepare pnpm@10 --activate
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* turbo.json tsconfig.base.json .npmrc* ./
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/ai-hub/package.json ./packages/ai-hub/
+COPY apps/api/package.json ./apps/api/
+COPY apps/worker/package.json ./apps/worker/
+COPY apps/web/package.json ./apps/web/
+
+RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+
+COPY packages/shared ./packages/shared
+COPY packages/ai-hub ./packages/ai-hub
+COPY apps/api ./apps/api
+
+RUN if [ -f apps/api/prisma/schema.prisma ]; then pnpm --filter ./apps/api exec prisma generate; fi \
+    && pnpm --filter ./apps/api... build \
+    && mkdir -p packages/shared/node_modules packages/ai-hub/node_modules apps/api/node_modules apps/api/prisma
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+
+RUN apk add --no-cache tini openssl libc6-compat \
+    && corepack enable \
+    && corepack prepare pnpm@10 --activate
+
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=13101
+
+COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/packages/shared/package.json ./packages/shared/
+COPY --from=builder --chown=node:node /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder --chown=node:node /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=builder --chown=node:node /app/packages/ai-hub/package.json ./packages/ai-hub/
+COPY --from=builder --chown=node:node /app/packages/ai-hub/dist ./packages/ai-hub/dist
+COPY --from=builder --chown=node:node /app/packages/ai-hub/node_modules ./packages/ai-hub/node_modules
+COPY --from=builder --chown=node:node /app/apps/api/package.json /app/apps/api/tsconfig.json ./apps/api/
+COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
+COPY --from=builder --chown=node:node /app/apps/api/src ./apps/api/src
+COPY --from=builder --chown=node:node /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
+RUN mkdir -p /app/data && chown -R node:node /app/data
+
+USER node
+EXPOSE 13101
+
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["pnpm", "--filter", "./apps/api", "start"]
