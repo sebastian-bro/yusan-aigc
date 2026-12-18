@@ -129,6 +129,7 @@ function buildCompletedWorkflowRecord(params: {
     templateId: params.templateId, copyText: params.copyText, copyHook: params.copyHook,
     businessName: params.businessName, productHighlights: params.productHighlights, promoHook: params.promoHook,
     selectedMenuItemIds: [], sourceAssetIds: [params.asset.id], sourceAssets: [params.asset],
+    voiceProfileId: null, subtitleConfig: null,
     vlmTags: params.asset.vlmTags,
     visualPlan: {
       structureMode: params.structureMode, aspectRatio: '9:16',

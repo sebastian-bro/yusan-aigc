@@ -7,11 +7,14 @@ import {
   AssetSchema,
   BuildVisualPlanInputSchema,
   ChannelSchema,
+  CloneVoiceInputSchema,
   createErrorResponse,
   createSuccessResponse,
+  DB_SCHEMA_VERSION,
   DEFAULT_SITE_FOOTER,
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
+  DEFAULT_SUBTITLE_CONFIG,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
   filterMenuGroupsForTemplate,
@@ -31,6 +34,8 @@ import {
   resolveThemeTokens,
   SaveCopyInputSchema,
   SiteBrandingSchema,
+  SUBTITLE_PRESET_MARGIN_PCT,
+  SubtitleConfigSchema,
   summarizeVideoModelCapabilities,
   TEMPLATE_CATEGORIES,
   TEMPLATE_CATEGORY_LABELS,
@@ -39,6 +44,7 @@ import {
   UserProfileSchema,
   VideoTemplateSchema,
   ViralFissionInputSchema,
+  VoiceProfileSchema,
   WorkflowProgressEventSchema,
   type MenuGroup,
 } from '../src/index.js';
@@ -232,5 +238,46 @@ describe('purge confirmation and light/dark theme tokens', () => {
         );
       }
     }
+  });
+
+  it('validates VoiceProfile, CloneVoiceInput, SubtitleConfig defaults/bounds, and DB_SCHEMA_VERSION=2', () => {
+    expect(DB_SCHEMA_VERSION).toBe(2);
+    expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({
+      BOTTOM_SAFE: 22,
+      LOWER_MID: 35,
+      CENTER: 50,
+      TOP_SAFE: 74,
+    });
+    expect(SubtitleConfigSchema.parse({})).toEqual(DEFAULT_SUBTITLE_CONFIG);
+    expect(SubtitleConfigSchema.safeParse({ marginBottomPct: 5 }).success).toBe(false);
+    expect(SubtitleConfigSchema.safeParse({ marginBottomPct: 90 }).success).toBe(false);
+    expect(
+      SubtitleConfigSchema.parse({
+        positionPreset: 'CUSTOM',
+        marginBottomPct: 42,
+        fontSize: 'LG',
+        stylePreset: 'GOLD_HIGHLIGHT',
+        maxCharsPerLine: 14,
+      }).stylePreset,
+    ).toBe('GOLD_HIGHLIGHT');
+
+    const voice = VoiceProfileSchema.parse({
+      id: 'vp_1',
+      userId: 'u_1',
+      name: '陈老板原声',
+      sampleAssetId: 'a_1',
+      providerVoiceId: 'mock_voice_1234',
+      previewAudioUrl: '/api/v1/sandbox-media/v_1',
+      sampleDurationSec: 15.5,
+      createdAt: '2026-12-19T00:00:00.000Z',
+      updatedAt: '2026-12-19T00:00:00.000Z',
+    });
+    expect(voice.status).toBe('READY');
+    expect(voice.driver).toBe('mock');
+    expect(
+      CloneVoiceInputSchema.parse({ name: '陈老板原声', sampleAssetId: 'a_1' }).name,
+    ).toBe('陈老板原声');
+    expect(ERROR_MESSAGES_ZH.VOICE_CLONE_FAILED).toContain('声音克隆失败');
+    expect(ERROR_MESSAGES_ZH.VOICE_NOT_FOUND).toContain('克隆音色');
   });
 });

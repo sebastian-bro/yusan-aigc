@@ -5,8 +5,11 @@ import {
   createSuccessResponse,
   RefineVideoShotInputSchema,
   RerollShotInputSchema,
+  SubtitleConfigSchema,
   ViralFissionInputSchema,
   VlmImageTagsSchema,
+  type SubtitleConfig,
+  type ViralFissionInput,
 } from '@yusan/shared';
 import { z } from 'zod';
 import type { AppServices } from '../app-context.js';
@@ -16,7 +19,7 @@ import {
   mapWorkflowDetail,
   mapWorkflowSummary,
 } from '../lib/mappers-workflow.js';
-import { toInputJson } from '../lib/prisma.js';
+import { toInputJson, toNullableInputJson } from '../lib/prisma.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
 import {
   buildShotRefinePayload,
@@ -46,6 +49,24 @@ const CANCELLABLE_STATUSES = new Set([
   'PROCESSING',
 ]);
 
+async function resolveVoiceAndSubtitle(
+  services: AppServices,
+  userId: string,
+  workflow: { voiceProfileId: string | null; subtitleConfig: unknown },
+): Promise<{ voiceId?: string; subtitleConfig: SubtitleConfig | null }> {
+  const voice = workflow.voiceProfileId
+    ? await services.prisma.userVoiceProfile.findFirst({
+        where: { id: workflow.voiceProfileId, userId },
+        select: { providerVoiceId: true },
+      })
+    : null;
+  const parsedSub = SubtitleConfigSchema.safeParse(workflow.subtitleConfig);
+  return {
+    voiceId: voice?.providerVoiceId,
+    subtitleConfig: parsedSub.success ? parsedSub.data : null,
+  };
+}
+
 async function loadWorkflowSegmentContext(
   services: AppServices,
   userId: string,
@@ -61,14 +82,19 @@ async function loadWorkflowSegmentContext(
   const originalSegment = allSegments.find((s) => s.segmentIndex === segmentIndex);
   if (!originalSegment) throw new AppError('JOB_NOT_FOUND', '未找到需要操作的视频片段信息。');
   const assetIds = z.array(z.string()).safeParse(workflow.sourceAssetIds);
-  const assets =
+  const [assets, voiceSub] = await Promise.all([
     assetIds.success && assetIds.data.length > 0
-      ? await services.prisma.mediaAsset.findMany({ where: { id: { in: assetIds.data }, userId } })
-      : [];
+      ? services.prisma.mediaAsset.findMany({ where: { id: { in: assetIds.data }, userId } })
+      : Promise.resolve([]),
+    resolveVoiceAndSubtitle(services, userId, workflow),
+  ]);
   const referenceImageUrl =
     originalSegment.selectedImageUrl ?? assets.find((a) => a.kind === 'IMAGE')?.publicUrl;
   const existingSegmentVideos = extractExistingSegmentVideos(workflow.jobs, workflow.shots);
-  return { workflow, assets, allSegments, originalSegment, referenceImageUrl, existingSegmentVideos };
+  return {
+    workflow, assets, allSegments, originalSegment, referenceImageUrl, existingSegmentVideos,
+    voiceId: voiceSub.voiceId, subtitleConfig: voiceSub.subtitleConfig,
+  };
 }
 
 async function handleCancelWorkflow(services: AppServices, request: FastifyRequest) {
@@ -136,6 +162,7 @@ async function handleSegmentRefine(services: AppServices, request: FastifyReques
     originalSegment: segCtx.originalSegment, allSegments: segCtx.allSegments,
     existingSegmentVideos: segCtx.existingSegmentVideos, referenceImageUrl: segCtx.referenceImageUrl,
     aspectRatio: resolveAspectRatio(segCtx.workflow.aspectRatio),
+    voiceId: segCtx.voiceId, subtitleConfig: segCtx.subtitleConfig,
   });
   await enqueueWithRefundGuard(services, payload, 1);
   return createSuccessResponse(mapWorkflowDetail(updated, segCtx.assets));
@@ -169,9 +196,56 @@ async function handleSegmentReroll(services: AppServices, request: FastifyReques
     ctx, segmentIndex, segment: segCtx.originalSegment, allSegments: segCtx.allSegments,
     existingSegmentVideos: segCtx.existingSegmentVideos, referenceImageUrl: segCtx.referenceImageUrl,
     customPrompt: body.customPrompt, aspectRatio: resolveAspectRatio(segCtx.workflow.aspectRatio),
+    voiceId: segCtx.voiceId, subtitleConfig: segCtx.subtitleConfig,
   });
   await enqueueWithRefundGuard(services, payload, 1);
   return createSuccessResponse(mapWorkflowDetail(updated, segCtx.assets));
+}
+
+async function createFissionVariant(
+  services: AppServices,
+  userId: string,
+  source: NonNullable<Awaited<ReturnType<AppServices['prisma']['workflow']['findFirst']>>>,
+  body: ViralFissionInput,
+  deps: {
+    assetIds: string[];
+    assets: Awaited<ReturnType<AppServices['prisma']['mediaAsset']['findMany']>>;
+    templateRow: Awaited<ReturnType<AppServices['prisma']['videoTemplate']['findUnique']>>;
+    voiceId?: string;
+    subtitleConfig: SubtitleConfig | null;
+  },
+  variantIndex: number,
+) {
+  const childKey = `${body.idempotencyKey}:v${variantIndex}`;
+  const ratio = resolveAspectRatio(source.aspectRatio);
+  const structureMode = resolveStructureMode(source.structureMode);
+  const child = await services.prisma.workflow.create({
+    data: {
+      userId, title: `${source.title} · 裂变版 #${variantIndex}`, status: 'QUEUED',
+      templateId: source.templateId, parentWorkflowId: source.id,
+      structureMode: source.structureMode, aspectRatio: source.aspectRatio,
+      clipDurationSec: source.clipDurationSec, targetDurationSec: source.targetDurationSec,
+      copyText: source.copyText, copyHook: source.copyHook,
+      voiceProfileId: source.voiceProfileId,
+      subtitleConfig: toNullableInputJson(deps.subtitleConfig),
+      videoCostCount: 1, businessName: source.businessName,
+      productHighlights: source.productHighlights, promoHook: source.promoHook,
+      sourceAssetIds: toInputJson(deps.assetIds), idempotencyKey: childKey,
+    },
+  });
+  const ctx = buildQueueContext({ workflowId: child.id, userId, idempotencyKey: childKey, reservedVideos: 1 });
+  const payload = buildViralFissionPayload({
+    ctx, sourceWorkflowId: source.id, variantIndex, variantCount: 1, variantWorkflowIds: [child.id],
+    varyHook: body.varyHook, varyCamera: body.varyCamera, varyStyle: body.varyStyle, varyVoiceover: body.varyVoiceover,
+    structureMode, aspectRatio: ratio, clipDurationSec: source.clipDurationSec,
+    assets: deps.assets, templateRow: deps.templateRow,
+    fallbackTemplate: { id: source.templateId ?? source.id, title: source.title, suggestedStructureMode: structureMode },
+    menuItems: [], copyText: source.copyText ?? undefined, businessName: source.businessName ?? undefined,
+    productHighlights: source.productHighlights ?? undefined, promoHook: source.promoHook ?? undefined,
+    voiceId: deps.voiceId, subtitleConfig: deps.subtitleConfig,
+  });
+  await enqueueWithRefundGuard(services, payload, 1);
+  return mapWorkflowSummary(child);
 }
 
 async function handleViralFission(services: AppServices, request: FastifyRequest, reply: FastifyReply) {
@@ -187,38 +261,20 @@ async function handleViralFission(services: AppServices, request: FastifyRequest
   });
   const sourceIds = z.array(z.string()).safeParse(source.sourceAssetIds);
   const assetIds = sourceIds.success ? sourceIds.data : [];
-  const [assets, templateRow] = await Promise.all([
+  const [assets, templateRow, voiceSub] = await Promise.all([
     assetIds.length > 0 ? services.prisma.mediaAsset.findMany({ where: { id: { in: assetIds }, userId: user.id } }) : Promise.resolve([]),
     source.templateId ? services.prisma.videoTemplate.findUnique({ where: { id: source.templateId } }) : Promise.resolve(null),
+    resolveVoiceAndSubtitle(services, user.id, source),
   ]);
   const children = [];
-  const ratio = resolveAspectRatio(source.aspectRatio);
-  const structureMode = resolveStructureMode(source.structureMode);
   for (let i = 1; i <= body.count; i += 1) {
-    const childKey = `${body.idempotencyKey}:v${i}`;
-    const child = await services.prisma.workflow.create({
-      data: {
-        userId: user.id, title: `${source.title} · 裂变版 #${i}`, status: 'QUEUED',
-        templateId: source.templateId, parentWorkflowId: source.id,
-        structureMode: source.structureMode, aspectRatio: source.aspectRatio,
-        clipDurationSec: source.clipDurationSec, targetDurationSec: source.targetDurationSec,
-        copyText: source.copyText, copyHook: source.copyHook,
-        videoCostCount: 1, businessName: source.businessName,
-        productHighlights: source.productHighlights, promoHook: source.promoHook,
-        sourceAssetIds: toInputJson(assetIds), idempotencyKey: childKey,
-      },
-    });
-    const ctx = buildQueueContext({ workflowId: child.id, userId: user.id, idempotencyKey: childKey, reservedVideos: 1 });
-    const payload = buildViralFissionPayload({
-      ctx, sourceWorkflowId: source.id, variantIndex: i, variantCount: 1, variantWorkflowIds: [child.id],
-      varyHook: body.varyHook, varyCamera: body.varyCamera, varyStyle: body.varyStyle, varyVoiceover: body.varyVoiceover,
-      structureMode, aspectRatio: ratio, clipDurationSec: source.clipDurationSec,
-      assets, templateRow, fallbackTemplate: { id: source.templateId ?? source.id, title: source.title, suggestedStructureMode: structureMode },
-      menuItems: [], copyText: source.copyText ?? undefined, businessName: source.businessName ?? undefined,
-      productHighlights: source.productHighlights ?? undefined, promoHook: source.promoHook ?? undefined,
-    });
-    await enqueueWithRefundGuard(services, payload, 1);
-    children.push(mapWorkflowSummary(child));
+    children.push(
+      await createFissionVariant(
+        services, user.id, source, body,
+        { assetIds, assets, templateRow, voiceId: voiceSub.voiceId, subtitleConfig: voiceSub.subtitleConfig },
+        i,
+      ),
+    );
   }
   return reply.status(201).send(createSuccessResponse(children));
 }

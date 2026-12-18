@@ -86,6 +86,25 @@ export function buildSampleMenuItems(): MenuItem[] {
   ];
 }
 
+export function buildSampleVoicePackMenuItem(voiceId = 'warm-boss'): MenuItem {
+  return {
+    id: 'menu-voice-1',
+    groupId: 'grp-voice',
+    dimension: 'VOICE_PACK',
+    code: 'voice_warm_boss',
+    label: '真诚老板聊天腔',
+    subtitle: '接地气强信任感',
+    icon: 'user-check',
+    badge: '推荐',
+    promptFragment: '自然亲和的真实老板聊天口吻',
+    negativeFragment: '',
+    applicableTemplateSlugs: [],
+    recommendedParams: { voiceId },
+    sortOrder: 1,
+    enabled: true,
+  };
+}
+
 export function buildSampleFixMenuItems(): MenuItem[] {
   return [
     {

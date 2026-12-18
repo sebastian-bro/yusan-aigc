@@ -24,6 +24,8 @@ import type {
   VideoSubmitResult,
   VlmAnalyzeRequest,
   VlmAnalyzeResult,
+  VoiceCloneRequest,
+  VoiceCloneResult,
 } from './types.js';
 
 export type ChannelProvider = () => Promise<readonly ChannelConfig[]> | readonly ChannelConfig[];
@@ -150,8 +152,20 @@ export class AiHubRouter {
     }
   }
 
-  private async executeRouted<T>(context: RoutingContext, invoke: DriverInvoker<T>): Promise<RoutedResult<T>> {
-    const candidates = buildOrderedCandidates(await this.channelProvider(), context, { random: this.random });
+  private async executeRouted<T>(
+    context: RoutingContext,
+    invoke: DriverInvoker<T>,
+    candidateFilter?: (adapter: ChannelDriverAdapter, channel: ChannelConfig) => boolean,
+  ): Promise<RoutedResult<T>> {
+    const rawChannels = await this.channelProvider();
+    const scopedChannels =
+      candidateFilter === undefined
+        ? rawChannels
+        : rawChannels.filter((ch) => {
+            if (!this.driverRegistry.has(ch.driver)) return false;
+            return candidateFilter(this.driverRegistry.get(ch.driver), ch);
+          });
+    const candidates = buildOrderedCandidates(scopedChannels, context, { random: this.random });
     const maxAttempts = Math.max(1, context.maxAttempts ?? candidates.length);
     const attempts: RoutingAttempt[] = [];
     const driverOptions = this.buildDriverOptions(context);
@@ -235,6 +249,20 @@ export class AiHubRouter {
   ): Promise<RoutedResult<AudioSynthesizeResult>> {
     return this.executeRouted({ ...context, capability: 'AUDIO' }, (adapter, channel, options) =>
       requireSubDriver(adapter.audio, adapter.id, 'AUDIO', channel.id).synthesizeAudio(channel, request, options),
+    );
+  }
+
+  cloneVoice(
+    context: CapabilityRoutingContext,
+    request: VoiceCloneRequest,
+  ): Promise<RoutedResult<VoiceCloneResult>> {
+    return this.executeRouted(
+      { ...context, capability: 'AUDIO' },
+      (adapter, channel, options) => {
+        const cloneFn = requireSubDriver(adapter.audio, adapter.id, 'AUDIO', channel.id).cloneVoice;
+        return requireSubDriver(cloneFn, adapter.id, 'VOICE_CLONE', channel.id)(channel, request, options);
+      },
+      (adapter) => adapter.audio?.cloneVoice !== undefined,
     );
   }
 

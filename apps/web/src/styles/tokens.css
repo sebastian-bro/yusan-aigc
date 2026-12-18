@@ -36,6 +36,9 @@
   --ys-overlay-backdrop: rgba(17, 24, 39, 0.48);
   --ys-stage-bg: #0f172a;
   --ys-stage-fg: #f8fafc;
+  --ys-sub-gold: #ffd438;
+  --ys-sub-stroke: rgba(16, 16, 16, 0.92);
+  --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
 }
 
 :root[data-theme='dark'] {
@@ -74,6 +77,9 @@
   --ys-overlay-backdrop: rgba(2, 6, 23, 0.74);
   --ys-stage-bg: #070a10;
   --ys-stage-fg: #f8fafc;
+  --ys-sub-gold: #ffd438;
+  --ys-sub-stroke: rgba(16, 16, 16, 0.92);
+  --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
 }
 
 :root[data-theme='light'][data-palette='vermilion'],

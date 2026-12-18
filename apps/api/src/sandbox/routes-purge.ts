@@ -39,6 +39,7 @@ async function handleSelfPurge(store: SandboxStore, request: FastifyRequest) {
   const removedMedia = store.media.deleteByUser(user.id);
   let removedRows = 0;
   for (const [k, v] of store.workflows) if (v.userId === user.id) { store.workflows.delete(k); removedRows += 1; }
+  for (const [k, v] of store.voices) if (v.userId === user.id) { store.voices.delete(k); removedRows += 1; }
   for (const [k, v] of store.assets) if (v.userId === user.id) { store.assets.delete(k); removedRows += 1; }
   return createSuccessResponse({
     mode: 'USER_SELF' as const,
@@ -64,8 +65,9 @@ async function handleAdminPurge(store: SandboxStore, request: FastifyRequest) {
     throw new AppError('PURGE_CONFIRMATION_INVALID');
   }
   const removedMedia = store.media.clearAll();
-  const removedRows = store.workflows.size + store.assets.size;
+  const removedRows = store.workflows.size + store.voices.size + store.assets.size;
   store.workflows.clear();
+  store.voices.clear();
   store.assets.clear();
   store.ledgers.length = 0;
   if (body.mode === 'ADMIN_FACTORY') {

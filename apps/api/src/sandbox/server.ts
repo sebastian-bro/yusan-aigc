@@ -11,6 +11,7 @@ import { registerSandboxAdminAndPurgeRoutes } from './routes-admin-purge.js';
 import { registerSandboxAssetRoutes } from './routes-assets.js';
 import { registerSandboxCoreRoutes } from './routes-core.js';
 import { registerSandboxQuotaAndChannelRoutes } from './routes-quota-channel.js';
+import { registerSandboxVoiceRoutes } from './routes-voices.js';
 import { registerSandboxWorkflowRoutes } from './routes-workflow.js';
 import { createSeededSandboxStore } from './seed.js';
 
@@ -33,6 +34,7 @@ export async function buildSandboxApp(
   registerErrorHandler(app);
   registerSandboxCoreRoutes(app, store);
   registerSandboxAssetRoutes(app, store);
+  registerSandboxVoiceRoutes(app, store);
   registerSandboxWorkflowRoutes(app, store);
   registerSandboxQuotaAndChannelRoutes(app, store);
   registerSandboxAdminAndPurgeRoutes(app, store);

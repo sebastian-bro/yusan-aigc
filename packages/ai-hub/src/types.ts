@@ -172,6 +172,21 @@ export interface AudioSynthesizeResult {
   mimeType: string;
 }
 
+export interface VoiceCloneRequest {
+  audioBuffer: Buffer;
+  fileName: string;
+  mimeType: string;
+  voiceName: string;
+  previewText?: string;
+}
+
+export interface VoiceCloneResult {
+  providerVoiceId: string;
+  previewAudioBase64?: string;
+  previewAudioUrl?: string;
+  previewMimeType?: string;
+}
+
 export interface DriverConnectivityResult {
   ok: boolean;
   latencyMs: number;

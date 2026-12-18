@@ -64,12 +64,23 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
       selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img-1' },
       enableAudio: true,
       enableSubtitle: true,
+      voiceId: 'mock_voice_12345678',
+      subtitleConfig: {
+        enabled: true,
+        positionPreset: 'LOWER_MID',
+        marginBottomPct: 35,
+        fontSize: 'LG',
+        stylePreset: 'GOLD_HIGHLIGHT',
+      },
     });
     expect(video.jobType).toBe('video_generate');
     expect(video.structureMode).toBe('SINGLE_CLIP');
     expect(video.clipDurationSec).toBe(8);
     expect(video.selectedSegmentImageUrls['1']).toBe('/api/v1/sandbox-media/img-1');
     expect(video.template.styleGuideSummary.length).toBeGreaterThan(0);
+    expect(video.voiceId).toBe('mock_voice_12345678');
+    expect(video.subtitleConfig?.marginBottomPct).toBe(35);
+    expect(video.subtitleConfig?.stylePreset).toBe('GOLD_HIGHLIGHT');
 
     const refine = buildShotRefinePayload({
       ctx: BASE_CTX,
@@ -81,10 +92,20 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
       allSegments: [SAMPLE_SEGMENT],
       existingSegmentVideos: ['/api/v1/sandbox-media/vid-1'],
       aspectRatio: '9:16',
+      voiceId: 'mock_voice_12345678',
+      subtitleConfig: {
+        enabled: true,
+        positionPreset: 'TOP_SAFE',
+        marginBottomPct: 74,
+        fontSize: 'SM',
+        stylePreset: 'DARK_PILL',
+      },
     });
     expect(refine.jobType).toBe('shot_refine');
     expect(refine.segmentIndex).toBe(1);
     expect(refine.existingSegmentVideos).toEqual(['/api/v1/sandbox-media/vid-1']);
+    expect(refine.voiceId).toBe('mock_voice_12345678');
+    expect(refine.subtitleConfig?.marginBottomPct).toBe(74);
 
     const reroll = buildShotRerollPayload({
       ctx: BASE_CTX,

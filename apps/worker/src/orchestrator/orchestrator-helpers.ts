@@ -1,5 +1,13 @@
 // Video-count quota settlement, sleep helper, fission prompt builder, and post-prod finalization.
-import type { AspectRatio, ErrorCode, TrafficPack, VisualPlan, VisualSegment } from '@yusan/shared';
+import type {
+  AspectRatio,
+  ErrorCode,
+  MenuItem,
+  SubtitleConfig,
+  TrafficPack,
+  VisualPlan,
+  VisualSegment,
+} from '@yusan/shared';
 import type { JobExecutionContext, ViralFissionJobPayload } from '../contracts.js';
 import type { MediaPersister } from '../media-persister.js';
 import type { ProgressPublisher } from '../progress-bus.js';
@@ -27,6 +35,7 @@ export interface FinalizeSuccessInput {
   aspectRatio: AspectRatio;
   segments: readonly PersistedSegmentMedia[];
   enableSubtitle: boolean;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
   copyText?: string;
@@ -34,6 +43,22 @@ export interface FinalizeSuccessInput {
   trafficPack?: TrafficPack;
   refinedSegment?: VisualSegment;
   signal?: AbortSignal;
+}
+
+export function resolveEffectiveVoiceId(
+  explicitVoiceId?: string,
+  menuItems?: readonly MenuItem[],
+): string | undefined {
+  const trimmed = explicitVoiceId?.trim();
+  if (trimmed && trimmed.length > 0) {
+    return trimmed;
+  }
+  const voiceChip = menuItems?.find((item) => item.dimension === 'VOICE_PACK');
+  const paramVoice = voiceChip?.recommendedParams.voiceId;
+  if (typeof paramVoice === 'string' && paramVoice.trim().length > 0) {
+    return paramVoice.trim();
+  }
+  return undefined;
 }
 
 export function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -111,6 +136,7 @@ export async function composeWorkflowMedia(
     aspectRatio: params.aspectRatio,
     segments: params.segments,
     enableSubtitle: params.enableSubtitle,
+    subtitleConfig: params.subtitleConfig,
     bgmUrl: params.bgmUrl,
     endingCardText: params.endingCardText,
     signal: params.signal,

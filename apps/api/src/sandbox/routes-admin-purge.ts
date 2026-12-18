@@ -242,6 +242,9 @@ export function registerSandboxAdminAndPurgeRoutes(app: FastifyInstance, store: 
     const { id } = parseBody(IdParamsSchema, req.params);
     if (id === actor.id) throw new AppError('FORBIDDEN', '不能删除当前登录的管理员账号。');
     if (!store.users.delete(id)) throw new AppError('USER_NOT_FOUND');
+    for (const [voiceId, voice] of store.voices) {
+      if (voice.userId === id) store.voices.delete(voiceId);
+    }
     return createSuccessResponse({ deleted: true });
   });
   app.post('/api/v1/admin/users/:id/video-quota', (req) => handleAdjustQuota(store, req));

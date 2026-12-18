@@ -78,3 +78,30 @@
 .ys-swatch-amber {
   background-color: var(--ys-swatch-amber);
 }
+
+.ys-sub-classic {
+  color: var(--ys-stage-fg);
+  text-shadow:
+    -1.5px -1.5px 0 var(--ys-sub-stroke),
+    1.5px -1.5px 0 var(--ys-sub-stroke),
+    -1.5px 1.5px 0 var(--ys-sub-stroke),
+    1.5px 1.5px 0 var(--ys-sub-stroke),
+    0 2px 4px var(--ys-sub-stroke);
+}
+
+.ys-sub-gold {
+  color: var(--ys-sub-gold);
+  text-shadow:
+    -1.5px -1.5px 0 var(--ys-sub-stroke),
+    1.5px -1.5px 0 var(--ys-sub-stroke),
+    -1.5px 1.5px 0 var(--ys-sub-stroke),
+    1.5px 1.5px 0 var(--ys-sub-stroke),
+    0 2px 5px var(--ys-sub-stroke);
+}
+
+.ys-sub-pill {
+  color: var(--ys-stage-fg);
+  background-color: var(--ys-sub-pill-bg);
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.45rem;
+}

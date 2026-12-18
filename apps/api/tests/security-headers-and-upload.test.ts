@@ -34,7 +34,7 @@ describe('Security headers, sanitized v0.1.0 public routes, and no-SVG/HTML uplo
       expect(String(health.headers['content-security-policy'])).toContain("frame-ancestors 'none'");
       expect(health.json().data.version).toBe(APP_VERSION);
       expect(health.json().data.dbSchemaVersion).toBe(DB_SCHEMA_VERSION);
-      expect(health.json().data.dbSchemaVersion).toBe(1);
+      expect(health.json().data.dbSchemaVersion).toBe(2);
 
       const bootstrap = await app.inject({ method: 'GET', url: '/api/v1/bootstrap' });
       expect(bootstrap.statusCode).toBe(200);

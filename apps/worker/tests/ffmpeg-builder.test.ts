@@ -4,10 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildAssSubtitles,
   buildConcatArgs,
   buildCoverArgs,
   buildPostProdArgs,
   buildSrtSubtitles,
+  defaultMaxCharsForAspectRatio,
+  splitSubtitleLines,
 } from '../src/ffmpeg/command-builder.js';
 import type { FfmpegExecutor } from '../src/ffmpeg/runner.js';
 import { FfmpegPostProdProcessor } from '../src/orchestrator/post-prod.js';
@@ -132,10 +135,85 @@ describe('FFmpeg command builders', () => {
     expect(srt).toContain('2\n00:00:05,500 --> 00:00:09,500\n左下角领券');
   });
 
+  it('splits narration on punctuation and maxCharsPerLine without breaking decimals', () => {
+    expect(defaultMaxCharsForAspectRatio('9:16')).toBe(12);
+    expect(defaultMaxCharsForAspectRatio('3:4')).toBe(12);
+    expect(defaultMaxCharsForAspectRatio('1:1')).toBe(16);
+    expect(defaultMaxCharsForAspectRatio('16:9')).toBe(20);
+    expect(defaultMaxCharsForAspectRatio('4:3')).toBe(20);
+
+    expect(splitSubtitleLines('88.8元双人餐，现炒牛肉锅底太香了！点击左下角领券。', 12)).toEqual([
+      '88.8元双人餐',
+      '现炒牛肉锅底太香了',
+      '点击左下角领券',
+    ]);
+    const wrapped = splitSubtitleLines('这是一段完全没有标点符号的超长商业口播文案测试内容', 12);
+    expect(wrapped.length).toBeGreaterThanOrEqual(2);
+    expect(wrapped.every((line) => Array.from(line).length <= 12)).toBe(true);
+  });
+
+  it('builds ASS subtitles with exact MarginV at 22%/35%/74% across 9:16 and 16:9 and 3 styles', () => {
+    const segs = [{ durationSec: 6, text: '同城吃货先别划走，现切吊龙太香了！' }];
+    const p916Classic = buildAssSubtitles(segs, '9:16', {
+      enabled: true,
+      positionPreset: 'BOTTOM_SAFE',
+      marginBottomPct: 22,
+      fontSize: 'MD',
+      stylePreset: 'CLASSIC_OUTLINE',
+    });
+    expect(p916Classic).toContain('PlayResX: 1080');
+    expect(p916Classic).toContain('PlayResY: 1920');
+    expect(p916Classic).toContain('Style: Default,Noto Sans CJK SC,50,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,4,1.5,2,65,65,422,1');
+    expect(p916Classic).toContain('Dialogue: 0,0:00:00.00,');
+    expect(p916Classic).toContain(',0:00:06.00,Default,,0,0,0,,现切吊龙太香了');
+
+    const p916Gold = buildAssSubtitles(segs, '9:16', {
+      enabled: true,
+      positionPreset: 'LOWER_MID',
+      marginBottomPct: 35,
+      fontSize: 'LG',
+      stylePreset: 'GOLD_HIGHLIGHT',
+    });
+    expect(p916Gold).toContain('Style: Default,Noto Sans CJK SC,60,&H0038D4FF,&H0038D4FF,&H00120B08,&H80000000,-1,0,0,0,100,100,0,0,1,4.5,2,2,65,65,672,1');
+
+    const p916Pill = buildAssSubtitles(segs, '9:16', {
+      enabled: true,
+      positionPreset: 'TOP_SAFE',
+      marginBottomPct: 74,
+      fontSize: 'SM',
+      stylePreset: 'DARK_PILL',
+    });
+    expect(p916Pill).toContain('Style: Default,Noto Sans CJK SC,39,&H00FFFFFF,&H00FFFFFF,&H700A0D14,&H700A0D14,-1,0,0,0,100,100,0,0,3,10,0,2,65,65,1421,1');
+
+    const p169Low = buildAssSubtitles(segs, '16:9', {
+      enabled: true, positionPreset: 'BOTTOM_SAFE', marginBottomPct: 22, fontSize: 'MD', stylePreset: 'CLASSIC_OUTLINE',
+    });
+    const p169Mid = buildAssSubtitles(segs, '16:9', {
+      enabled: true, positionPreset: 'LOWER_MID', marginBottomPct: 35, fontSize: 'MD', stylePreset: 'CLASSIC_OUTLINE',
+    });
+    const p169Top = buildAssSubtitles(segs, '16:9', {
+      enabled: true, positionPreset: 'TOP_SAFE', marginBottomPct: 74, fontSize: 'MD', stylePreset: 'CLASSIC_OUTLINE',
+    });
+    expect(p169Low).toContain('PlayResX: 1920\nPlayResY: 1080');
+    expect(p169Low).toContain(',2,115,115,238,1');
+    expect(p169Mid).toContain(',2,115,115,378,1');
+    expect(p169Top).toContain(',2,115,115,799,1');
+
+    const assArgs = buildPostProdArgs({
+      inputVideoPath: '/tmp/work/concat.mp4',
+      outputPath: '/tmp/work/final.mp4',
+      aspectRatio: '9:16',
+      totalDurationSec: 6,
+      subtitlePath: '/tmp/work/subtitles.ass',
+    });
+    expect(assArgs[assArgs.indexOf('-filter_complex') + 1]).toContain("ass='/tmp/work/subtitles.ass'");
+  });
+
   it('skips FFmpeg concatShots for SINGLE_CLIP and runs concatShots for MULTI_SEGMENT', async () => {
     const harness = createMemoryHarness();
     let concatCalls = 0;
     let coverCalls = 0;
+    const capturedSubtitlePaths: Array<string | undefined> = [];
     const fakeFfmpeg: FfmpegExecutor = {
       async run() { return { args: [], stderr: '', durationMs: 1 }; },
       async concatShots(opts) {
@@ -144,6 +222,7 @@ describe('FFmpeg command builders', () => {
         return { args: [], stderr: '', durationMs: 1 };
       },
       async postProduce(opts) {
+        capturedSubtitlePaths.push(opts.subtitlePath);
         await writeFile(opts.outputPath, Buffer.from('post-mp4'));
         return { args: [], stderr: '', durationMs: 1 };
       },
@@ -190,5 +269,6 @@ describe('FFmpeg command builders', () => {
     });
     expect(concatCalls).toBe(1);
     expect(coverCalls).toBe(2);
+    expect(capturedSubtitlePaths[0]?.endsWith('subtitles.ass')).toBe(true);
   });
 });

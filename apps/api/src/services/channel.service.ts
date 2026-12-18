@@ -154,6 +154,12 @@ export class ChannelService {
   private toHubConfig(row: AiChannel, apiKey: string): ChannelConfig {
     const cap = ChannelCapabilitySchema.safeParse(row.capability);
     const driver = ChannelDriverSchema.safeParse(row.driver);
+    const extraConfig =
+      typeof row.capabilitiesMeta === 'object' &&
+      row.capabilitiesMeta !== null &&
+      !Array.isArray(row.capabilitiesMeta)
+        ? (row.capabilitiesMeta as Record<string, unknown>)
+        : undefined;
     return {
       id: row.id,
       name: row.name,
@@ -167,6 +173,7 @@ export class ChannelService {
       maxConcurrency: row.maxConcurrency,
       featureTags: [],
       timeoutMs: 30000,
+      ...(extraConfig ? { extraConfig } : {}),
     };
   }
 }

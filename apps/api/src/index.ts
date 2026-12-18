@@ -1,4 +1,5 @@
 // Production runtime entrypoint constructing services, starting Fastify, and handling graceful shutdown.
+import { AiHubRouter } from '@yusan/ai-hub';
 import { buildApp } from './app.js';
 import type { AppServices } from './app-context.js';
 import { createPrismaClient } from './lib/prisma.js';
@@ -17,6 +18,7 @@ import { PurgeService } from './services/purge.service.js';
 import { BullQueueService } from './services/queue.service.js';
 import { QuotaService } from './services/quota.service.js';
 import { S3StorageService } from './services/storage.service.js';
+import { VoiceService } from './services/voice.service.js';
 
 export function createRuntimeServices(): AppServices {
   const env = loadApiEnv();
@@ -39,6 +41,8 @@ export function createRuntimeServices(): AppServices {
   });
   const quota = new QuotaService(new PrismaQuotaRepository(prisma));
   const channels = new ChannelService(prisma, env.ENCRYPTION_MASTER_KEY);
+  const aiHub = new AiHubRouter({ channelProvider: () => channels.getActiveHubChannels() });
+  const voices = new VoiceService(prisma, storage, aiHub);
   const creative = new CreativeAssistService(channels, storage);
   const purge = new PurgeService({
     db: new PrismaPurgeDatabaseAdapter(prisma),
@@ -46,7 +50,7 @@ export function createRuntimeServices(): AppServices {
     storage,
     cache: new RedisPurgeCacheAdapter(redis),
   });
-  return { env, prisma, redis, auth, quota, storage, queue, channels, creative, purge };
+  return { env, prisma, redis, auth, quota, storage, queue, channels, aiHub, voices, creative, purge };
 }
 
 async function startServer(): Promise<void> {

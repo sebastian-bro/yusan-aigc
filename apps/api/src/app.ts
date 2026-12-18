@@ -15,6 +15,7 @@ import { registerChannelRoutes } from './routes/channel.routes.js';
 import { registerHealthRoutes } from './routes/health.routes.js';
 import { registerPurgeRoutes } from './routes/purge.routes.js';
 import { registerQuotaRoutes } from './routes/quota.routes.js';
+import { registerVoiceRoutes } from './routes/voice.routes.js';
 import { registerWorkflowRoutes } from './routes/workflow.routes.js';
 import { createLoggerOptions } from './services/logger.js';
 
@@ -36,6 +37,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   registerAuthRoutes(app, services);
   registerCatalogRoutes(app, services);
   registerAssetRoutes(app, services);
+  registerVoiceRoutes(app, services);
   registerWorkflowRoutes(app, services);
   registerQuotaRoutes(app, services);
   registerChannelRoutes(app, services);

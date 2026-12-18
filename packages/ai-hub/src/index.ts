@@ -89,4 +89,6 @@ export {
   type VlmAnalysisTags,
   type VlmAnalyzeRequest,
   type VlmAnalyzeResult,
+  type VoiceCloneRequest,
+  type VoiceCloneResult,
 } from './types.js';

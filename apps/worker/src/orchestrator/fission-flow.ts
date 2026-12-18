@@ -5,6 +5,7 @@ import { classifyWorkerError } from './error-mapper.js';
 import {
   buildFissionNote,
   composeWorkflowMedia,
+  resolveEffectiveVoiceId,
   settleRefund,
   type OrchestratorRuntime,
 } from './orchestrator-helpers.js';
@@ -38,6 +39,8 @@ function buildVariantPayload(
     selectedSegmentImageUrls: {},
     enableAudio: payload.enableAudio,
     enableSubtitle: payload.enableSubtitle,
+    subtitleConfig: payload.subtitleConfig,
+    voiceId: payload.voiceId,
     generateKeyframes: false,
     bgmUrl: payload.bgmUrl,
     endingCardText: payload.endingCardText,
@@ -116,35 +119,29 @@ async function executeVariantStages(
     referenceImageUrl: primaryReferenceUrl,
     generateKeyframes: variantPayload.generateKeyframes,
     enableAudio: variantPayload.enableAudio,
-    concurrency,
-    router,
-    ...rt,
-    signal,
+    voiceId: resolveEffectiveVoiceId(variantPayload.voiceId, variantPayload.menuItems),
+    concurrency, router, ...rt, signal,
   });
   if (stageRes.failed.length > 0) {
     const err = stageRes.failed[0]?.error;
     return buildFailedVariant(
-      variantNumber,
-      variantPayload.workflowId,
-      err?.errorCode ?? 'UPSTREAM_PROVIDER_ERROR',
-      err?.messageZh ?? '裂变变体生成失败',
+      variantNumber, variantPayload.workflowId,
+      err?.errorCode ?? 'UPSTREAM_PROVIDER_ERROR', err?.messageZh ?? '裂变变体生成失败',
     );
   }
   const composed = await composeWorkflowMedia(rt, variantPayload, {
     aspectRatio: variantPayload.aspectRatio,
     segments: stageRes.succeeded,
     enableSubtitle: variantPayload.enableSubtitle,
+    subtitleConfig: variantPayload.subtitleConfig,
     bgmUrl: variantPayload.bgmUrl,
     endingCardText: variantPayload.endingCardText,
     trafficPack: planStage.trafficPack,
     signal,
   });
   return {
-    variantIndex: variantNumber,
-    workflowId: variantPayload.workflowId,
-    status: 'COMPLETED',
-    finalVideoUrl: composed.finalVideoUrl,
-    coverUrl: composed.coverUrl,
+    variantIndex: variantNumber, workflowId: variantPayload.workflowId,
+    status: 'COMPLETED', finalVideoUrl: composed.finalVideoUrl, coverUrl: composed.coverUrl,
   };
 }
 

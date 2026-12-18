@@ -107,6 +107,10 @@ function createSandboxVideoItem(
   body: GenerateVideoInput,
   index: number,
 ): SandboxWorkflow {
+  if (body.voiceProfileId) {
+    const voice = store.voices.get(body.voiceProfileId);
+    if (!voice || voice.userId !== user.id) throw new AppError('VOICE_NOT_FOUND');
+  }
   const reuse = index === 1 && body.workflowId ? store.workflows.get(body.workflowId) : undefined;
   const plan = compileSandboxVideoPlan(store, user, body, reuse);
   const baseTitle = body.businessName ? `${body.businessName} · ${plan.tpl.name}` : plan.tpl.name;
@@ -127,6 +131,7 @@ function createSandboxVideoItem(
     businessName: body.businessName ?? null, productHighlights: body.productHighlights ?? null,
     promoHook: body.promoHook ?? null, selectedMenuItemIds: body.selectedMenuItemIds,
     sourceAssetIds: body.sourceAssetIds, sourceAssets: plan.sourceAssets,
+    voiceProfileId: body.voiceProfileId ?? null, subtitleConfig: body.subtitleConfig ?? null,
     vlmTags: plan.sourceAssets[0]?.vlmTags ?? null, visualPlan: plan.visualPlan,
     generatedImages: reuse?.generatedImages ?? [], trafficPack: plan.trafficPack,
     shots: shotsFromSegments(plan.visualPlan.segments), jobs: [], errorCode: null, errorMsg: null,

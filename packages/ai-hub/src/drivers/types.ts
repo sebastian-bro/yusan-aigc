@@ -17,6 +17,8 @@ import type {
   VideoSubmitResult,
   VlmAnalyzeRequest,
   VlmAnalyzeResult,
+  VoiceCloneRequest,
+  VoiceCloneResult,
 } from '../types.js';
 
 export interface DriverExecutionOptions {
@@ -71,6 +73,11 @@ export interface AudioDriver {
     request: AudioSynthesizeRequest,
     options?: DriverExecutionOptions,
   ): Promise<AudioSynthesizeResult>;
+  cloneVoice?(
+    channel: ChannelConfig,
+    request: VoiceCloneRequest,
+    options?: DriverExecutionOptions,
+  ): Promise<VoiceCloneResult>;
 }
 
 export interface ChannelDriverAdapter {

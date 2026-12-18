@@ -8,6 +8,7 @@ import type {
 } from '../types.js';
 import { probeEndpoint, requestBinaryOrJson, requestJson } from './http.js';
 import { isRecord, readExtraString, readNumber, readString } from './parsers.js';
+import { cloneTtsVoice } from './tts-clone.js';
 import type { ChannelDriverAdapter, DriverExecutionOptions } from './types.js';
 
 const MIME_BY_FORMAT: Record<AudioFormat, string> = {
@@ -140,6 +141,7 @@ export const ttsCompatDriver: ChannelDriverAdapter = {
         ? synthesizeMiniMaxAudio(channel, request, options)
         : synthesizeOpenAiAudio(channel, request, options);
     },
+    cloneVoice: cloneTtsVoice,
   },
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/models';

@@ -67,6 +67,8 @@ async function fetchWorkRemakeDraft(item: WorkflowSummary): Promise<StudioPrefil
       promoHook: d.promoHook ?? undefined, structureMode: d.structureMode,
       aspectRatio: d.aspectRatio, clipDurationSec: d.clipDurationSec,
       selectedMenuItemIds: d.selectedMenuItemIds,
+      voiceProfileId: d.voiceProfileId ?? null,
+      subtitleConfig: d.subtitleConfig ?? null,
     };
   } catch {
     return { businessName: item.title.split('·')[0] ?? '' };

@@ -93,9 +93,9 @@ describe('CI-safe dynamic zero-literal privacy scanner', () => {
 });
 
 describe('governance, 4-MD whitelist, directive comments, Ad-Law, HTML, and /api/health checks', () => {
-  it('passes full repository governance checks and verifies v0.1.0 + schema v1 parity', () => {
+  it('passes full repository governance checks and verifies v0.1.0 + schema v2 parity', () => {
     expect(APP_VERSION).toBe('0.1.0');
-    expect(DB_SCHEMA_VERSION).toBe(1);
+    expect(DB_SCHEMA_VERSION).toBe(2);
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
     const sharedPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/shared/package.json'), 'utf8'));
     expect(rootPkg.version).toBe('0.1.0');

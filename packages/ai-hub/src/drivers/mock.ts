@@ -16,6 +16,8 @@ import type {
   VideoSubmitResult,
   VlmAnalyzeRequest,
   VlmAnalyzeResult,
+  VoiceCloneRequest,
+  VoiceCloneResult,
 } from '../types.js';
 import { readExtraNumber } from './parsers.js';
 import type { ChannelDriverAdapter, DriverExecutionOptions } from './types.js';
@@ -217,6 +219,54 @@ async function mockSynthesizeAudio(
   };
 }
 
+function buildMockPreviewWav(hashHex: string): Buffer {
+  const sampleRate = 16_000;
+  const numSamples = 8_000;
+  const dataSize = numSamples * 2;
+  const buffer = Buffer.alloc(44 + dataSize);
+  buffer.write('RIFF', 0, 'ascii');
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write('WAVE', 8, 'ascii');
+  buffer.write('fmt ', 12, 'ascii');
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36, 'ascii');
+  buffer.writeUInt32LE(dataSize, 40);
+  const baseFreq = 320 + (Number.parseInt(hashHex.slice(0, 2), 16) % 160);
+  for (let i = 0; i < numSamples; i += 1) {
+    const fade = Math.min(1, i / 400, (numSamples - 1 - i) / 400);
+    const sample = Math.round(Math.sin((2 * Math.PI * baseFreq * i) / sampleRate) * 6000 * fade);
+    buffer.writeInt16LE(sample, 44 + i * 2);
+  }
+  return buffer;
+}
+
+async function mockCloneVoice(
+  channel: ChannelConfig,
+  request: VoiceCloneRequest,
+  options?: DriverExecutionOptions,
+): Promise<VoiceCloneResult> {
+  await simulateLatency(channel, options);
+  const hash8 = createHash('sha256')
+    .update(request.voiceName)
+    .update('|')
+    .update(request.fileName)
+    .update(request.audioBuffer)
+    .digest('hex')
+    .slice(0, 8);
+  const wavBuffer = buildMockPreviewWav(hash8);
+  return {
+    providerVoiceId: `mock_voice_${hash8}`,
+    previewAudioBase64: wavBuffer.toString('base64'),
+    previewMimeType: 'audio/wav',
+  };
+}
+
 export const mockDriver: ChannelDriverAdapter = {
   id: 'mock',
   supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'],
@@ -224,7 +274,7 @@ export const mockDriver: ChannelDriverAdapter = {
   llm: { complete: mockCompleteLlm },
   image: { generateImage: mockGenerateImage },
   video: { submitVideo: mockSubmitVideo, pollVideo: mockPollVideo },
-  audio: { synthesizeAudio: mockSynthesizeAudio },
+  audio: { synthesizeAudio: mockSynthesizeAudio, cloneVoice: mockCloneVoice },
   async checkConnectivity(channel, options): Promise<DriverConnectivityResult> {
     const startedAt = Date.now();
     await simulateLatency(channel, options);

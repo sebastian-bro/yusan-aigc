@@ -6,6 +6,7 @@ import {
   VideoStructureModeSchema,
 } from '../enums.js';
 import { MediaUrlSchema } from './media-url.js';
+import { SubtitleConfigSchema } from './voice-subtitle.js';
 
 export const VisualSegmentSchema = z.object({
   segmentIndex: z.number().int().min(1).max(12),
@@ -120,6 +121,8 @@ export const GenerateVideoInputSchema = z.object({
   batchCount: z.number().int().min(1).max(4).default(1),
   enableAudio: z.boolean().default(true),
   enableSubtitle: z.boolean().default(true),
+  voiceProfileId: z.string().nullable().optional().default(null),
+  subtitleConfig: SubtitleConfigSchema.nullable().optional().default(null),
   idempotencyKey: z.string().trim().min(8).max(120),
 });
 export type GenerateVideoInput = z.infer<typeof GenerateVideoInputSchema>;

@@ -35,12 +35,15 @@ export {
 } from './contracts.js';
 export {
   ASPECT_RATIO_DIMENSIONS,
+  buildAssSubtitles,
   buildConcatArgs,
   buildCoverArgs,
   buildPostProdArgs,
   buildSrtSubtitles,
+  defaultMaxCharsForAspectRatio,
   escapeFilterPath,
   escapeFilterText,
+  splitSubtitleLines,
   type ConcatOptions,
   type ConcatShotInput,
   type CoverExtractOptions,
@@ -70,6 +73,7 @@ export {
   buildFissionNote,
   composeWorkflowMedia,
   defaultSleep,
+  resolveEffectiveVoiceId,
 } from './orchestrator/orchestrator-helpers.js';
 export { FfmpegPostProdProcessor } from './orchestrator/post-prod.js';
 export { mergeSplicedSegments } from './orchestrator/shot-flows.js';

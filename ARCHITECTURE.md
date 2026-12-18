@@ -1,6 +1,6 @@
 # 系统架构与数据契约参考（ARCHITECTURE）
 
-本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.1.0`，`DB_SCHEMA_VERSION = 1`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.1.0`，`DB_SCHEMA_VERSION = 2`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 1. 系统拓扑图
 
@@ -25,7 +25,7 @@
               v                      v                          v
    +--------------------+  +-------------------+     +-----------------------+
    | PostgreSQL 16      |  | Redis 7 + BullMQ  |     | MinIO / S3 / OSS / R2 |
-   | (Prisma 6, 10 tbl) |  | yusan:* / bull    |     | Bucket: yusan-media   |
+   | (Prisma 6, 11 tbl) |  | yusan:* / bull    |     | Bucket: yusan-media   |
    +--------------------+  +---------+---------+     +-----------+-----------+
                                      |                           ^
                                      v                           |
@@ -71,9 +71,9 @@
 | Redis / 队列 / 桶 | `yusan:` / `yusan:bull`（队列 `yusan-workflows`） / `yusan-media` | 命名空间完全隔离 |
 | 健康检查与引导接口 | `GET /api/health`、`GET /api/v1/bootstrap` | 白名单脱敏投影，返回 `version` 与 `dbSchemaVersion` |
 
-## 4. 数据库表结构契约（`DB_SCHEMA_VERSION = 1`）
+## 4. 数据库表结构契约（`DB_SCHEMA_VERSION = 2`）
 
-定义于 `apps/api/prisma/schema.prisma`（PostgreSQL 16，2 个枚举 `UserRole` / `UserStatus`，共 10 张表）：
+定义于 `apps/api/prisma/schema.prisma`（PostgreSQL 16，2 个枚举 `UserRole` / `UserStatus`，共 11 张表）：
 
 | 表名 | 核心字段与关系 | 职责 |
 | --- | --- | --- |
@@ -84,7 +84,8 @@
 | `MenuItem` | `id`, `groupId`, `dimension`, `code` (unique), `label`, `promptFragment`, `negativeFragment`, `applicableTemplateSlugs`, `recommendedParams`, `sortOrder`, `enabled` | 模板作用域联动的点单芯片与画布快捷精修芯片 |
 | `VideoTemplate` | `id`, `slug` (unique), `name`, `category`, `tagline`, `coverTheme`, `styleGuideSummary`, `suggestedStructureMode`, `videoCostCount`, `default*Placeholder`, `fullSkillMd`, `shortRule`, `enabled`, `sortOrder` | 无固定画幅/时长的创意风格模板库 |
 | `MediaAsset` | `id`, `userId`, `kind`, `fileName`, `storageKey` (unique), `publicUrl`, `mimeType`, `sizeBytes`, `roleTag`, `vlmTags`, `width`, `height`, `durationSec` | 经魔数校验上传的实拍素材与 VLM 识图标签 |
-| `Workflow` | `id`, `userId`, `templateId?`, `parentWorkflowId?`, `title`, `status`, `structureMode`, `aspectRatio`, `clipDurationSec`, `targetDurationSec`, `progress`, `copyText`, `copyHook`, `visualPlan`, `generatedImages`, `trafficPack`, `shots`, `finalVideoUrl`, `coverUrl`, `videoCostCount`, `refundedCount`, `unseen`, `starred`, `idempotencyKey` (unique) | Copy-First 到视觉方案、首帧图、视频合成与微调的作品主表 |
+| `Workflow` | `id`, `userId`, `templateId?`, `parentWorkflowId?`, `title`, `status`, `structureMode`, `aspectRatio`, `clipDurationSec`, `targetDurationSec`, `progress`, `copyText`, `copyHook`, `visualPlan`, `generatedImages`, `trafficPack`, `shots`, `finalVideoUrl`, `coverUrl`, `voiceProfileId?`, `subtitleConfig?`, `videoCostCount`, `refundedCount`, `unseen`, `starred`, `idempotencyKey` (unique) | Copy-First 到视觉方案、首帧图、声音/字幕参数、视频合成与微调的作品主表 |
+| `UserVoiceProfile` | `id`, `userId` (FK Cascade), `name`, `sampleAssetId`, `channelId?`, `driver`, `providerVoiceId`, `previewAudioUrl?`, `sampleDurationSec?`, `status`, `errorMessage?` | 用户隔离的个人 AI 克隆音色资产（支持试听与一键选用/删除） |
 | `GenerationJob` | `id`, `workflowId`, `segmentIndex?`, `kind`, `channelId?`, `modelUsed`, `promptFinal`, `displayPrompt`, `upstreamTaskId`, `progress`, `status`, `resultUrl`, `errorMsg`, `durationMs` | 细分到各能力与片段的异步执行子任务追踪 |
 | `SiteBranding` | `id` (`"default"`), `initialized`, `siteName`, `siteSubtitle`, `logoUrl`, `defaultThemeMode`, `defaultThemePalette`, `footerText` | 单例站点初始化状态、品牌名称/Logo 与默认主题 |
 
@@ -92,5 +93,5 @@
 
 - **凭据与会话**：口令使用 Node 原生 `scrypt` 与常量时间比对；JWT（HS256）携带 `sv` 字段与服务端 `User.sessionVersion` 强校验；无 `.env` 时由 `secret-store.ts` 原子写入 `data/.secret`（`0600`）供 API 与 Worker 共享。
 - **传输与出站隔离**：写接口执行 Same-Origin CSRF 钩子与显式 CORS 白名单；登录与初始化路由配置更严格限流；`@yusan/ai-hub` 的 `safeFetch` 覆盖所有模型驱动及 Worker 媒体下载，阻断私有/回环/云元数据网段并强制流式响应体字节上限；上传严格魔数校验并禁止 SVG/HTML。
-- **异步视频管道**：API 冻结次数并向 BullMQ `yusan-workflows` 入队；Worker 在 `SINGLE_CLIP` 模式下直接跳过多段拼接，在 `MULTI_SEGMENT` 模式下按片段调用视频模型并用参数数组式 `spawn(ffmpeg)`（`shell: false`）拼接、混音、压制字幕及截取 WebP 封面，转存至自有对象存储并通过 Redis Pub/Sub `yusan:wf:<id>` 推送 SSE 实时进度。
-- **容器与反代构建**：`deploy/Dockerfile.api` 与 `deploy/Dockerfile.worker`（内置 `ffmpeg` 与 `tini`）以非 root `node` 用户运行并挂载 `/app/data`；`deploy/Dockerfile.web` 使用多阶段 Vite 构建（强制禁用 Sourcemap）配合 `nginxinc/nginx-unprivileged`；Nginx 与 Caddy 均隐藏框架头、注入完整安全响应头及 `X-Robots-Tag: noindex, nofollow, noarchive`，并对敏感路径（`^/(_dev|\.git|tests)` 与 `\.(md|sql|env|secret|bak|dump)$`）直接返回 `404`。
+- **异步视频、克隆配音与 ASS 字幕管道**：用户上传/录制 10~30 秒 MP3/WAV 人声后经 `aiHub.cloneVoice` 生成个人隔离音色（不扣视频次数）；API 冻结次数并向 BullMQ `yusan-workflows` 入队（透传 `voiceId` 与 `subtitleConfig`）；Worker 优先采用用户所选克隆音色合成旁白，并按画幅动态分行生成带自定义高度（`MarginV`）、字号与商业样式的 `.ass` 字幕；`SINGLE_CLIP` 模式下直接跳过多段拼接，`MULTI_SEGMENT` 模式下用参数数组式 `spawn(ffmpeg)`（`shell: false`）拼接、混音、烧录 ASS 字幕及截取 WebP 封面，转存至自有对象存储并通过 Redis Pub/Sub `yusan:wf:<id>` 推送 SSE 实时进度。
+- **容器与反代构建**：`deploy/Dockerfile.api` 与 `deploy/Dockerfile.worker`（内置 `ffmpeg`、`font-noto-cjk`、`fontconfig` 与 `tini`）以非 root `node` 用户运行并挂载 `/app/data`；`deploy/Dockerfile.web` 使用多阶段 Vite 构建（强制禁用 Sourcemap）配合 `nginxinc/nginx-unprivileged`；Nginx 与 Caddy 均隐藏框架头、注入完整安全响应头及 `X-Robots-Tag: noindex, nofollow, noarchive`，并对敏感路径（`^/(_dev|\.git|tests)` 与 `\.(md|sql|env|secret|bak|dump)$`）直接返回 `404`。

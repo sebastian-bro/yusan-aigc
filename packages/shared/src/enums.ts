@@ -142,3 +142,29 @@ export const ANNOTATION_ACTION_PRESETS = [
 ] as const;
 export const AnnotationActionPresetSchema = z.enum(ANNOTATION_ACTION_PRESETS);
 export type AnnotationActionPreset = z.infer<typeof AnnotationActionPresetSchema>;
+
+export const VOICE_PROFILE_STATUSES = ['PROCESSING', 'READY', 'FAILED'] as const;
+export const VoiceProfileStatusSchema = z.enum(VOICE_PROFILE_STATUSES);
+export type VoiceProfileStatus = z.infer<typeof VoiceProfileStatusSchema>;
+
+export const SUBTITLE_POSITION_PRESETS = [
+  'BOTTOM_SAFE',
+  'LOWER_MID',
+  'CENTER',
+  'TOP_SAFE',
+  'CUSTOM',
+] as const;
+export const SubtitlePositionPresetSchema = z.enum(SUBTITLE_POSITION_PRESETS);
+export type SubtitlePositionPreset = z.infer<typeof SubtitlePositionPresetSchema>;
+
+export const SUBTITLE_FONT_SIZES = ['SM', 'MD', 'LG'] as const;
+export const SubtitleFontSizeSchema = z.enum(SUBTITLE_FONT_SIZES);
+export type SubtitleFontSize = z.infer<typeof SubtitleFontSizeSchema>;
+
+export const SUBTITLE_STYLE_PRESETS = [
+  'CLASSIC_OUTLINE',
+  'GOLD_HIGHLIGHT',
+  'DARK_PILL',
+] as const;
+export const SubtitleStylePresetSchema = z.enum(SUBTITLE_STYLE_PRESETS);
+export type SubtitleStylePreset = z.infer<typeof SubtitleStylePresetSchema>;

@@ -1,4 +1,4 @@
-// Prisma and Redis adapters implementing PurgeDatabasePort and PurgeCachePort for 10-table atomic purge.
+// Prisma and Redis adapters implementing PurgeDatabasePort and PurgeCachePort for 11-table atomic purge.
 import type { PrismaClient } from '@prisma/client';
 import type { RedisStore } from '../lib/redis.js';
 import { runSeed } from '../seed/run-seed.js';
@@ -26,27 +26,28 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
     return this.prisma.$transaction(async (tx) => {
       const jobs = await tx.generationJob.deleteMany({ where: { workflow: { userId } } });
       const workflows = await tx.workflow.deleteMany({ where: { userId } });
+      const voices = await tx.userVoiceProfile.deleteMany({ where: { userId } });
       const assets = await tx.mediaAsset.deleteMany({ where: { userId } });
-      return jobs.count + workflows.count + assets.count;
+      return jobs.count + workflows.count + voices.count + assets.count;
     });
   }
 
   async truncateBusinessTables(): Promise<number> {
     await this.prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "GenerationJob", "Workflow", "MediaAsset", "QuotaLedger" RESTART IDENTITY CASCADE`,
+      `TRUNCATE TABLE "GenerationJob", "Workflow", "UserVoiceProfile", "MediaAsset", "QuotaLedger" RESTART IDENTITY CASCADE`,
     );
     const nonAdminUsers = await this.prisma.user.deleteMany({
       where: { role: { not: 'ADMIN' } },
     });
-    return nonAdminUsers.count + 4;
+    return nonAdminUsers.count + 5;
   }
 
   async truncateAllTablesAndResetFactory(): Promise<number> {
     await this.prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "GenerationJob", "Workflow", "MediaAsset", "AiChannel", "QuotaLedger", "VideoTemplate", "MenuItem", "MenuGroup", "User", "SiteBranding" RESTART IDENTITY CASCADE`,
+      `TRUNCATE TABLE "GenerationJob", "Workflow", "UserVoiceProfile", "MediaAsset", "AiChannel", "QuotaLedger", "VideoTemplate", "MenuItem", "MenuGroup", "User", "SiteBranding" RESTART IDENTITY CASCADE`,
     );
     await runSeed(this.prisma);
-    return 10;
+    return 11;
   }
 }
 

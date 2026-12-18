@@ -8,6 +8,7 @@ import type {
   SiteBranding,
   UserProfile,
   VideoTemplate,
+  VoiceProfile,
   WorkflowDetail,
 } from '@yusan/shared';
 import type { SandboxMediaStore } from './media.js';
@@ -37,6 +38,7 @@ export interface SandboxStore {
   templates: VideoTemplate[];
   channels: Map<string, SandboxChannel>;
   assets: Map<string, Asset>;
+  voices: Map<string, VoiceProfile>;
   workflows: Map<string, SandboxWorkflow>;
   ledgers: QuotaLedgerEntry[];
   events: EventEmitter;

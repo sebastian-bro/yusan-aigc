@@ -9,6 +9,7 @@ import type {
   ErrorCode,
   JobStatus,
   ShotJobType,
+  SubtitleConfig,
   TrafficPack,
   VisualPlan,
   VisualSegment,
@@ -117,6 +118,7 @@ export interface PostProdComposeInput {
   aspectRatio: AspectRatio;
   segments: readonly PersistedSegmentMedia[];
   enableSubtitle: boolean;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
   signal?: AbortSignal;

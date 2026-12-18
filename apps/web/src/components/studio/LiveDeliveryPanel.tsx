@@ -1,6 +1,7 @@
 // Right preview & delivery panel reflecting live selected model specs, real visualPlan, SSE progress, and video.
 import type {
   AspectRatio,
+  SubtitleConfig,
   TrafficPack,
   VideoStructureMode,
   VideoTemplate,
@@ -29,6 +30,9 @@ export interface LiveDeliveryPanelProps {
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
+  enableSubtitle: boolean;
+  subtitleConfig: SubtitleConfig;
+  copyText: string;
   draftSegments: readonly VisualSegment[];
   workflow: WorkflowDetail | null;
   liveEvent: WorkflowProgressEvent | null;
@@ -53,11 +57,45 @@ function aspectFrameClass(ratio: AspectRatio): string {
   return 'aspect-[9/16] max-h-[330px] mx-auto';
 }
 
+function SubtitleOverlayPreview(props: {
+  enabled: boolean;
+  config: SubtitleConfig;
+  aspectRatio: AspectRatio;
+  copyText: string;
+}) {
+  if (!props.enabled || !props.config.enabled) return null;
+  const clean = props.copyText.replace(/\s+/g, '').trim();
+  const sample = clean ? clean.slice(0, 12) : '示例字幕 · 拖动高度实时预览';
+  const sizeCls = props.config.fontSize === 'SM' ? 'text-[11px]' : props.config.fontSize === 'LG' ? 'text-sm' : 'text-xs';
+  const styleCls =
+    props.config.stylePreset === 'GOLD_HIGHLIGHT'
+      ? 'ys-sub-gold font-bold'
+      : props.config.stylePreset === 'DARK_PILL'
+        ? 'ys-sub-pill font-semibold'
+        : 'ys-sub-classic font-bold';
+
+  return (
+    <>
+      {props.aspectRatio === '9:16' && (
+        <div style={{ bottom: '18%' }} className="absolute inset-x-0 border-t border-dashed border-stage-fg/30 pointer-events-none">
+          <span className="absolute right-2 -top-4 text-[9px] text-stage-fg/55">底部安全线</span>
+        </div>
+      )}
+      <div style={{ bottom: `${props.config.marginBottomPct}%` }} className="absolute inset-x-2 text-center pointer-events-none transition-all duration-150 z-10">
+        <span className={`inline-block leading-snug max-w-full truncate ${sizeCls} ${styleCls}`}>{sample}</span>
+      </div>
+    </>
+  );
+}
+
 function DynamicIdlePreviewCard(props: {
   template: VideoTemplate;
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
+  enableSubtitle: boolean;
+  subtitleConfig: SubtitleConfig;
+  copyText: string;
   segments: readonly VisualSegment[];
 }) {
   const totalSec = props.segments.length
@@ -68,7 +106,7 @@ function DynamicIdlePreviewCard(props: {
 
   return (
     <div className="space-y-3">
-      <div className={`${aspectFrameClass(props.aspectRatio)} rounded-2xl bg-stage text-stage-fg p-5 flex flex-col justify-between border border-border-strong`}>
+      <div className={`${aspectFrameClass(props.aspectRatio)} relative overflow-hidden rounded-2xl bg-stage text-stage-fg p-5 flex flex-col justify-between border border-border-strong`}>
         <div className="flex items-center justify-between gap-2">
           <Badge tone="primary">{props.aspectRatio}</Badge>
           <span className="text-[11px] font-mono opacity-80">{modeLabel} · {totalSec}s</span>
@@ -79,6 +117,7 @@ function DynamicIdlePreviewCard(props: {
           <p className="text-[11px] opacity-75 leading-relaxed">{props.template.styleGuideSummary}</p>
         </div>
         <div className="text-[11px] text-center opacity-70">规格随所选模型实时变化，生成后自动播放真实成片</div>
+        <SubtitleOverlayPreview enabled={props.enableSubtitle} config={props.subtitleConfig} aspectRatio={props.aspectRatio} copyText={props.copyText} />
       </div>
 
       {props.segments.length > 0 ? (
@@ -159,10 +198,10 @@ function CompletedDeliveryCard(props: {
     <div className="space-y-3.5">
       <div className={`${aspectFrameClass(workflow.aspectRatio)} rounded-2xl overflow-hidden bg-stage border border-border-strong relative`}>
         {workflow.finalVideoUrl && !videoFailed ? (
-          <video key={workflow.finalVideoUrl} src={workflow.finalVideoUrl} poster={workflow.coverUrl ?? undefined} controls playsInline onError={() => setVideoFailed(true)} className="w-full h-full object-cover" />
+          <video key={workflow.finalVideoUrl} src={workflow.finalVideoUrl} poster={workflow.coverUrl ?? undefined} controls playsInline onError={() => setVideoFailed(true)} className="w-full h-full object-contain" />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-stage-fg/85 gap-2">
-            {workflow.coverUrl && <img src={workflow.coverUrl} alt={workflow.title} className="w-28 h-44 object-cover rounded-xl border border-border-subtle" />}
+            {workflow.coverUrl && <img src={workflow.coverUrl} alt={workflow.title} className="w-28 h-44 object-contain rounded-xl border border-border-subtle" />}
             <span className="text-xs font-medium">成片已生成，可直接下载或拉框微调</span>
           </div>
         )}
@@ -194,7 +233,7 @@ export function LiveDeliveryPanel(props: LiveDeliveryPanelProps) {
       ) : isCompleted ? (
         <CompletedDeliveryCard workflow={wf} fissionBusy={props.fissionBusy} onOpenRefine={props.onOpenRefine} onRunFission={props.onRunFission} onResetPreview={props.onResetPreview} />
       ) : (
-        <DynamicIdlePreviewCard template={props.template} structureMode={props.structureMode} aspectRatio={props.aspectRatio} clipDurationSec={props.clipDurationSec} segments={props.draftSegments} />
+        <DynamicIdlePreviewCard template={props.template} structureMode={props.structureMode} aspectRatio={props.aspectRatio} clipDurationSec={props.clipDurationSec} enableSubtitle={props.enableSubtitle} subtitleConfig={props.subtitleConfig} copyText={props.copyText} segments={props.draftSegments} />
       )}
     </aside>
   );

@@ -17,7 +17,7 @@ import {
   mapVideoTemplateDto,
   mapWorkflowDetail,
 } from '../lib/mappers-workflow.js';
-import { toInputJson } from '../lib/prisma.js';
+import { toInputJson, toNullableInputJson } from '../lib/prisma.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
 import { buildVideoGeneratePayload } from './workflow-payloads.js';
 import {
@@ -69,20 +69,24 @@ function compileResolvedPlan(
 async function resolveVideoInputs(services: AppServices, userId: string, body: GenerateVideoInput) {
   const templateRow = await services.prisma.videoTemplate.findUnique({ where: { id: body.templateId } });
   if (!templateRow || !templateRow.enabled) throw new AppError('TEMPLATE_NOT_FOUND');
-  const [menuRows, assets] = await Promise.all([
+  const [menuRows, assets, voiceProfile] = await Promise.all([
     body.selectedMenuItemIds.length > 0
       ? services.prisma.menuItem.findMany({ where: { id: { in: body.selectedMenuItemIds }, enabled: true } })
       : Promise.resolve([]),
     body.sourceAssetIds.length > 0
       ? services.prisma.mediaAsset.findMany({ where: { id: { in: body.sourceAssetIds }, userId } })
       : Promise.resolve([]),
+    body.voiceProfileId
+      ? services.prisma.userVoiceProfile.findFirst({ where: { id: body.voiceProfileId, userId } })
+      : Promise.resolve(null),
   ]);
+  if (body.voiceProfileId && !voiceProfile) throw new AppError('VOICE_NOT_FOUND');
   const menuItems = menuRows.map(mapMenuItemDto);
   const tplDto = mapVideoTemplateDto(templateRow);
   const vlm = VlmImageTagsSchema.safeParse(assets[0]?.vlmTags);
   const plan = compileResolvedPlan(body, tplDto, menuItems, vlm.success ? vlm.data : undefined);
   const baseTitle = body.businessName ? `${body.businessName} · ${tplDto.name}` : tplDto.name;
-  return { templateRow, menuItems, assets, ...plan, baseTitle };
+  return { templateRow, menuItems, assets, voiceProfile, ...plan, baseTitle };
 }
 
 function buildVideoWorkflowData(
@@ -107,6 +111,8 @@ function buildVideoWorkflowData(
     promoHook: body.promoHook ?? null,
     sourceAssetIds: toInputJson(body.sourceAssetIds),
     selectedMenuItemIds: toInputJson(body.selectedMenuItemIds),
+    voiceProfileId: resolved.voiceProfile?.id ?? null,
+    subtitleConfig: toNullableInputJson(body.subtitleConfig ?? null),
     visualPlan: toInputJson(resolved.visualPlan),
     trafficPack: toInputJson(resolved.trafficPack),
     shots: toInputJson(buildWorkflowShotsFromSegments(resolved.visualPlan.segments)),
@@ -147,7 +153,9 @@ async function createAndEnqueueBatchItem(
     businessName: body.businessName, productHighlights: body.productHighlights, promoHook: body.promoHook,
     rescueBlurryPhotos: body.rescueBlurryPhotos, confirmedSegments: resolved.visualPlan.segments,
     selectedSegmentImageUrls: body.selectedSegmentImageUrls, trafficPack: resolved.trafficPack,
-    enableAudio: body.enableAudio, enableSubtitle: body.enableSubtitle, variationSeed: index > 1 ? index : undefined,
+    enableAudio: body.enableAudio, enableSubtitle: body.enableSubtitle,
+    voiceId: resolved.voiceProfile?.providerVoiceId, subtitleConfig: body.subtitleConfig ?? null,
+    variationSeed: index > 1 ? index : undefined,
   });
   await enqueueWithRefundGuard(services, payload, unitCost);
   return mapWorkflowDetail(workflow, resolved.assets);

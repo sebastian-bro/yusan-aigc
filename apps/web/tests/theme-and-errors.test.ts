@@ -3,8 +3,10 @@ import {
   APP_VERSION,
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
+  DEFAULT_SUBTITLE_CONFIG,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
+  SUBTITLE_PRESET_MARGIN_PCT,
   TEMPLATE_CATEGORIES,
   THEME_PALETTES,
   filterMenuGroupsForTemplate,
@@ -39,6 +41,7 @@ import {
   resolveEffectiveThemeMode,
 } from '../src/lib/theme-engine';
 import { buildAppPath, parseAppLocation } from '../src/lib/url-nav';
+import { downsampleTo16k, encodePcm16Wav } from '../src/lib/wav-recorder';
 import { formatVideoQuotaLabel } from '../src/stores/auth.store';
 import { generateStrongPassword } from '../src/pages/SetupWizardPage';
 
@@ -166,5 +169,33 @@ describe('url-nav SPA pathname & query routing', () => {
     expect(buildAppPath({ tab: 'works', adminTab: 'channels', worksFilter: 'PROCESSING' })).toBe('/works?filter=PROCESSING');
     expect(buildAppPath({ tab: 'admin', adminTab: 'branding', worksFilter: 'ALL' })).toBe('/admin/branding');
     expect(buildAppPath({ tab: 'admin', adminTab: 'menus', worksFilter: 'ALL' })).toBe('/admin/menus');
+  });
+});
+
+describe('wav-recorder PCM encoding & subtitle presets', () => {
+  it('encodes downsampled audio into valid 16kHz mono 16-bit RIFF/WAVE bytes', () => {
+    const chunk = new Float32Array(4800);
+    for (let i = 0; i < chunk.length; i += 1) chunk[i] = Math.sin(i * 0.08) * 0.5;
+    const pcm = downsampleTo16k([chunk], 48000);
+    expect(pcm.length).toBe(1600);
+    const wav = encodePcm16Wav(pcm, 16000);
+    const view = new DataView(wav);
+    const tag = (offset: number) =>
+      String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+    expect(tag(0)).toBe('RIFF');
+    expect(tag(8)).toBe('WAVE');
+    expect(tag(12)).toBe('fmt ');
+    expect(tag(36)).toBe('data');
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(16000);
+    expect(view.getUint16(34, true)).toBe(16);
+    expect(wav.byteLength).toBe(44 + pcm.length * 2);
+  });
+
+  it('aligns subtitle margin presets and default config with Douyin safe zone', () => {
+    expect(DEFAULT_SUBTITLE_CONFIG.marginBottomPct).toBe(22);
+    expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({ BOTTOM_SAFE: 22, LOWER_MID: 35, CENTER: 50, TOP_SAFE: 74 });
+    expect(getErrorMessageZh('VOICE_CLONE_FAILED')).toContain('声音克隆失败');
+    expect(getErrorMessageZh('VOICE_NOT_FOUND')).toContain('克隆音色');
   });
 });

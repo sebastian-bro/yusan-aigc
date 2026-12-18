@@ -5,6 +5,7 @@ import type {
   AnnotationBox,
   AspectRatio,
   MenuItem,
+  SubtitleConfig,
   TrafficPack,
   VideoStructureMode,
   VisualSegment,
@@ -38,6 +39,8 @@ export function buildVideoGeneratePayload(input: {
   trafficPack?: TrafficPack;
   enableAudio: boolean;
   enableSubtitle: boolean;
+  voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
   variationSeed?: number;
 }): VideoGenerateQueuePayload {
   return {
@@ -61,6 +64,8 @@ export function buildVideoGeneratePayload(input: {
     enableAudio: input.enableAudio,
     enableSubtitle: input.enableSubtitle,
     generateKeyframes: false,
+    ...(input.voiceId ? { voiceId: input.voiceId } : {}),
+    ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
     ...(input.variationSeed !== undefined ? { variationSeed: input.variationSeed } : {}),
   };
 }
@@ -78,6 +83,8 @@ export function buildShotRefinePayload(input: {
   existingSegmentVideos: string[];
   referenceImageUrl?: string;
   aspectRatio: AspectRatio;
+  voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
 }): ShotRefineQueuePayload {
   return {
     ...input.ctx,
@@ -96,6 +103,8 @@ export function buildShotRefinePayload(input: {
     generateKeyframe: true,
     enableAudio: false,
     enableSubtitle: true,
+    ...(input.voiceId ? { voiceId: input.voiceId } : {}),
+    ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
   };
 }
 
@@ -108,6 +117,8 @@ export function buildShotRerollPayload(input: {
   referenceImageUrl?: string;
   customPrompt?: string;
   aspectRatio: AspectRatio;
+  voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
 }): ShotRerollQueuePayload {
   return {
     ...input.ctx,
@@ -121,10 +132,12 @@ export function buildShotRerollPayload(input: {
     aspectRatio: input.aspectRatio,
     enableAudio: false,
     enableSubtitle: true,
+    ...(input.voiceId ? { voiceId: input.voiceId } : {}),
+    ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
   };
 }
 
-export function buildViralFissionPayload(input: {
+export interface ViralFissionPayloadInput {
   ctx: QueueExecutionContext;
   sourceWorkflowId: string;
   variantIndex: number;
@@ -145,7 +158,11 @@ export function buildViralFissionPayload(input: {
   businessName?: string;
   productHighlights?: string;
   promoHook?: string;
-}): ViralFissionQueuePayload {
+  voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
+}
+
+export function buildViralFissionPayload(input: ViralFissionPayloadInput): ViralFissionQueuePayload {
   return {
     ...input.ctx,
     jobType: 'viral_fission',
@@ -170,5 +187,7 @@ export function buildViralFissionPayload(input: {
     enableAudio: true,
     enableSubtitle: true,
     rescueBlurryPhotos: false,
+    ...(input.voiceId ? { voiceId: input.voiceId } : {}),
+    ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
   };
 }

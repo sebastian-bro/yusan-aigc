@@ -1,14 +1,16 @@
 // Stateful hook managing Copy-First text, dynamic video model specs, visual segments, workflow, and SSE.
-import type {
-  AspectRatio,
-  MenuGroup,
-  TrafficPack,
-  VideoModelCapabilitiesSummary,
-  VideoStructureMode,
-  VideoTemplate,
-  VisualSegment,
-  WorkflowDetail,
-  WorkflowProgressEvent,
+import {
+  DEFAULT_SUBTITLE_CONFIG,
+  type AspectRatio,
+  type MenuGroup,
+  type SubtitleConfig,
+  type TrafficPack,
+  type VideoModelCapabilitiesSummary,
+  type VideoStructureMode,
+  type VideoTemplate,
+  type VisualSegment,
+  type WorkflowDetail,
+  type WorkflowProgressEvent,
 } from '@yusan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -75,6 +77,8 @@ function useStudioDraftState(caps: VideoModelCapabilitiesSummary) {
   const [activeStage, setActiveStage] = useState<StudioStageId>('copy');
   const [activeWorkflow, setActiveWorkflow] = useState<WorkflowDetail | null>(null);
   const [liveEvent, setLiveEvent] = useState<WorkflowProgressEvent | null>(null);
+  const [voiceProfileId, setVoiceProfileId] = useState<string | null>(null);
+  const [subtitleConfig, setSubtitleConfig] = useState<SubtitleConfig>(DEFAULT_SUBTITLE_CONFIG);
 
   useWorkflowLiveSync(activeWorkflow, setActiveWorkflow, setLiveEvent);
 
@@ -94,7 +98,8 @@ function useStudioDraftState(caps: VideoModelCapabilitiesSummary) {
     clipDurationSec, setClipDurationSec, segmentCountHint, setSegmentCountHint,
     draftSegments, setDraftSegments, draftTrafficPack, setDraftTrafficPack,
     activeStage, setActiveStage, activeWorkflow, setActiveWorkflow,
-    liveEvent, setLiveEvent, resetOutputs,
+    liveEvent, setLiveEvent, voiceProfileId, setVoiceProfileId,
+    subtitleConfig, setSubtitleConfig, resetOutputs,
     updateSegment: (idx: number, patch: Partial<VisualSegment>) =>
       setDraftSegments((p) => p.map((s) => (s.segmentIndex === idx ? { ...s, ...patch } : s))),
     addSegment: () =>
@@ -145,13 +150,11 @@ export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePref
       if (menuIds) setSelectedMenuIds(menuIds);
       if (d.copyText !== undefined) draft.setCopyText(d.copyText);
       if (d.structureMode) draft.setStructureMode(d.structureMode);
+      if (d.voiceProfileId !== undefined) draft.setVoiceProfileId(d.voiceProfileId);
+      if (d.subtitleConfig) draft.setSubtitleConfig(d.subtitleConfig);
       const safe = resolveSafeVideoSpecs(videoCapabilities, d.aspectRatio ?? draft.aspectRatio, d.clipDurationSec ?? draft.clipDurationSec);
       draft.setAspectRatio(safe.aspectRatio); draft.setClipDurationSec(safe.clipDurationSec);
-      setBusiness((prev) => ({
-        businessName: d.businessName ?? prev.businessName,
-        productHighlights: d.productHighlights ?? prev.productHighlights,
-        promoHook: d.promoHook ?? prev.promoHook,
-      }));
+      setBusiness((prev) => ({ businessName: d.businessName ?? prev.businessName, productHighlights: d.productHighlights ?? prev.productHighlights, promoHook: d.promoHook ?? prev.promoHook }));
       draft.resetOutputs();
     },
   });

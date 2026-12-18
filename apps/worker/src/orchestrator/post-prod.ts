@@ -1,7 +1,7 @@
 // Watermark-free FFmpeg post-prod processor skipping concat for SINGLE_CLIP and stitching MULTI_SEGMENT.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildSrtSubtitles, type ConcatShotInput } from '../ffmpeg/command-builder.js';
+import { buildAssSubtitles, type ConcatShotInput } from '../ffmpeg/command-builder.js';
 import type { FfmpegExecutor } from '../ffmpeg/runner.js';
 import type { MediaPersister } from '../media-persister.js';
 import type {
@@ -84,18 +84,20 @@ async function prepareSubtitles(
   dir: string,
   input: PostProdComposeInput,
 ): Promise<string | undefined> {
-  if (!input.enableSubtitle) {
+  if (!input.enableSubtitle || !(input.subtitleConfig?.enabled ?? true)) {
     return undefined;
   }
-  const srt = buildSrtSubtitles(
+  const ass = buildAssSubtitles(
     input.segments.map((seg) => ({ durationSec: seg.durationSec, text: seg.subtitleText })),
+    input.aspectRatio,
+    input.subtitleConfig,
   );
-  if (srt.length === 0) {
+  if (ass.length === 0) {
     return undefined;
   }
-  const srtPath = join(dir, 'subtitles.srt');
-  await writeFile(srtPath, srt, 'utf8');
-  return srtPath;
+  const assPath = join(dir, 'subtitles.ass');
+  await writeFile(assPath, ass, 'utf8');
+  return assPath;
 }
 
 async function persistFinalArtifacts(

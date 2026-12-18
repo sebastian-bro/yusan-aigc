@@ -34,6 +34,10 @@ function buildVideoPayload(state: StudioState, batchCount: number): GenerateVide
     batchCount,
     enableAudio: state.enableAudio,
     enableSubtitle: state.enableSubtitle,
+    voiceProfileId: state.enableAudio ? state.voiceProfileId : null,
+    subtitleConfig: state.enableSubtitle
+      ? { ...state.subtitleConfig, enabled: true }
+      : { ...state.subtitleConfig, enabled: false },
     idempotencyKey: createIdempotencyKey('video'),
   };
 }

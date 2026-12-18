@@ -5,6 +5,7 @@ import type {
   AspectRatio,
   AssetKind,
   MenuItem,
+  SubtitleConfig,
   TemplateCategory,
   TrafficPack,
   VideoStructureMode,
@@ -67,6 +68,7 @@ export interface VideoGenerateQueuePayload extends QueueExecutionContext {
   enableSubtitle: boolean;
   generateKeyframes: boolean;
   voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
   variationSeed?: number;
@@ -89,6 +91,7 @@ export interface ShotRefineQueuePayload extends QueueExecutionContext {
   enableAudio: boolean;
   enableSubtitle: boolean;
   voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
 }
@@ -106,6 +109,7 @@ export interface ShotRerollQueuePayload extends QueueExecutionContext {
   enableAudio: boolean;
   enableSubtitle: boolean;
   voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
 }
@@ -133,6 +137,8 @@ export interface ViralFissionQueuePayload extends QueueExecutionContext {
   enableAudio: boolean;
   enableSubtitle: boolean;
   rescueBlurryPhotos: boolean;
+  voiceId?: string;
+  subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
   endingCardText?: string;
 }

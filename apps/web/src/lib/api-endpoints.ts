@@ -19,6 +19,7 @@ import type {
   UserProfile,
   UserSelfPurgeInput,
   ViralFissionInput,
+  VoiceProfile,
   WorkflowDetail,
   WorkflowSummary,
 } from '@yusan/shared';
@@ -120,6 +121,19 @@ export const workflowApi = {
 
 export const quotaApi = {
   getOverview: () => apiRequest<QuotaOverviewResponse>('/v1/quota'),
+};
+
+export const voiceApi = {
+  list: () => apiRequest<VoiceProfile[]>('/v1/voices'),
+  cloneFromFile: (file: File, name: string, previewText?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('name', name.trim());
+    if (previewText?.trim()) formData.append('previewText', previewText.trim());
+    return apiUpload<VoiceProfile>('/v1/voices/clone', formData);
+  },
+  remove: (id: string) =>
+    apiRequest<{ deleted: boolean }>(`/v1/voices/${id}`, { method: 'DELETE' }),
 };
 
 export const purgeApi = {

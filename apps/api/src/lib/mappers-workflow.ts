@@ -4,6 +4,7 @@ import type {
   MediaAsset,
   MenuGroup as PrismaMenuGroup,
   MenuItem as PrismaMenuItem,
+  UserVoiceProfile as PrismaUserVoiceProfile,
   VideoTemplate as PrismaVideoTemplate,
   Workflow as PrismaWorkflow,
 } from '@prisma/client';
@@ -16,11 +17,13 @@ import {
   MenuDimensionSchema,
   MenuGroupUsageSchema,
   ShotJobTypeSchema,
+  SubtitleConfigSchema,
   TemplateCategorySchema,
   TrafficPackSchema,
   VideoStructureModeSchema,
   VisualPlanSchema,
   VlmImageTagsSchema,
+  VoiceProfileStatusSchema,
   WorkflowShotSchema,
   WorkflowStatusSchema,
   type Asset,
@@ -28,6 +31,7 @@ import {
   type MenuGroup,
   type MenuItem,
   type VideoTemplate,
+  type VoiceProfile,
   type WorkflowDetail,
   type WorkflowSummary,
 } from '@yusan/shared';
@@ -184,6 +188,7 @@ export function mapWorkflowDetail(
   const genImgs = GeneratedImageArraySchema.safeParse(row.generatedImages);
   const menuIds = StringArraySchema.safeParse(row.selectedMenuItemIds);
   const assetIds = StringArraySchema.safeParse(row.sourceAssetIds);
+  const subtitleConfig = SubtitleConfigSchema.safeParse(row.subtitleConfig);
   const errCode = ErrorCodeSchema.safeParse(row.errorCode);
   return {
     ...mapWorkflowSummary(row),
@@ -195,6 +200,8 @@ export function mapWorkflowDetail(
     promoHook: row.promoHook,
     selectedMenuItemIds: menuIds.success ? menuIds.data : [],
     sourceAssetIds: assetIds.success ? assetIds.data : [],
+    voiceProfileId: row.voiceProfileId ?? null,
+    subtitleConfig: subtitleConfig.success ? subtitleConfig.data : null,
     sourceAssets: assets.map(mapAssetDto),
     vlmTags: vlm.success ? vlm.data : null,
     visualPlan: visualPlan.success ? visualPlan.data : null,
@@ -204,5 +211,24 @@ export function mapWorkflowDetail(
     jobs: (row.jobs ?? []).map(mapJobDto),
     errorCode: errCode.success ? errCode.data : null,
     errorMsg: row.errorMsg,
+  };
+}
+
+export function mapVoiceProfileDto(row: PrismaUserVoiceProfile): VoiceProfile {
+  const status = VoiceProfileStatusSchema.safeParse(row.status);
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    sampleAssetId: row.sampleAssetId,
+    channelId: row.channelId ?? null,
+    driver: row.driver,
+    providerVoiceId: row.providerVoiceId,
+    previewAudioUrl: row.previewAudioUrl ?? null,
+    sampleDurationSec: row.sampleDurationSec ?? null,
+    status: status.success ? status.data : 'READY',
+    errorMessage: row.errorMessage ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }

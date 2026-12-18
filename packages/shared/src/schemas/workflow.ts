@@ -10,6 +10,7 @@ import {
 } from '../enums.js';
 import { ErrorCodeSchema } from '../errors.js';
 import { MediaUrlSchema } from './media-url.js';
+import { SubtitleConfigSchema } from './voice-subtitle.js';
 import { TrafficPackSchema, VisualPlanSchema } from './workflow-inputs.js';
 
 export * from './workflow-inputs.js';
@@ -121,6 +122,8 @@ export const WorkflowDetailSchema = WorkflowSummarySchema.extend({
   promoHook: z.string().nullable().default(null),
   selectedMenuItemIds: z.array(z.string().min(1)).default([]),
   sourceAssetIds: z.array(z.string().min(1)).default([]),
+  voiceProfileId: z.string().nullable().optional().default(null),
+  subtitleConfig: SubtitleConfigSchema.nullable().optional().default(null),
   sourceAssets: z.array(AssetSchema),
   vlmTags: VlmImageTagsSchema.nullable(),
   visualPlan: VisualPlanSchema.nullable().default(null),

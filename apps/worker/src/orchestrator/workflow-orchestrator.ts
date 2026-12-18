@@ -19,6 +19,7 @@ import { runMultiVariantFissionFlow } from './fission-flow.js';
 import {
   buildFissionNote,
   defaultSleep,
+  resolveEffectiveVoiceId,
   settleRefund,
   type OrchestratorRuntime,
 } from './orchestrator-helpers.js';
@@ -185,7 +186,8 @@ export class WorkflowOrchestrator {
       generateKeyframes: payload.generateKeyframes,
       enableAudio: payload.enableAudio,
       enableSubtitle: payload.enableSubtitle,
-      voiceId: payload.voiceId,
+      subtitleConfig: payload.subtitleConfig,
+      voiceId: resolveEffectiveVoiceId(payload.voiceId, payload.menuItems),
       bgmUrl: payload.bgmUrl,
       endingCardText: payload.endingCardText,
       copyText: planStage.copyText,
@@ -222,6 +224,8 @@ export class WorkflowOrchestrator {
         selectedSegmentImageUrls: {},
         enableAudio: payload.enableAudio,
         enableSubtitle: payload.enableSubtitle,
+        subtitleConfig: payload.subtitleConfig,
+        voiceId: payload.voiceId,
         generateKeyframes: false,
         bgmUrl: payload.bgmUrl,
         endingCardText: payload.endingCardText,

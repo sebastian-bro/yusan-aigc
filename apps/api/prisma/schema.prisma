@@ -36,6 +36,7 @@ model User {
   assets              MediaAsset[]
   workflows           Workflow[]
   quotaLedgers        QuotaLedger[]
+  voiceProfiles       UserVoiceProfile[]
 
   @@index([status])
   @@index([role])
@@ -183,6 +184,8 @@ model Workflow {
   promoHook           String?
   sourceAssetIds      Json            @default("[]")
   selectedMenuItemIds Json            @default("[]")
+  voiceProfileId      String?
+  subtitleConfig      Json?
   vlmTags             Json?
   visualPlan          Json?
   generatedImages     Json            @default("[]")
@@ -242,4 +245,23 @@ model SiteBranding {
   defaultThemePalette String   @default("vermilion")
   footerText          String   @default("")
   updatedAt           DateTime @updatedAt
+}
+
+model UserVoiceProfile {
+  id                String   @id @default(cuid())
+  userId            String
+  name              String
+  sampleAssetId     String
+  channelId         String?
+  driver            String   @default("mock")
+  providerVoiceId   String
+  previewAudioUrl   String?
+  sampleDurationSec Float?
+  status            String   @default("READY")
+  errorMessage      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

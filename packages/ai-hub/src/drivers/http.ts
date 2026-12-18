@@ -10,7 +10,7 @@ import type { ChannelConfig, DriverConnectivityResult } from '../types.js';
 import { isRecord, readString } from './parsers.js';
 import type { DriverExecutionOptions } from './types.js';
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+export const DEFAULT_TIMEOUT_MS = 60_000;
 const HEALTH_TIMEOUT_MS = 10_000;
 
 export function buildEndpointUrl(baseUrl: string, path: string): string {
@@ -45,7 +45,7 @@ export function buildAuthHeaders(
   return headers;
 }
 
-function createTimeoutController(
+export function createTimeoutController(
   timeoutMs: number,
   parentSignal?: AbortSignal,
 ): { signal: AbortSignal; cleanup: () => void } {
@@ -68,7 +68,7 @@ function createTimeoutController(
   };
 }
 
-function classifyHttpError(status: number, channelId: string, detail: string): AiHubError {
+export function classifyHttpError(status: number, channelId: string, detail: string): AiHubError {
   const suffix = detail.length > 0 ? `: ${detail.slice(0, 200)}` : '';
   if (status === 429) {
     return new AiHubError('UPSTREAM_RATE_LIMITED', `上游限流(429)${suffix}`, {
@@ -98,7 +98,7 @@ function classifyHttpError(status: number, channelId: string, detail: string): A
   });
 }
 
-async function readErrorDetail(response: SafeFetchResponse): Promise<string> {
+export async function readErrorDetail(response: SafeFetchResponse): Promise<string> {
   try {
     const text = await response.text();
     const parsed: unknown = JSON.parse(text);
@@ -123,7 +123,7 @@ export interface JsonRequestParams {
   options?: DriverExecutionOptions;
 }
 
-function buildGuardOptions(
+export function buildGuardOptions(
   signal: AbortSignal,
   options?: DriverExecutionOptions,
 ): {

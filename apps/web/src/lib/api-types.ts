@@ -3,6 +3,7 @@ import type {
   AspectRatio,
   QuotaLedgerEntry,
   SiteBranding,
+  SubtitleConfig,
   VideoQuotaSummary,
   VideoStructureMode,
 } from '@yusan/shared';
@@ -25,6 +26,8 @@ export interface StudioPrefillDraft {
   aspectRatio?: AspectRatio;
   clipDurationSec?: number;
   selectedMenuItemIds?: string[];
+  voiceProfileId?: string | null;
+  subtitleConfig?: SubtitleConfig | null;
 }
 
 export interface QuotaOverviewResponse {

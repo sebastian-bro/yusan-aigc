@@ -1,10 +1,12 @@
-// Step 4 video generation controls displaying dynamic spec summary, audio/subtitle toggles, and batch count.
-import type { AspectRatio, VideoStructureMode } from '@yusan/shared';
+// Step 4 video generation controls with personal voice cloning, visual subtitle layout, and batch count.
+import type { AspectRatio, SubtitleConfig, VideoStructureMode } from '@yusan/shared';
 import { Clapperboard, Sparkles } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { Switch } from '../ui/Switch';
+import { SubtitleSettingsPanel } from './SubtitleSettingsPanel';
+import { VoiceClonePanel } from './VoiceClonePanel';
 
 const BATCH_COUNTS = [1, 2, 3, 4] as const;
 
@@ -18,11 +20,15 @@ export interface StudioVideoFooterProps {
   unitCost: number;
   enableAudio: boolean;
   enableSubtitle: boolean;
+  voiceProfileId: string | null;
+  subtitleConfig: SubtitleConfig;
   hasVisualPlan: boolean;
   submitting: boolean;
   onBatchCount: (count: number) => void;
   onToggleAudio: (val: boolean) => void;
   onToggleSubtitle: (val: boolean) => void;
+  onVoiceProfileId: (id: string | null) => void;
+  onSubtitleConfig: (cfg: SubtitleConfig) => void;
   onGenerateVideo: () => void;
 }
 
@@ -54,17 +60,16 @@ export function StudioVideoFooter(props: StudioVideoFooterProps) {
           <Switch checked={props.enableAudio} onChange={props.onToggleAudio} label="AI 配音与 BGM" />
           <Switch checked={props.enableSubtitle} onChange={props.onToggleSubtitle} label="自动花字字幕" />
         </div>
-        <Button
-          size="lg"
-          loading={props.submitting}
-          icon={props.hasVisualPlan ? <Clapperboard className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-          onClick={props.onGenerateVideo}
-        >
-          {props.hasVisualPlan
-            ? `按当前润色画面生成视频（消耗 ${totalCost} 次）`
-            : `一键全自动生成视频（消耗 ${totalCost} 次）`}
+        <Button size="lg" loading={props.submitting} icon={props.hasVisualPlan ? <Clapperboard className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />} onClick={props.onGenerateVideo}>
+          {props.hasVisualPlan ? `按当前润色画面生成视频（消耗 ${totalCost} 次）` : `一键全自动生成视频（消耗 ${totalCost} 次）`}
         </Button>
       </div>
+      {props.enableAudio && (
+        <VoiceClonePanel selectedVoiceId={props.voiceProfileId} onSelectVoice={props.onVoiceProfileId} />
+      )}
+      {props.enableSubtitle && (
+        <SubtitleSettingsPanel value={props.subtitleConfig} onChange={props.onSubtitleConfig} />
+      )}
     </section>
   );
 }

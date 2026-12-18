@@ -4,6 +4,7 @@ import {
   compileAnnotationRefinePrompt,
   type AspectRatio,
   type MediaUrl,
+  type SubtitleConfig,
   type TrafficPack,
   type VisualPlan,
   type VisualSegment,
@@ -30,6 +31,7 @@ export interface ExecuteSegmentsParams {
   generateKeyframes: boolean;
   enableAudio: boolean;
   enableSubtitle: boolean;
+  subtitleConfig?: SubtitleConfig | null;
   voiceId?: string;
   bgmUrl?: string;
   endingCardText?: string;
@@ -71,6 +73,7 @@ export async function executeSegmentsAndFinish(
     aspectRatio: params.aspectRatio,
     segments: stageRes.succeeded,
     enableSubtitle: params.enableSubtitle,
+    subtitleConfig: params.subtitleConfig,
     bgmUrl: params.bgmUrl,
     endingCardText: params.endingCardText,
     copyText: params.copyText,
@@ -160,6 +163,7 @@ export async function runShotRefineFlow(
     aspectRatio: payload.aspectRatio,
     segments: spliced,
     enableSubtitle: payload.enableSubtitle,
+    subtitleConfig: payload.subtitleConfig,
     bgmUrl: payload.bgmUrl,
     endingCardText: payload.endingCardText,
     refinedSegment,
@@ -199,6 +203,7 @@ export async function runShotRerollFlow(
     aspectRatio: payload.aspectRatio,
     segments: spliced,
     enableSubtitle: payload.enableSubtitle,
+    subtitleConfig: payload.subtitleConfig,
     bgmUrl: payload.bgmUrl,
     endingCardText: payload.endingCardText,
     signal,

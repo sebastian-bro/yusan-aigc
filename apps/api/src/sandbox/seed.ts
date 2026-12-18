@@ -172,6 +172,7 @@ export async function createSeededSandboxStore(
     templates,
     channels: new Map(buildSeedChannels(masterKey, nowIso).map((c) => [c.id, c])),
     assets: new Map(demos.map((d) => [d.asset.id, d.asset])),
+    voices: new Map(),
     workflows: new Map(demos.map((d) => [d.workflow.id, d.workflow])),
     ledgers: uninitialized ? [] : buildSeedLedgers(nowIso),
     events: new EventEmitter(),

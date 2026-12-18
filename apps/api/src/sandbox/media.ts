@@ -1,6 +1,7 @@
-// In-memory sandbox media registry serving uploaded assets, themed 9:16 SVG posters, and demo MP4 clips.
+// In-memory sandbox media registry serving uploaded assets, posters, playable WAVs, and demo MP4 clips.
 import crypto from 'node:crypto';
 import { DEFAULT_SITE_FOOTER } from '@yusan/shared';
+import { buildPlayableDemoWavBuffer } from '../lib/wav-util.js';
 import { DEMO_MP4_BYTES } from './demo-mp4.js';
 
 export interface SandboxMediaEntry {
@@ -84,8 +85,16 @@ export class SandboxMediaStore {
     return this.saveBuffer(userId, `${label}.mp4`, 'video/mp4', DEMO_MP4_BYTES);
   }
 
+  saveDemoWav(userId: string | null, label: string): string {
+    return this.saveBuffer(userId, `${label}.wav`, 'audio/wav', buildPlayableDemoWavBuffer(1));
+  }
+
   get(id: string): SandboxMediaEntry | null {
     return this.entries.get(id) ?? null;
+  }
+
+  delete(id: string): boolean {
+    return this.entries.delete(id);
   }
 
   deleteByUser(userId: string): number {

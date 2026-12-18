@@ -6,6 +6,7 @@ export * from './theme/tokens.js';
 export * from './schemas/user.js';
 export * from './schemas/auth.js';
 export * from './schemas/media-url.js';
+export * from './schemas/voice-subtitle.js';
 export * from './schemas/channel.js';
 export * from './schemas/menu.js';
 export * from './schemas/workflow.js';

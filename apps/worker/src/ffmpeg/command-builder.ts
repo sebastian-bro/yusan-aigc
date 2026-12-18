@@ -1,19 +1,23 @@
 // Pure watermark-free FFmpeg argument-array builders for cover extraction, concat, and post-prod.
 import type { AspectRatio } from '@yusan/shared';
+import {
+  ASPECT_RATIO_DIMENSIONS,
+  buildAssSubtitles,
+  buildSrtSubtitles,
+  defaultMaxCharsForAspectRatio,
+  splitSubtitleLines,
+  type SubtitleSegment,
+  type VideoDimensions,
+} from './subtitles.js';
 
-export { buildSrtSubtitles, type SubtitleSegment } from './subtitles.js';
-
-export interface VideoDimensions {
-  width: number;
-  height: number;
-}
-
-export const ASPECT_RATIO_DIMENSIONS: Readonly<Record<AspectRatio, VideoDimensions>> = {
-  '9:16': { width: 1080, height: 1920 },
-  '16:9': { width: 1920, height: 1080 },
-  '1:1': { width: 1080, height: 1080 },
-  '3:4': { width: 1080, height: 1440 },
-  '4:3': { width: 1440, height: 1080 },
+export {
+  ASPECT_RATIO_DIMENSIONS,
+  buildAssSubtitles,
+  buildSrtSubtitles,
+  defaultMaxCharsForAspectRatio,
+  splitSubtitleLines,
+  type SubtitleSegment,
+  type VideoDimensions,
 };
 
 export interface CoverExtractOptions {
@@ -170,7 +174,9 @@ function buildVideoPostFilters(options: PostProdOptions): string[] {
     ? `fontfile='${escapeFilterPath(options.fontFilePath)}':`
     : '';
   if (options.subtitlePath) {
-    filters.push(`subtitles='${escapeFilterPath(options.subtitlePath)}'`);
+    const escapedPath = escapeFilterPath(options.subtitlePath);
+    const filterName = options.subtitlePath.toLowerCase().endsWith('.ass') ? 'ass' : 'subtitles';
+    filters.push(`${filterName}='${escapedPath}'`);
   }
   if (options.endingCardText && options.endingCardText.trim().length > 0) {
     const cardDur = Math.max(1, Math.min(options.totalDurationSec, options.endingCardDurationSec ?? 2.5));

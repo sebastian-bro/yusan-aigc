@@ -12,7 +12,9 @@ import { PROGRESS_STAGE_LABELS } from '../src/progress-bus.js';
 import {
   buildMockGlobalChannels,
   buildSampleFixMenuItems,
+  buildSampleMenuItems,
   buildSampleSegments,
+  buildSampleVoicePackMenuItem,
   buildVideoGeneratePayload,
 } from './fixtures.js';
 import { TEST_S3_ORIGIN, createMemoryHarness } from './harness.js';
@@ -260,5 +262,34 @@ describe('WorkflowOrchestrator (SINGLE_CLIP + MULTI_SEGMENT)', () => {
     expect(harness.commits).toEqual([{ userId: 'usr_demo', videoCount: 2, workflowId: 'wf_fission_batch' }]);
     expect(harness.refunds).toHaveLength(1);
     expect(harness.refunds[0]?.videoCount).toBe(1);
+  });
+
+  it('prefers cloned voiceId over VOICE_PACK chip default and forwards subtitleConfig to postProd', async () => {
+    const synthesizedVoices: Array<string | undefined> = [];
+    const spyAudioDriver: ChannelDriverAdapter = {
+      ...mockDriver,
+      audio: {
+        async synthesizeAudio(channel, req, opts) {
+          synthesizedVoices.push(req.voice);
+          return mockDriver.audio!.synthesizeAudio(channel, req, opts);
+        },
+      },
+    };
+    const menuWithVoice = [...buildSampleMenuItems(), buildSampleVoicePackMenuItem('warm-boss')];
+    const customSub = {
+      enabled: true, positionPreset: 'LOWER_MID' as const, marginBottomPct: 35, fontSize: 'LG' as const, stylePreset: 'GOLD_HIGHLIGHT' as const,
+    };
+    const harnessA = createMemoryHarness();
+    const resA = await createFastOrchestrator(harnessA, buildMockGlobalChannels(), new DriverRegistry([spyAudioDriver])).execute(
+      buildVideoGeneratePayload({ menuItems: menuWithVoice, voiceId: 'cloned_boss_01', subtitleConfig: customSub }),
+    );
+    const harnessB = createMemoryHarness();
+    const resB = await createFastOrchestrator(harnessB, buildMockGlobalChannels(), new DriverRegistry([spyAudioDriver])).execute(
+      buildVideoGeneratePayload({ workflowId: 'wf_demo_02', menuItems: menuWithVoice }),
+    );
+    expect(resA.status).toBe('COMPLETED');
+    expect(resB.status).toBe('COMPLETED');
+    expect(synthesizedVoices).toEqual(['cloned_boss_01', 'warm-boss']);
+    expect(harnessA.composeInputs[0]?.subtitleConfig).toEqual(customSub);
   });
 });
