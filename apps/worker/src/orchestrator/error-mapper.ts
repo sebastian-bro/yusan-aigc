@@ -27,6 +27,13 @@ const AI_HUB_ERROR_MAP: Readonly<Record<AiHubErrorCode, ErrorCode>> = {
   INVALID_CONFIG: 'VALIDATION_ERROR',
 };
 
+export function isAuxiliaryChannelUnavailable(error: unknown): boolean {
+  return (
+    isAiHubError(error) &&
+    (error.code === 'NO_AVAILABLE_CHANNEL' || error.code === 'ALL_CHANNELS_UNHEALTHY')
+  );
+}
+
 export function classifyWorkerError(error: unknown): ClassifiedWorkerError {
   if (isAiHubError(error)) {
     const errorCode = AI_HUB_ERROR_MAP[error.code] ?? 'INTERNAL_ERROR';

@@ -1,75 +1,39 @@
-// Action hook orchestrating Copy-First generation/save, Dynamic VisualPlan, Keyframe Images, Video, and Cancel.
-import type { GenerateVideoInput, WorkflowDetail } from '@yusan/shared';
+// Action hook orchestrating Copy-First draft sync, Dynamic VisualPlan, Unlocked Keyframes, Binding, and Video.
+import type { VisualSegment, WorkflowDetail } from '@yusan/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createIdempotencyKey } from '../../lib/api-client';
-import { assetApi, authApi, workflowApi } from '../../lib/api-endpoints';
+import { authApi, workflowApi } from '../../lib/api-endpoints';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyToast } from '../../stores/toast.store';
-import { extractSelectedSegmentImageMap, isReusableWorkflowStatus } from './studio-helpers';
-import type { useStudioState } from './useStudioState';
+import { buildMultiImageSegments, isReusableWorkflowStatus } from './studio-helpers';
+import {
+  buildFallbackSegments,
+  buildVideoPayload,
+  patchSegmentFrame,
+  type StudioState,
+} from './studio-payload-builders';
+import { useStudioAssetActions } from './useStudioAssetActions';
 
-type StudioState = ReturnType<typeof useStudioState>;
-
-function buildVideoPayload(state: StudioState, batchCount: number): GenerateVideoInput {
+async function ensureDraftWorkflowId(state: StudioState): Promise<string> {
+  const cleanCopy = state.copyText.trim();
   const reusable = isReusableWorkflowStatus(state.activeWorkflow?.status);
-  const images = reusable ? (state.activeWorkflow?.generatedImages ?? []) : [];
-  return {
+  const wf = await workflowApi.generateCopy({
     workflowId: reusable ? state.activeWorkflow?.id : undefined,
     templateId: state.template.id,
-    copyText: state.copyText.trim() || undefined,
-    userIdea: state.copyText.trim() || undefined,
+    userIdea: cleanCopy || undefined,
     businessName: state.business.businessName.trim() || undefined,
     productHighlights: state.business.productHighlights.trim() || undefined,
     promoHook: state.business.promoHook.trim() || undefined,
     sourceAssetIds: state.assets.map((a) => a.id),
     selectedMenuItemIds: state.selectedMenuIds,
-    structureMode: state.structureMode,
-    aspectRatio: state.aspectRatio,
-    clipDurationSec: state.clipDurationSec,
-    rescueBlurryPhotos: state.rescueEnabled,
-    confirmedSegments: state.draftSegments.length > 0 ? state.draftSegments : undefined,
-    selectedSegmentImageUrls: images.length > 0 ? extractSelectedSegmentImageMap(images) : undefined,
-    trafficPack: state.draftTrafficPack ?? undefined,
-    batchCount,
-    enableAudio: state.enableAudio,
-    enableSubtitle: state.enableSubtitle,
-    voiceProfileId: state.enableAudio ? state.voiceProfileId : null,
-    subtitleConfig: state.enableSubtitle
-      ? { ...state.subtitleConfig, enabled: true }
-      : { ...state.subtitleConfig, enabled: false },
-    bgmUrl: state.bgmUrl || null,
-    endingCardText: state.enableEndingCard && state.endingCardText.trim() ? state.endingCardText.trim() : null,
-    idempotencyKey: createIdempotencyKey('video'),
-  };
-}
-
-function useAssetActions(state: StudioState) {
-  const [uploading, setUploading] = useState(false);
-  const [loadingDemo, setLoadingDemo] = useState(false);
-
-  const uploadFiles = async (files: File[]) => {
-    setUploading(true);
-    try {
-      for (const file of files.slice(0, 6)) {
-        const asset = await assetApi.upload(file, '招牌产品');
-        state.setAssets((p) => [...p, { id: asset.id, fileName: asset.fileName, publicUrl: asset.publicUrl, roleTag: asset.roleTag || '招牌产品' }]);
-      }
-      notifyToast('success', '素材已安全上传并识别完成');
-    } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setUploading(false); }
-  };
-
-  const loadDemoPack = async () => {
-    setLoadingDemo(true);
-    try {
-      const items = await assetApi.loadDemoPack(state.template.slug);
-      state.setAssets(items.map((a) => ({ id: a.id, fileName: a.fileName, publicUrl: a.publicUrl, roleTag: a.roleTag || '招牌产品' })));
-      notifyToast('success', `已填入 ${items.length} 张配套示例素材`);
-    } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setLoadingDemo(false); }
-  };
-
-  return { uploading, loadingDemo, uploadFiles, loadDemoPack };
+    mode: 'SAVE_DRAFT',
+  });
+  state.setActiveWorkflow(wf);
+  if (!state.draftTrafficPack && wf.trafficPack) state.setDraftTrafficPack(wf.trafficPack);
+  state.setCopyDirty(false);
+  return wf.id;
 }
 
 function useCopyActions(state: StudioState) {
@@ -80,8 +44,8 @@ function useCopyActions(state: StudioState) {
     setCopyBusyMode(mode);
     try {
       const wf = await workflowApi.generateCopy({
-        workflowId: isReusableWorkflowStatus(state.activeWorkflow?.status) ? state.activeWorkflow?.id : undefined, templateId: state.template.id,
-        userIdea: state.copyText.trim() || undefined,
+        workflowId: isReusableWorkflowStatus(state.activeWorkflow?.status) ? state.activeWorkflow?.id : undefined,
+        templateId: state.template.id, userIdea: state.copyText.trim() || undefined,
         businessName: state.business.businessName.trim() || undefined,
         productHighlights: state.business.productHighlights.trim() || undefined,
         promoHook: state.business.promoHook.trim() || undefined,
@@ -110,29 +74,6 @@ function useCopyActions(state: StudioState) {
   return { copyBusyMode, generateCopy, saveCopy };
 }
 
-async function ensureCopyWorkflowId(state: StudioState, cleanCopy: string): Promise<string> {
-  if (!state.activeWorkflow || !isReusableWorkflowStatus(state.activeWorkflow.status)) {
-    const created = await workflowApi.generateCopy({
-      templateId: state.template.id, userIdea: cleanCopy,
-      businessName: state.business.businessName.trim() || undefined,
-      productHighlights: state.business.productHighlights.trim() || undefined,
-      promoHook: state.business.promoHook.trim() || undefined,
-      sourceAssetIds: state.assets.map((a) => a.id), selectedMenuItemIds: state.selectedMenuIds, mode: 'POLISH',
-    });
-    state.setActiveWorkflow(created);
-    state.setDraftTrafficPack(created.trafficPack ?? null);
-    return created.id;
-  }
-  if (state.copyDirty) {
-    await workflowApi.saveCopy(state.activeWorkflow.id, {
-      copyText: cleanCopy, copyHook: state.copyHook.trim() || undefined,
-      trafficPack: state.draftTrafficPack ?? undefined,
-    });
-    state.setCopyDirty(false);
-  }
-  return state.activeWorkflow.id;
-}
-
 function useVisualPlanActions(state: StudioState) {
   const [visualBusy, setVisualBusy] = useState(false);
 
@@ -141,11 +82,12 @@ function useVisualPlanActions(state: StudioState) {
     if (!cleanCopy || visualBusy) return;
     setVisualBusy(true);
     try {
-      const wfId = await ensureCopyWorkflowId(state, cleanCopy);
+      const wfId = await ensureDraftWorkflowId(state);
       const wf = await workflowApi.buildVisualPlan(wfId, {
         copyText: cleanCopy, structureMode: state.structureMode, aspectRatio: state.aspectRatio,
         clipDurationSec: state.clipDurationSec,
         segmentCount: state.structureMode === 'MULTI_SEGMENT' ? (state.segmentCountHint ?? undefined) : 1,
+        sourceAssetIds: state.assets.map((a) => a.id),
         polishExistingSegments: polishExisting && state.draftSegments.length > 0 ? state.draftSegments : undefined,
         rescueBlurryPhotos: state.rescueEnabled,
       });
@@ -156,7 +98,31 @@ function useVisualPlanActions(state: StudioState) {
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setVisualBusy(false); }
   };
 
-  return { visualBusy, buildVisualPlan };
+  const applyMultiImagePlan = () => {
+    if (state.assets.length < 2) return;
+    const segments = buildMultiImageSegments(state.assets, state.clipDurationSec, state.copyText, state.template.name);
+    state.setStructureMode('MULTI_SEGMENT');
+    state.setSegmentCountHint(segments.length);
+    state.setDraftSegments(segments);
+    state.setActiveStage('visual');
+    notifyToast('success', `已按 ${segments.length} 张参考图顺序生成串联分镜（每段独立绑定参考图）`);
+  };
+
+  return { visualBusy, buildVisualPlan, applyMultiImagePlan };
+}
+
+async function resolveSegmentsForImageGen(state: StudioState, wfId: string): Promise<VisualSegment[]> {
+  if (state.draftSegments.length > 0) return state.draftSegments;
+  if (state.copyText.trim()) {
+    const planned = await workflowApi.buildVisualPlan(wfId, {
+      copyText: state.copyText.trim(), structureMode: state.structureMode, aspectRatio: state.aspectRatio,
+      clipDurationSec: state.clipDurationSec,
+      segmentCount: state.structureMode === 'MULTI_SEGMENT' ? (state.segmentCountHint ?? undefined) : 1,
+      sourceAssetIds: state.assets.map((a) => a.id), rescueBlurryPhotos: state.rescueEnabled,
+    });
+    if (planned.visualPlan?.segments.length) return planned.visualPlan.segments;
+  }
+  return buildFallbackSegments(state);
 }
 
 function useImageActions(state: StudioState) {
@@ -164,26 +130,46 @@ function useImageActions(state: StudioState) {
   const [selectingImageId, setSelectingImageId] = useState<string | null>(null);
 
   const generateImages = async (segmentIndex?: number) => {
-    if (!state.activeWorkflow || imageBusy) return;
+    if (imageBusy) return;
     setImageBusy(true);
     try {
-      const wf = await workflowApi.generateImages(state.activeWorkflow.id, {
+      const wfId = await ensureDraftWorkflowId(state);
+      const targetSegments = await resolveSegmentsForImageGen(state, wfId);
+      const wf = await workflowApi.generateImages(wfId, {
         segmentIndexes: segmentIndex ? [segmentIndex] : undefined,
+        sourceAssetIds: state.assets.map((a) => a.id), segments: targetSegments,
         countPerSegment: 2, aspectRatio: state.aspectRatio,
       });
-      state.setActiveWorkflow(wf); state.setActiveStage('images');
-      notifyToast('success', '首帧定妆图已生成（不扣次数），点选满意首帧或拉框改图');
+      state.setActiveWorkflow(wf);
+      state.setDraftSegments(wf.visualPlan?.segments.length ? wf.visualPlan.segments : targetSegments);
+      state.setActiveStage('images');
+      notifyToast('success', '首帧定妆图已生成（不扣次数），可直接选首尾帧或拉框改图');
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setImageBusy(false); }
   };
 
   const selectImage = async (imageId: string) => {
     if (!state.activeWorkflow || selectingImageId) return;
     setSelectingImageId(imageId);
-    try { state.setActiveWorkflow(await workflowApi.selectImage(state.activeWorkflow.id, imageId)); }
-    catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setSelectingImageId(null); }
+    try {
+      const wf = await workflowApi.selectImage(state.activeWorkflow.id, imageId);
+      state.setActiveWorkflow(wf);
+      if (wf.visualPlan?.segments.length) state.setDraftSegments(wf.visualPlan.segments);
+    } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setSelectingImageId(null); }
   };
 
-  return { imageBusy, selectingImageId, generateImages, selectImage };
+  const bindSegmentImage = async (
+    segmentIndex: number, imageUrl: string | null, role: 'FIRST_FRAME' | 'LAST_FRAME', boundAssetId?: string | null,
+  ) => {
+    const baseSegs = state.draftSegments.length > 0 ? state.draftSegments : buildFallbackSegments(state);
+    const nextSegments = patchSegmentFrame(baseSegs, segmentIndex, imageUrl, role, boundAssetId);
+    state.setDraftSegments(nextSegments);
+    if (!state.activeWorkflow || !isReusableWorkflowStatus(state.activeWorkflow.status)) return;
+    try {
+      state.setActiveWorkflow(await workflowApi.bindSegmentImage(state.activeWorkflow.id, { segmentIndex, imageUrl, role, boundAssetId, segments: nextSegments }));
+    } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); }
+  };
+
+  return { imageBusy, selectingImageId, generateImages, selectImage, bindSegmentImage };
 }
 
 function useVideoDeliveryActions(state: StudioState) {
@@ -234,7 +220,7 @@ function useVideoDeliveryActions(state: StudioState) {
 }
 
 export function useStudioActions(state: StudioState) {
-  const assetAct = useAssetActions(state);
+  const assetAct = useStudioAssetActions(state);
   const copyAct = useCopyActions(state);
   const visualAct = useVisualPlanActions(state);
   const imageAct = useImageActions(state);

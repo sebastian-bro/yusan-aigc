@@ -13,6 +13,7 @@ export interface StudioSavedDraft {
   clipDurationSec?: number;
   enableAudio?: boolean;
   enableSubtitle?: boolean;
+  generateKeyframes?: boolean;
   voiceProfileId?: string | null;
   subtitleConfig?: SubtitleConfig;
   bgmUrl?: string | null;

@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import type { AiHubRouter, ChannelConfig } from '@yusan/ai-hub';
 import type { CompiledVisualPlanBundle } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import { resolveExternalReferenceImageUrl } from '../src/lib/storage-url.js';
 import { parseEnhancedVisualPlanResponse } from '../src/services/creative-parsers.js';
 import { CreativeAssistService } from '../src/services/creative.service.js';

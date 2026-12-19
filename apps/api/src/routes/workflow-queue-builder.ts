@@ -33,6 +33,24 @@ export function resolveStructureMode(raw: string): VideoStructureMode {
   return parsed.success ? parsed.data : 'SINGLE_CLIP';
 }
 
+export function orderAssetsByIds<T extends { id: string }>(
+  assets: readonly T[],
+  orderedIds: readonly string[],
+): T[] {
+  if (orderedIds.length === 0 || assets.length <= 1) return [...assets];
+  const byId = new Map(assets.map((item) => [item.id, item]));
+  const ordered: T[] = [];
+  for (const id of orderedIds) {
+    const found = byId.get(id);
+    if (found) {
+      ordered.push(found);
+      byId.delete(id);
+    }
+  }
+  for (const rest of byId.values()) ordered.push(rest);
+  return ordered;
+}
+
 export function buildWorkflowShotsFromSegments(
   segments: readonly VisualSegment[],
 ): WorkflowShot[] {

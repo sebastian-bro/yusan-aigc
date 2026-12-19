@@ -91,18 +91,30 @@ export class LocalDiskMediaPersister implements MediaPersister {
     };
   }
 
-  async downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void> {
-    const resolved = await this.readBuffer(url, signal);
+  async downloadToFile(
+    url: string,
+    targetPath: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<void> {
+    const resolved = await this.readBuffer(url, signal, expectedUserId);
     if (!resolved) {
       throw new Error('无法读取目标媒体文件');
     }
     await writeFile(targetPath, resolved.buffer);
   }
 
-  async readBuffer(url: string, signal?: AbortSignal): Promise<MediaBufferResult | null> {
+  async readBuffer(
+    url: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<MediaBufferResult | null> {
     if (url.startsWith(SAME_ORIGIN_MEDIA_PREFIX)) {
       const key = validateProxyStorageKey(url.slice(SAME_ORIGIN_MEDIA_PREFIX.length));
       if (!key) return null;
+      if (expectedUserId && !key.startsWith(`users/${expectedUserId}/`)) {
+        throw new Error('Cross-user storage key access denied');
+      }
       const { buffer, contentType } = await this.storage.getObjectWithMeta(key);
       return { buffer, mimeType: contentType };
     }

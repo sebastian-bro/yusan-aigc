@@ -8,6 +8,34 @@ import {
 import { MediaUrlSchema } from './media-url.js';
 import { SubtitleConfigSchema } from './voice-subtitle.js';
 
+const HttpImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2000)
+  .refine(
+    (value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: '仅支持 http:// 或 https:// 图片链接' },
+  );
+
+export const ImportImageUrlsInputSchema = z.object({
+  urls: z.array(HttpImageUrlSchema).min(1).max(8),
+  roleTag: z.string().trim().min(1).max(40).optional(),
+});
+export type ImportImageUrlsInput = z.infer<typeof ImportImageUrlsInputSchema>;
+
+export const UpdateAssetInputSchema = z.object({
+  roleTag: z.string().trim().min(1).max(40),
+});
+export type UpdateAssetInput = z.infer<typeof UpdateAssetInputSchema>;
+
 export const VisualSegmentSchema = z.object({
   segmentIndex: z.number().int().min(1).max(12),
   title: z.string().trim().min(1).max(80),
@@ -18,8 +46,19 @@ export const VisualSegmentSchema = z.object({
   imagePrompt: z.string().trim().min(1).max(1500),
   boundAssetId: z.string().min(1).nullable().optional(),
   selectedImageUrl: MediaUrlSchema.nullable().optional(),
+  endImageUrl: MediaUrlSchema.nullable().optional(),
+  referenceImageUrls: z.array(MediaUrlSchema).max(6).optional(),
 });
 export type VisualSegment = z.infer<typeof VisualSegmentSchema>;
+
+export const BindSegmentImageInputSchema = z.object({
+  segmentIndex: z.number().int().min(1).max(12),
+  imageUrl: MediaUrlSchema.nullable(),
+  role: z.enum(['FIRST_FRAME', 'LAST_FRAME']).default('FIRST_FRAME'),
+  boundAssetId: z.string().min(1).nullable().optional(),
+  segments: z.array(VisualSegmentSchema).min(1).max(12).optional(),
+});
+export type BindSegmentImageInput = z.infer<typeof BindSegmentImageInputSchema>;
 
 export const VisualPlanSchema = z.object({
   structureMode: VideoStructureModeSchema,
@@ -60,7 +99,7 @@ export const GenerateCopyInputSchema = z.object({
   promoHook: z.string().trim().max(160).optional(),
   sourceAssetIds: z.array(z.string().min(1)).max(8).default([]),
   selectedMenuItemIds: z.array(z.string().min(1)).max(20).default([]),
-  mode: z.enum(['GENERATE', 'POLISH', 'REWRITE']).default('GENERATE'),
+  mode: z.enum(['GENERATE', 'POLISH', 'REWRITE', 'SAVE_DRAFT']).default('GENERATE'),
 });
 export type GenerateCopyInput = z.infer<typeof GenerateCopyInputSchema>;
 
@@ -76,7 +115,8 @@ export const BuildVisualPlanInputSchema = z.object({
   structureMode: VideoStructureModeSchema.default('SINGLE_CLIP'),
   aspectRatio: AspectRatioSchema,
   clipDurationSec: z.number().int().min(2).max(60),
-  segmentCount: z.number().int().min(1).max(8).optional(),
+  segmentCount: z.number().int().min(1).max(12).optional(),
+  sourceAssetIds: z.array(z.string().min(1)).max(8).optional(),
   polishExistingSegments: z.array(VisualSegmentSchema).min(1).max(8).optional(),
   instruction: z.string().trim().max(600).optional(),
   rescueBlurryPhotos: z.boolean().default(true),
@@ -85,6 +125,8 @@ export type BuildVisualPlanInput = z.infer<typeof BuildVisualPlanInputSchema>;
 
 export const GenerateImagesInputSchema = z.object({
   segmentIndexes: z.array(z.number().int().min(1).max(12)).max(12).optional(),
+  sourceAssetIds: z.array(z.string().min(1)).max(8).optional(),
+  segments: z.array(VisualSegmentSchema).min(1).max(12).optional(),
   countPerSegment: z.number().int().min(1).max(4).default(2),
   aspectRatio: AspectRatioSchema,
 });
@@ -112,6 +154,8 @@ export const GenerateVideoInputSchema = z.object({
   structureMode: VideoStructureModeSchema.default('SINGLE_CLIP'),
   aspectRatio: AspectRatioSchema,
   clipDurationSec: z.number().int().min(2).max(60),
+  segmentCount: z.number().int().min(1).max(12).optional(),
+  generateKeyframes: z.boolean().default(false),
   rescueBlurryPhotos: z.boolean().default(true),
   confirmedSegments: z.array(VisualSegmentSchema).min(1).max(12).optional(),
   selectedSegmentImageUrls: z

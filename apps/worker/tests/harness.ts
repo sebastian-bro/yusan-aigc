@@ -77,7 +77,14 @@ function createFakeMediaPersister(harness: {
       return { storageKey, publicUrl, contentType: 'application/octet-stream', sizeBytes: buffer.byteLength };
     },
     async downloadToFile() {},
-    async readBuffer(url: string): Promise<MediaBufferResult | null> {
+    async readBuffer(url: string, _signal?: AbortSignal, expectedUserId?: string): Promise<MediaBufferResult | null> {
+      const prefix = '/api/v1/media/files/';
+      if (expectedUserId && url.startsWith(prefix)) {
+        const key = url.slice(prefix.length).replace(/^\/+/, '');
+        if (!key.startsWith(`users/${expectedUserId}/`)) {
+          throw new Error('Cross-user storage key access denied');
+        }
+      }
       return harness.seededMediaBuffers.get(url) ?? null;
     },
   };

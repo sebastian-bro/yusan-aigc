@@ -57,6 +57,7 @@ async function prepareVoiceoverTrack(
   segments: readonly PersistedSegmentMedia[],
   mediaPersister: MediaPersister,
   ffmpeg: FfmpegExecutor,
+  userId: string,
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   const hasAnyAudio = segments.some((s) => typeof s.audioUrl === 'string' && s.audioUrl.length > 0);
@@ -65,7 +66,7 @@ async function prepareVoiceoverTrack(
   for (const seg of segments) {
     if (typeof seg.audioUrl === 'string' && seg.audioUrl.length > 0) {
       const dest = join(dir, `audio-${seg.segmentIndex}.mp3`);
-      await mediaPersister.downloadToFile(seg.audioUrl, dest, signal);
+      await mediaPersister.downloadToFile(seg.audioUrl, dest, signal, userId);
       slots.push({ audioPath: dest, durationSec: seg.durationSec });
     } else {
       slots.push({ durationSec: seg.durationSec });
@@ -88,7 +89,7 @@ async function prepareBaseVideo(
   const clipInputs: ConcatShotInput[] = [];
   for (const seg of input.segments) {
     const localVideo = join(dir, `segment-${seg.segmentIndex}.mp4`);
-    await mediaPersister.downloadToFile(seg.videoUrl, localVideo, input.signal);
+    await mediaPersister.downloadToFile(seg.videoUrl, localVideo, input.signal, input.userId);
     clipInputs.push({ path: localVideo, durationSec: seg.durationSec, hasAudio: false });
   }
   if (clipInputs.length === 1 && clipInputs[0]) return clipInputs[0].path;
@@ -167,10 +168,12 @@ export class FfmpegPostProdProcessor implements PostProdProcessor {
       try {
         const baseVideoPath = await prepareBaseVideo(dir, input, this.mediaPersister, this.ffmpeg);
         const subtitlePath = await prepareSubtitles(dir, input, maxSubEndSec);
-        const voiceoverAudioPath = await prepareVoiceoverTrack(dir, input.segments, this.mediaPersister, this.ffmpeg, input.signal);
+        const voiceoverAudioPath = await prepareVoiceoverTrack(
+          dir, input.segments, this.mediaPersister, this.ffmpeg, input.userId, input.signal,
+        );
         const bgmAudioPath = input.bgmUrl ? join(dir, 'bgm.mp3') : undefined;
         if (input.bgmUrl && bgmAudioPath) {
-          await this.mediaPersister.downloadToFile(input.bgmUrl, bgmAudioPath, input.signal);
+          await this.mediaPersister.downloadToFile(input.bgmUrl, bgmAudioPath, input.signal, input.userId);
         }
         const needsOverlayOrMix = Boolean(subtitlePath || voiceoverAudioPath || bgmAudioPath || endingCardTextFilePath);
         const finalVideoPath = needsOverlayOrMix ? join(dir, 'final.mp4') : baseVideoPath;

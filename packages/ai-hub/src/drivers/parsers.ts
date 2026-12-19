@@ -139,6 +139,25 @@ export function normalizeVideoStatus(rawStatus: string | undefined): VideoTaskSt
   return 'QUEUED';
 }
 
+export function collectUniqueImageUrls(
+  primary?: string,
+  list?: readonly string[],
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const pushIfValid = (raw: string | undefined): void => {
+    const trimmed = raw?.trim() ?? '';
+    if (trimmed.length === 0 || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    result.push(trimmed);
+  };
+  pushIfValid(primary);
+  if (list !== undefined) {
+    for (const item of list) pushIfValid(item);
+  }
+  return result;
+}
+
 export function mapAspectRatioToSize(aspectRatio: string | undefined): string {
   if (aspectRatio === '9:16') {
     return '1024x1792';

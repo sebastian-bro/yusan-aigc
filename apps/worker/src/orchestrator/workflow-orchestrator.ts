@@ -7,14 +7,16 @@ import {
   type DriverRegistry,
 } from '@yusan/ai-hub';
 import {
+  JobExecutionContextSchema,
   parseWorkerJobPayload,
+  type SourceAssetInput,
   type VideoGenerateJobPayload,
   type ViralFissionJobPayload,
   type WorkerJobPayload,
 } from '../contracts.js';
 import type { MediaPersister } from '../media-persister.js';
 import type { ProgressPublisher } from '../progress-bus.js';
-import { classifyWorkerError } from './error-mapper.js';
+import { classifyWorkerError, isAuxiliaryChannelUnavailable } from './error-mapper.js';
 import { runMultiVariantFissionFlow } from './fission-flow.js';
 import {
   buildFissionNote,
@@ -54,6 +56,17 @@ export interface WorkflowOrchestratorDeps {
   now?: () => number;
 }
 
+function applyRescuedPrimaryAsset(
+  sourceAssets: readonly SourceAssetInput[],
+  primaryAssetId: string | undefined,
+  rescuedUrl: string | undefined,
+): SourceAssetInput[] {
+  if (!primaryAssetId || !rescuedUrl) return [...sourceAssets];
+  return sourceAssets.map((asset) =>
+    asset.id === primaryAssetId ? { ...asset, publicUrl: rescuedUrl } : asset,
+  );
+}
+
 export class WorkflowOrchestrator {
   private readonly channelLoader: ChannelLoader;
   private readonly runtime: OrchestratorRuntime;
@@ -89,7 +102,21 @@ export class WorkflowOrchestrator {
   }
 
   async execute(rawPayload: unknown, signal?: AbortSignal): Promise<WorkflowExecutionResult> {
-    const payload = parseWorkerJobPayload(rawPayload);
+    let payload: WorkerJobPayload;
+    try {
+      payload = parseWorkerJobPayload(rawPayload);
+    } catch (error) {
+      const parsedCtx = JobExecutionContextSchema.safeParse(rawPayload);
+      if (parsedCtx.success) {
+        return settleRefund(
+          this.runtime,
+          parsedCtx.data,
+          'VALIDATION_ERROR',
+          '任务参数校验失败，预扣视频次数已自动退还',
+        );
+      }
+      throw error;
+    }
     try {
       return await this.dispatch(payload, signal);
     } catch (error) {
@@ -115,17 +142,17 @@ export class WorkflowOrchestrator {
     }
   }
 
-  private async runVideoPreStages(
+  private async runOptionalVlmStage(
     router: AiHubRouter,
     payload: VideoGenerateJobPayload,
-    instruction?: string,
     signal?: AbortSignal,
   ) {
-    await this.runtime.stateStore.markStatus(payload.workflowId, 'PROCESSING', 10);
-    let primaryReferenceUrl: string | undefined;
-    let vlmTags = null;
-    if (payload.sourceAssets.length > 0) {
-      await this.runtime.progressBus.publishStage(payload.workflowId, 'VLM_TAGGING', 10);
+    if (payload.sourceAssets.length === 0) {
+      return { primaryReferenceUrl: undefined, vlmTags: null, effectiveAssets: payload.sourceAssets };
+    }
+    const firstImage = payload.sourceAssets.find((a) => a.kind === 'IMAGE') ?? payload.sourceAssets[0];
+    await this.runtime.progressBus.publishStage(payload.workflowId, 'VLM_TAGGING', 10);
+    try {
       const vlm = await runVlmStage({
         context: payload,
         sourceAssets: payload.sourceAssets,
@@ -137,9 +164,32 @@ export class WorkflowOrchestrator {
         stateStore: this.runtime.stateStore,
         signal,
       });
-      primaryReferenceUrl = vlm.primaryReferenceUrl;
-      vlmTags = vlm.vlmTags;
+      const effectiveAssets = applyRescuedPrimaryAsset(
+        payload.sourceAssets,
+        vlm.primaryAssetId,
+        vlm.rescuedAssetUrls[0],
+      );
+      return { primaryReferenceUrl: vlm.primaryReferenceUrl, vlmTags: vlm.vlmTags, effectiveAssets };
+    } catch (error) {
+      if (isAuxiliaryChannelUnavailable(error)) {
+        return { primaryReferenceUrl: firstImage?.publicUrl, vlmTags: null, effectiveAssets: payload.sourceAssets };
+      }
+      throw error;
     }
+  }
+
+  private async runVideoPreStages(
+    router: AiHubRouter,
+    payload: VideoGenerateJobPayload,
+    instruction?: string,
+    signal?: AbortSignal,
+  ) {
+    await this.runtime.stateStore.markStatus(payload.workflowId, 'PROCESSING', 10);
+    const { primaryReferenceUrl, vlmTags, effectiveAssets } = await this.runOptionalVlmStage(
+      router,
+      payload,
+      signal,
+    );
     await this.runtime.progressBus.publishStage(payload.workflowId, 'SCRIPT_WRITING', 25);
     const planStage = await runScriptStage({
       context: payload,
@@ -148,13 +198,14 @@ export class WorkflowOrchestrator {
       structureMode: payload.structureMode,
       aspectRatio: payload.aspectRatio,
       clipDurationSec: payload.clipDurationSec,
+      segmentCount: payload.segmentCount,
       copyText: payload.copyText,
       userIdea: payload.userIdea,
       businessName: payload.businessName,
       productHighlights: payload.productHighlights,
       promoHook: payload.promoHook,
       instruction,
-      sourceAssetIds: payload.sourceAssets.map((a) => a.id),
+      sourceAssetIds: effectiveAssets.map((a) => a.id),
       vlmTags,
       variationSeed: payload.variationSeed,
       confirmedSegments: payload.confirmedSegments,
@@ -163,7 +214,7 @@ export class WorkflowOrchestrator {
       stateStore: this.runtime.stateStore,
       signal,
     });
-    return { primaryReferenceUrl, planStage };
+    return { primaryReferenceUrl, effectiveAssets, planStage };
   }
 
   private async runVideoGeneratePipeline(
@@ -172,7 +223,7 @@ export class WorkflowOrchestrator {
     instruction?: string,
     signal?: AbortSignal,
   ): Promise<WorkflowExecutionResult> {
-    const { primaryReferenceUrl, planStage } = await this.runVideoPreStages(
+    const { primaryReferenceUrl, effectiveAssets, planStage } = await this.runVideoPreStages(
       router,
       payload,
       instruction,
@@ -182,6 +233,7 @@ export class WorkflowOrchestrator {
       segments: planStage.visualPlan.segments,
       aspectRatio: payload.aspectRatio,
       referenceImageUrl: primaryReferenceUrl,
+      sourceAssets: effectiveAssets,
       selectedSegmentImageUrls: payload.selectedSegmentImageUrls,
       generateKeyframes: payload.generateKeyframes,
       enableAudio: payload.enableAudio,
@@ -205,45 +257,21 @@ export class WorkflowOrchestrator {
   ): Promise<WorkflowExecutionResult> {
     if (payload.variantCount <= 1) {
       const single: VideoGenerateJobPayload = {
-        jobType: 'video_generate',
-        workflowId: payload.workflowId,
-        userId: payload.userId,
-        idempotencyKey: payload.idempotencyKey,
-        reservedVideos: payload.reservedVideos,
-        structureMode: payload.structureMode,
-        aspectRatio: payload.aspectRatio,
-        clipDurationSec: payload.clipDurationSec,
-        sourceAssets: payload.sourceAssets,
-        template: payload.template,
-        menuItems: payload.menuItems,
-        copyText: payload.copyText,
-        businessName: payload.businessName,
-        productHighlights: payload.productHighlights,
-        promoHook: payload.promoHook,
-        rescueBlurryPhotos: payload.rescueBlurryPhotos,
-        selectedSegmentImageUrls: {},
-        enableAudio: payload.enableAudio,
-        enableSubtitle: payload.enableSubtitle,
-        subtitleConfig: payload.subtitleConfig,
-        voiceId: payload.voiceId,
-        generateKeyframes: false,
-        bgmUrl: payload.bgmUrl,
-        endingCardText: payload.endingCardText,
+        jobType: 'video_generate', workflowId: payload.workflowId, userId: payload.userId,
+        idempotencyKey: payload.idempotencyKey, reservedVideos: payload.reservedVideos,
+        structureMode: payload.structureMode, aspectRatio: payload.aspectRatio,
+        clipDurationSec: payload.clipDurationSec, segmentCount: payload.segmentCount,
+        sourceAssets: payload.sourceAssets, template: payload.template, menuItems: payload.menuItems,
+        copyText: payload.copyText, businessName: payload.businessName,
+        productHighlights: payload.productHighlights, promoHook: payload.promoHook,
+        rescueBlurryPhotos: payload.rescueBlurryPhotos, selectedSegmentImageUrls: {},
+        enableAudio: payload.enableAudio, enableSubtitle: payload.enableSubtitle,
+        subtitleConfig: payload.subtitleConfig, voiceId: payload.voiceId,
+        generateKeyframes: false, bgmUrl: payload.bgmUrl, endingCardText: payload.endingCardText,
         variationSeed: payload.variantIndex,
       };
-      return this.runVideoGeneratePipeline(
-        router,
-        single,
-        buildFissionNote(payload, payload.variantIndex),
-        signal,
-      );
+      return this.runVideoGeneratePipeline(router, single, buildFissionNote(payload, payload.variantIndex), signal);
     }
-    return runMultiVariantFissionFlow(
-      this.runtime,
-      router,
-      payload,
-      this.shotConcurrency,
-      signal,
-    );
+    return runMultiVariantFissionFlow(this.runtime, router, payload, this.shotConcurrency, signal);
   }
 }

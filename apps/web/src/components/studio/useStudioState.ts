@@ -124,6 +124,7 @@ function useCatalogAndBasicState(saved: StudioSavedDraft | null) {
   const [batchCount, setBatchCount] = useState(1);
   const [enableAudio, setEnableAudio] = useState(saved?.enableAudio ?? true);
   const [enableSubtitle, setEnableSubtitle] = useState(saved?.enableSubtitle ?? true);
+  const [generateKeyframes, setGenerateKeyframes] = useState(saved?.generateKeyframes ?? false);
 
   useEffect(() => {
     if (!liveTemplates.length || !liveGroups.length) return;
@@ -139,6 +140,7 @@ function useCatalogAndBasicState(saved: StudioSavedDraft | null) {
     catalogReady: catalogQuery.isFetched, templates, groups, videoCapabilities, selectedTemplateId, setSelectedTemplateId,
     template, selectedMenuIds, setSelectedMenuIds, assets, setAssets, rescueEnabled, setRescueEnabled,
     business, setBusiness, batchCount, setBatchCount, enableAudio, setEnableAudio, enableSubtitle, setEnableSubtitle,
+    generateKeyframes, setGenerateKeyframes,
   };
 }
 
@@ -176,7 +178,7 @@ export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePref
     templateId: base.selectedTemplateId, selectedMenuIds: base.selectedMenuIds, business: base.business,
     copyText: draft.copyText, copyHook: draft.copyHook, structureMode: draft.structureMode,
     aspectRatio: draft.aspectRatio, clipDurationSec: draft.clipDurationSec, enableAudio: base.enableAudio,
-    enableSubtitle: base.enableSubtitle, voiceProfileId: draft.voiceProfileId, subtitleConfig: draft.subtitleConfig,
+    enableSubtitle: base.enableSubtitle, generateKeyframes: base.generateKeyframes, voiceProfileId: draft.voiceProfileId, subtitleConfig: draft.subtitleConfig,
     bgmUrl: extras.bgmUrl, bgmFileName: extras.bgmFileName, enableEndingCard: extras.enableEndingCard,
     endingCardText: extras.endingCardText, endingCardTouched: extras.endingCardTouched,
   });
@@ -201,7 +203,7 @@ export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePref
 
   const resetDraft = () => {
     clearStudioDraft(userId);
-    base.setBusiness(INITIAL_BUSINESS); base.setAssets([]); base.setBatchCount(1); base.setEnableAudio(true); base.setEnableSubtitle(true);
+    base.setBusiness(INITIAL_BUSINESS); base.setAssets([]); base.setBatchCount(1); base.setEnableAudio(true); base.setEnableSubtitle(true); base.setGenerateKeyframes(false);
     draft.setCopyText(''); draft.setCopyHook(''); draft.setVoiceProfileId(null); draft.setSubtitleConfig(DEFAULT_SUBTITLE_CONFIG);
     draft.setActiveStage('copy'); draft.setSegmentCountHint(null);
     extras.resetExtras(''); draft.resetOutputs();

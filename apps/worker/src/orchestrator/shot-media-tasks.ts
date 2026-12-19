@@ -3,7 +3,12 @@ import { AiHubError, type AiHubRouter, type CapabilityRoutingContext } from '@yu
 import type { AspectRatio, VisualSegment } from '@yusan/shared';
 import type { JobExecutionContext } from '../contracts.js';
 import { detectMediaFormat } from '../media-magic.js';
-import { resolveExternalImageUrl, type MediaPersister } from '../media-persister.js';
+import {
+  resolveExternalImageUrl,
+  resolveExternalImageUrlList,
+  type MediaPersister,
+} from '../media-persister.js';
+import { isAuxiliaryChannelUnavailable } from './error-mapper.js';
 import type { WorkflowStateStore } from './types.js';
 
 export interface SegmentMediaTaskContext {
@@ -11,6 +16,8 @@ export interface SegmentMediaTaskContext {
   segment: VisualSegment;
   aspectRatio: AspectRatio;
   referenceImageUrl?: string;
+  endImageUrl?: string;
+  referenceImageUrls?: readonly string[];
   enableAudio: boolean;
   voiceId?: string;
   router: AiHubRouter;
@@ -44,12 +51,13 @@ export async function generateSegmentKeyframe(
   routingCtx: CapabilityRoutingContext,
 ): Promise<string> {
   const prompt = input.segment.imagePrompt || input.segment.visualPrompt;
-  const resolvedRefUrl = await resolveExternalImageUrl(input.referenceImageUrl, input.mediaPersister, input.signal);
+  const uid = input.context.userId;
+  const resolvedRefUrl = await resolveExternalImageUrl(input.referenceImageUrl, input.mediaPersister, input.signal, uid);
+  const rawList = resolvedRefUrl ? [resolvedRefUrl, ...(input.referenceImageUrls ?? [])] : input.referenceImageUrls;
+  const resolvedRefList = await resolveExternalImageUrlList(rawList, input.mediaPersister, input.signal, uid);
   const res = await input.router.generateImage(routingCtx, {
-    prompt,
-    aspectRatio: input.aspectRatio,
-    referenceImageUrl: resolvedRefUrl,
-    count: 1,
+    prompt, aspectRatio: input.aspectRatio,
+    referenceImageUrl: resolvedRefUrl ?? resolvedRefList?.[0], referenceImageUrls: resolvedRefList, count: 1,
   });
   const first = res.data.images[0];
   if (!first) {
@@ -58,23 +66,13 @@ export async function generateSegmentKeyframe(
   const persisted = first.base64
     ? await persistKeyframeBuffer(input, first.base64, first.mimeType)
     : await input.mediaPersister.persistFromUrl({
-        sourceUrl: first.url ?? '',
-        userId: input.context.userId,
-        workflowId: input.context.workflowId,
-        fallbackExtension: 'png',
-        signal: input.signal,
+        sourceUrl: first.url ?? '', userId: uid, workflowId: input.context.workflowId,
+        fallbackExtension: 'png', signal: input.signal,
       });
   await input.stateStore.recordJob({
-    workflowId: input.context.workflowId,
-    segmentIndex: input.segment.segmentIndex,
-    kind: 'IMAGE',
-    status: 'COMPLETED',
-    progress: 100,
-    channelId: res.channelId,
-    modelUsed: res.model,
-    promptFinal: prompt,
-    resultUrl: persisted.publicUrl,
-    durationMs: res.latencyMs,
+    workflowId: input.context.workflowId, segmentIndex: input.segment.segmentIndex, kind: 'IMAGE',
+    status: 'COMPLETED', progress: 100, channelId: res.channelId, modelUsed: res.model,
+    promptFinal: prompt, resultUrl: persisted.publicUrl, durationMs: res.latencyMs,
   });
   return persisted.publicUrl;
 }
@@ -116,15 +114,16 @@ export async function synthesizeSegmentAudio(
   routingCtx: CapabilityRoutingContext,
 ): Promise<string | null> {
   const text = input.segment.narration.trim();
-  if (!input.enableAudio || text.length === 0) {
-    return null;
+  if (!input.enableAudio || text.length === 0) return null;
+  let audioRes;
+  try {
+    audioRes = await input.router.synthesizeAudio(routingCtx, {
+      text, voice: input.voiceId, format: 'mp3', language: 'zh-CN',
+    });
+  } catch (error) {
+    if (isAuxiliaryChannelUnavailable(error)) return null;
+    throw error;
   }
-  const audioRes = await input.router.synthesizeAudio(routingCtx, {
-    text,
-    voice: input.voiceId,
-    format: 'mp3',
-    language: 'zh-CN',
-  });
   const persisted = audioRes.data.audioBase64
     ? await input.mediaPersister.persistBuffer({
         buffer: Buffer.from(audioRes.data.audioBase64, 'base64'),
@@ -141,16 +140,9 @@ export async function synthesizeSegmentAudio(
         signal: input.signal,
       });
   await input.stateStore.recordJob({
-    workflowId: input.context.workflowId,
-    segmentIndex: input.segment.segmentIndex,
-    kind: 'AUDIO',
-    status: 'COMPLETED',
-    progress: 100,
-    channelId: audioRes.channelId,
-    modelUsed: audioRes.model,
-    promptFinal: text,
-    resultUrl: persisted.publicUrl,
-    durationMs: audioRes.latencyMs,
+    workflowId: input.context.workflowId, segmentIndex: input.segment.segmentIndex, kind: 'AUDIO',
+    status: 'COMPLETED', progress: 100, channelId: audioRes.channelId, modelUsed: audioRes.model,
+    promptFinal: text, resultUrl: persisted.publicUrl, durationMs: audioRes.latencyMs,
   });
   return persisted.publicUrl;
 }

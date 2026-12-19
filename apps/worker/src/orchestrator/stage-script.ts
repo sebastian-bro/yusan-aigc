@@ -14,6 +14,7 @@ import {
   type VlmImageTags,
 } from '@yusan/shared';
 import type { CompilableTemplateInput, JobExecutionContext } from '../contracts.js';
+import { isAuxiliaryChannelUnavailable } from './error-mapper.js';
 import { buildRoutingContext, type WorkflowStateStore } from './types.js';
 
 export interface ScriptStageInput {
@@ -23,6 +24,7 @@ export interface ScriptStageInput {
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
+  segmentCount?: number;
   copyText?: string;
   userIdea?: string;
   businessName?: string;
@@ -151,6 +153,7 @@ function compileBaseDraftAndPlan(input: ScriptStageInput) {
     structureMode: input.structureMode,
     aspectRatio: input.aspectRatio,
     clipDurationSec: input.clipDurationSec,
+    segmentCount: input.segmentCount,
     template: input.template,
     menuItems: input.menuItems,
     businessName: input.businessName,
@@ -164,42 +167,64 @@ function compileBaseDraftAndPlan(input: ScriptStageInput) {
   return { draft, resolvedCopy, bundle };
 }
 
+async function refinePlanWithLlm(
+  input: ScriptStageInput,
+  resolvedCopy: string,
+  draftTraffic: TrafficPack,
+  bundle: ReturnType<typeof compileVisualPlanFromCopy>,
+): Promise<ScriptStageResult> {
+  const userPrompt = buildPlanUserPrompt(bundle.directorPrompt, bundle.visualPlan);
+  try {
+    const completed = await input.router.completeText(buildRoutingContext({ signal: input.signal }), {
+      messages: [
+        { role: 'system', content: bundle.systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      responseFormat: 'json',
+      temperature: 0.7,
+    });
+    const json = parseJsonObject(completed.data.content, completed.data.parsedJson);
+    const visualPlan = mergeVisualPlan(bundle.visualPlan, json);
+    const trafficPack = input.existingTrafficPack ?? mergeTrafficPack(json, draftTraffic);
+    await input.stateStore.recordJob({
+      workflowId: input.context.workflowId,
+      segmentIndex: null,
+      kind: 'LLM',
+      status: 'COMPLETED',
+      progress: 100,
+      channelId: completed.channelId,
+      modelUsed: completed.model,
+      promptFinal: userPrompt,
+      durationMs: completed.latencyMs,
+    });
+    await input.stateStore.saveVisualPlan(input.context.workflowId, resolvedCopy, visualPlan, trafficPack);
+    return { copyText: resolvedCopy, visualPlan, trafficPack };
+  } catch (error) {
+    if (!isAuxiliaryChannelUnavailable(error)) {
+      throw error;
+    }
+    const trafficPack = input.existingTrafficPack ?? draftTraffic;
+    await input.stateStore.saveVisualPlan(input.context.workflowId, resolvedCopy, bundle.visualPlan, trafficPack);
+    return { copyText: resolvedCopy, visualPlan: bundle.visualPlan, trafficPack };
+  }
+}
+
 export async function runScriptStage(input: ScriptStageInput): Promise<ScriptStageResult> {
   const { draft, resolvedCopy, bundle } = compileBaseDraftAndPlan(input);
   if (input.confirmedSegments && input.confirmedSegments.length > 0) {
-    const totalDurationSec = input.confirmedSegments.reduce((sum, seg) => sum + seg.durationSec, 0);
+    const normalizedSegments =
+      input.structureMode === 'SINGLE_CLIP'
+        ? [{ ...input.confirmedSegments[0]!, segmentIndex: 1 }]
+        : [...input.confirmedSegments];
+    const totalDurationSec = normalizedSegments.reduce((sum, seg) => sum + seg.durationSec, 0);
     const visualPlan = VisualPlanSchema.parse({
       ...bundle.visualPlan,
       totalDurationSec,
-      segments: [...input.confirmedSegments],
+      segments: normalizedSegments,
     });
     const trafficPack = input.existingTrafficPack ?? draft.trafficPack;
     await input.stateStore.saveVisualPlan(input.context.workflowId, resolvedCopy, visualPlan, trafficPack);
     return { copyText: resolvedCopy, visualPlan, trafficPack };
   }
-  const userPrompt = buildPlanUserPrompt(bundle.directorPrompt, bundle.visualPlan);
-  const completed = await input.router.completeText(buildRoutingContext({ signal: input.signal }), {
-    messages: [
-      { role: 'system', content: bundle.systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    responseFormat: 'json',
-    temperature: 0.7,
-  });
-  const json = parseJsonObject(completed.data.content, completed.data.parsedJson);
-  const visualPlan = mergeVisualPlan(bundle.visualPlan, json);
-  const trafficPack = input.existingTrafficPack ?? mergeTrafficPack(json, draft.trafficPack);
-  await input.stateStore.recordJob({
-    workflowId: input.context.workflowId,
-    segmentIndex: null,
-    kind: 'LLM',
-    status: 'COMPLETED',
-    progress: 100,
-    channelId: completed.channelId,
-    modelUsed: completed.model,
-    promptFinal: userPrompt,
-    durationMs: completed.latencyMs,
-  });
-  await input.stateStore.saveVisualPlan(input.context.workflowId, resolvedCopy, visualPlan, trafficPack);
-  return { copyText: resolvedCopy, visualPlan, trafficPack };
+  return refinePlanWithLlm(input, resolvedCopy, draft.trafficPack, bundle);
 }

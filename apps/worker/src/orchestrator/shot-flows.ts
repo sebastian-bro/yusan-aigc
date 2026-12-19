@@ -14,6 +14,7 @@ import type {
   SelectedSegmentImageMap,
   ShotRefineJobPayload,
   ShotRerollJobPayload,
+  SourceAssetInput,
 } from '../contracts.js';
 import {
   finalizePostProdAndCommit,
@@ -27,6 +28,7 @@ export interface ExecuteSegmentsParams {
   segments: readonly VisualSegment[];
   aspectRatio: AspectRatio;
   referenceImageUrl?: string;
+  sourceAssets?: readonly SourceAssetInput[];
   selectedSegmentImageUrls?: SelectedSegmentImageMap;
   generateKeyframes: boolean;
   enableAudio: boolean;
@@ -54,6 +56,7 @@ export async function executeSegmentsAndFinish(
     segments: params.segments,
     aspectRatio: params.aspectRatio,
     referenceImageUrl: params.referenceImageUrl,
+    sourceAssets: params.sourceAssets,
     selectedSegmentImageUrls: params.selectedSegmentImageUrls,
     generateKeyframes: params.generateKeyframes,
     enableAudio: params.enableAudio,
@@ -147,6 +150,8 @@ export async function runShotRefineFlow(
     segment: refinedSegment,
     aspectRatio: payload.aspectRatio,
     referenceImageUrl: payload.referenceImageUrl,
+    endImageUrl: payload.originalSegment.endImageUrl ?? undefined,
+    referenceImageUrls: payload.originalSegment.referenceImageUrls,
     negativePrompt,
     generateKeyframe: payload.generateKeyframe,
     enableAudio: payload.enableAudio,
@@ -187,6 +192,8 @@ export async function runShotRerollFlow(
     segment: segmentToRun,
     aspectRatio: payload.aspectRatio,
     referenceImageUrl: payload.referenceImageUrl,
+    endImageUrl: payload.segment.endImageUrl ?? undefined,
+    referenceImageUrls: payload.segment.referenceImageUrls,
     generateKeyframe: false,
     enableAudio: payload.enableAudio,
     voiceId: payload.voiceId,

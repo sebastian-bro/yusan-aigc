@@ -1,4 +1,5 @@
 // Pure deterministic compilers for Copy-First drafting, dynamic VisualPlan splitting, and multi-box refine.
+import { estimateVisualSegmentCount } from '../billing.js';
 import type {
   AnnotationActionPreset,
   AspectRatio,
@@ -92,24 +93,6 @@ const IMAGE_PRESERVATION =
 const VIDEO_PRESERVATION =
   '严格锁定框选区域以外的全部画面构图、主体形态、人物/商品身份与时间连贯性，不得发生偏移或闪烁。';
 
-function resolveSegmentCount(
-  copyText: string,
-  structureMode: VideoStructureMode,
-  requested?: number,
-): number {
-  if (structureMode === 'SINGLE_CLIP') {
-    return 1;
-  }
-  if (requested !== undefined) {
-    return Math.max(1, Math.min(8, requested));
-  }
-  const len = copyText.trim().length;
-  if (len <= 45) {
-    return 2;
-  }
-  return len <= 115 ? 3 : 4;
-}
-
 function buildVisualSegmentItem(
   narration: string,
   idx: number,
@@ -149,6 +132,7 @@ function buildVisualSegmentItem(
     imagePrompt,
     boundAssetId: assetIds.length > 0 ? (assetIds[idx % assetIds.length] ?? null) : null,
     selectedImageUrl: null,
+    endImageUrl: null,
   };
 }
 
@@ -161,7 +145,12 @@ export function compileVisualPlanFromCopy(
   const visualAnchor = buildVisualAnchor(input.vlmTags);
   const styleText = grouped.VISUAL_STYLE.map((item) => item.promptFragment).join('，');
   const cameraFragments = grouped.CAMERA_ACTION.map((item) => item.promptFragment);
-  const count = resolveSegmentCount(input.copyText, input.structureMode, input.segmentCount);
+  const count = estimateVisualSegmentCount(
+    input.copyText,
+    input.structureMode,
+    input.segmentCount,
+    input.sourceAssetIds?.length,
+  );
   const buckets = splitCopyIntoBuckets(input.copyText, count);
   const segments = buckets.map((narration, idx) =>
     buildVisualSegmentItem(

@@ -1,6 +1,6 @@
 // Real production runtime tests for per-user AI voice cloning, WAV previews, tenant isolation, and upload guards.
 import { describe, expect, it } from 'vitest';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import { buildPlayableDemoWavBuffer } from '../src/lib/wav-util.js';
 import {
   createAndLoginUser,

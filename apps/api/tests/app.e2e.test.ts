@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PURGE_CONFIRM_PHRASES } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import {
   createAndLoginUser,
   createTestRuntime,
@@ -114,16 +114,18 @@ describe('Real Production API E2E (SQLite WAL + Local Disk + Real buildApp)', ()
         payload: {
           workflowId: wfId, templateId: initCatalog.templates[0]!.id,
           structureMode: 'MULTI_SEGMENT', aspectRatio: '9:16', clipDurationSec: 5,
+          confirmedSegments: planRes.json().data.visualPlan.segments,
           sourceAssetIds: [asset.id], batchCount: 1, idempotencyKey: 'real-e2e-vid-001',
         },
       });
       expect(videoRes.statusCode).toBe(201);
       const createdId = videoRes.json().data[0].id as string;
       expect(createdId).toBe(wfId);
+      expect(videoRes.json().data[0].videoCostCount).toBe(2);
 
       const meFrozen = await rt.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: merchant.headers });
-      expect(meFrozen.json().data.videoQuotaRemaining).toBe(29);
-      expect(meFrozen.json().data.videoQuotaFrozen).toBe(1);
+      expect(meFrozen.json().data.videoQuotaRemaining).toBe(28);
+      expect(meFrozen.json().data.videoQuotaFrozen).toBe(2);
 
       const cancelRes = await rt.app.inject({
         method: 'POST', url: `/api/v1/workflows/${createdId}/cancel`, headers: merchant.headers,

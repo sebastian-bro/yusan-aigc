@@ -12,6 +12,7 @@ import type {
 import { probeEndpoint, requestJson } from './http.js';
 import { parseImageAssets, runOpenAiLlm, runOpenAiVlm } from './openai-compat.js';
 import {
+  collectUniqueImageUrls,
   isRecord,
   mapAspectRatioToSize,
   normalizeVideoStatus,
@@ -112,8 +113,10 @@ async function generateMuseImage(
     n: request.count ?? 1,
     size: request.size ?? mapAspectRatioToSize(request.aspectRatio),
   };
+  const refs = collectUniqueImageUrls(request.referenceImageUrl, request.referenceImageUrls);
   if (request.negativePrompt !== undefined) body.negative_prompt = request.negativePrompt;
-  if (request.referenceImageUrl !== undefined) body.image_url = request.referenceImageUrl;
+  if (refs[0] !== undefined) body.image_url = refs[0];
+  if (refs.length > 1) body.reference_image_urls = refs;
   if (request.maskImageUrl !== undefined) body.mask_url = request.maskImageUrl;
   if (request.editStrength !== undefined) body.strength = request.editStrength;
   const payload = await requestJson({
@@ -144,6 +147,8 @@ function buildMuseVideoBody(channel: ChannelConfig, request: VideoSubmitRequest)
   if (request.negativePrompt !== undefined) body.negative_prompt = request.negativePrompt;
   if (request.imageUrl !== undefined) body.image_url = request.imageUrl;
   if (request.endImageUrl !== undefined) body.end_image_url = request.endImageUrl;
+  const refs = collectUniqueImageUrls(undefined, request.referenceImageUrls);
+  if (refs.length > 0) body.reference_image_urls = refs;
   if (request.aspectRatio !== undefined) body.aspect_ratio = request.aspectRatio;
   if (request.durationSeconds !== undefined) body.duration = request.durationSeconds;
   if (request.resolution !== undefined) body.resolution = request.resolution;

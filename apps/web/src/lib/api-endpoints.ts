@@ -2,11 +2,13 @@
 import type {
   Asset,
   AuthSession,
+  BindSegmentImageInput,
   BuildVisualPlanInput,
   ChangePasswordInput,
   GenerateCopyInput,
   GenerateImagesInput,
   GenerateVideoInput,
+  ImportImageUrlsInput,
   InitSetupInput,
   LoginInput,
   MenuCatalogResponse,
@@ -56,11 +58,10 @@ export const assetApi = {
     if (roleTag) formData.append('roleTag', roleTag);
     return apiUpload<Asset>('/v1/assets/upload', formData);
   },
-  loadDemoPack: (templateSlug?: string) =>
-    apiRequest<Asset[]>('/v1/assets/demo-pack', {
-      method: 'POST',
-      body: templateSlug ? { templateSlug } : {},
-    }),
+  importUrls: (input: ImportImageUrlsInput) =>
+    apiRequest<Asset[]>('/v1/assets/import-urls', { method: 'POST', body: input }),
+  updateRoleTag: (id: string, roleTag: string) =>
+    apiRequest<Asset>(`/v1/assets/${id}`, { method: 'PATCH', body: { roleTag } }),
   remove: (id: string) => apiRequest<{ deleted: boolean }>(`/v1/assets/${id}`, { method: 'DELETE' }),
 };
 
@@ -102,6 +103,11 @@ export const workflowApi = {
   selectImage: (workflowId: string, imageId: string) =>
     apiRequest<WorkflowDetail>(`/v1/workflows/${workflowId}/images/${imageId}/select`, {
       method: 'PATCH',
+    }),
+  bindSegmentImage: (workflowId: string, input: BindSegmentImageInput) =>
+    apiRequest<WorkflowDetail>(`/v1/workflows/${workflowId}/images/bind`, {
+      method: 'PATCH',
+      body: input,
     }),
   generateVideo: (input: GenerateVideoInput) =>
     apiRequest<WorkflowDetail[]>('/v1/workflows/video', { method: 'POST', body: input }),

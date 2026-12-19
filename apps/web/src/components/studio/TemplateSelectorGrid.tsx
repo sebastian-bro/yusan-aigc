@@ -49,7 +49,9 @@ function TemplateCard({ tpl, active, onSelect }: { tpl: VideoTemplate; active: b
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-1.5">
           <Badge tone={active ? 'primary' : 'neutral'}>{TEMPLATE_CATEGORY_ZH[tpl.category]}</Badge>
-          <span className="text-[11px] font-semibold text-primary">消耗 {tpl.videoCostCount} 次</span>
+          <span className="text-[11px] font-semibold text-primary">
+            {tpl.suggestedStructureMode === 'MULTI_SEGMENT' ? '多段 · 按段计次' : `单条 · ${tpl.videoCostCount} 次/段`}
+          </span>
         </div>
         <div className="text-xs font-bold text-text-primary line-clamp-1">{tpl.name}</div>
         <p className="text-[11px] text-text-muted leading-snug line-clamp-2">{tpl.tagline}</p>

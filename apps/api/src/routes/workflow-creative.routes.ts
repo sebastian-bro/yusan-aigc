@@ -25,7 +25,11 @@ import {
 import { toInputJson } from '../lib/prisma.js';
 import { parseBody, requireAuthenticatedUser } from '../plugins/auth-guard.js';
 import { polishExistingVisualSegments } from '../services/creative.service.js';
-import { buildWorkflowShotsFromSegments } from './workflow-queue-builder.js';
+import { validateSegmentsMediaAndAssets } from './workflow-images-helpers.js';
+import {
+  buildWorkflowShotsFromSegments,
+  orderAssetsByIds,
+} from './workflow-queue-builder.js';
 
 const IdParamsSchema = z.object({ id: z.string().min(1) });
 const StringArraySchema = z.array(z.string());
@@ -46,7 +50,8 @@ const FALLBACK_TEMPLATE: CompilableTemplate = {
 async function loadAssets(services: AppServices, userId: string, rawIds: unknown) {
   const parsed = StringArraySchema.safeParse(rawIds);
   if (!parsed.success || parsed.data.length === 0) return [];
-  return services.prisma.mediaAsset.findMany({ where: { id: { in: parsed.data }, userId } });
+  const rows = await services.prisma.mediaAsset.findMany({ where: { id: { in: parsed.data }, userId } });
+  return orderAssetsByIds(rows, parsed.data);
 }
 
 async function resolveDefaultVideoSpec(services: AppServices) {
@@ -68,8 +73,10 @@ async function prepareCopyDraft(services: AppServices, userId: string, body: Gen
       ? services.prisma.mediaAsset.findMany({ where: { id: { in: body.sourceAssetIds }, userId } })
       : Promise.resolve([]),
   ]);
+  const orderedAssets = orderAssetsByIds(assets, body.sourceAssetIds);
   const tplDto = mapVideoTemplateDto(templateRow);
-  const vlm = VlmImageTagsSchema.safeParse(assets[0]?.vlmTags);
+  const vlm = VlmImageTagsSchema.safeParse(orderedAssets[0]?.vlmTags);
+  const compilerMode = body.mode === 'SAVE_DRAFT' ? 'GENERATE' : body.mode;
   const draft = compileCopyDraft({
     template: tplDto,
     menuItems: menuRows.map(mapMenuItemDto),
@@ -78,11 +85,18 @@ async function prepareCopyDraft(services: AppServices, userId: string, body: Gen
     productHighlights: body.productHighlights,
     promoHook: body.promoHook,
     vlmTags: vlm.success ? vlm.data : null,
-    mode: body.mode,
+    mode: compilerMode,
   });
-  const enhanced = await services.creative.enhanceCopyDraft(draft, body.mode);
+  const enhanced =
+    body.mode === 'SAVE_DRAFT'
+      ? {
+          copyText: body.userIdea?.trim() || draft.copyText,
+          copyHook: draft.copyHook,
+          trafficPack: draft.trafficPack,
+        }
+      : await services.creative.enhanceCopyDraft(draft, body.mode);
   const title = body.businessName ? `${body.businessName} · ${tplDto.name}` : tplDto.name;
-  return { tplDto, assets, enhanced, title, vlmTags: vlm.success ? vlm.data : null };
+  return { tplDto, assets: orderedAssets, enhanced, title, vlmTags: vlm.success ? vlm.data : null };
 }
 
 async function handleGenerateCopy(services: AppServices, request: FastifyRequest, reply: FastifyReply) {
@@ -201,21 +215,29 @@ async function handleBuildVisualPlan(services: AppServices, request: FastifyRequ
   const body = parseBody(BuildVisualPlanInputSchema, request.body);
   const wf = await services.prisma.workflow.findFirst({ where: { id, userId: user.id } });
   if (!wf) throw new AppError('WORKFLOW_NOT_FOUND');
-  const [visualPlan, assets] = await Promise.all([
-    computeVisualPlanForWorkflow(services, wf, body),
-    loadAssets(services, user.id, wf.sourceAssetIds),
-  ]);
+  if (!DRAFT_STATUSES.has(wf.status)) {
+    throw new AppError('WORKFLOW_INVALID_STATE', '仅支持对未提交生成的草稿作品调整画面规划。');
+  }
+  if (body.polishExistingSegments?.length) {
+    await validateSegmentsMediaAndAssets(services, user.id, body.polishExistingSegments);
+  }
+  const assets = await loadAssets(services, user.id, body.sourceAssetIds ?? wf.sourceAssetIds);
+  const ownedAssetIds = assets.map((a) => a.id);
+  const wfWithAssets = { ...wf, sourceAssetIds: ownedAssetIds };
+  const visualPlan = await computeVisualPlanForWorkflow(services, wfWithAssets, body);
   const updated = await services.prisma.workflow.update({
     where: { id: wf.id },
     data: {
       copyText: body.copyText,
+      ...(body.sourceAssetIds !== undefined ? { sourceAssetIds: toInputJson(ownedAssetIds) } : {}),
+      coverUrl: wf.coverUrl ?? assets[0]?.publicUrl ?? null,
       structureMode: visualPlan.structureMode,
       aspectRatio: visualPlan.aspectRatio,
       clipDurationSec: visualPlan.clipDurationSec,
       targetDurationSec: visualPlan.totalDurationSec,
       visualPlan: toInputJson(visualPlan),
       shots: toInputJson(buildWorkflowShotsFromSegments(visualPlan.segments)),
-      status: DRAFT_STATUSES.has(wf.status) ? 'VISUAL_READY' : wf.status,
+      status: 'VISUAL_READY',
       progress: Math.max(wf.progress, 30),
     },
     include: { jobs: true },

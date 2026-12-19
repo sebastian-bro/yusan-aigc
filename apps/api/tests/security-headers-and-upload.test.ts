@@ -1,7 +1,7 @@
 // Real production runtime tests for security headers, v0.1.0 public projections, no-SVG uploads, and setup wizard.
 import { APP_VERSION, DB_SCHEMA_VERSION, DEFAULT_SITE_NAME } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import { setActiveRuntimePort } from '../src/plugins/csrf-guard.js';
 import { createTestRuntime, setupAdminSession } from './helpers/real-runtime.js';
 

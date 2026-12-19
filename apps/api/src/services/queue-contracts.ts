@@ -127,6 +127,7 @@ export interface ViralFissionQueuePayload extends QueueExecutionContext {
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
+  segmentCount?: number;
   sourceAssets: QueueSourceAssetInput[];
   template: QueueTemplateInput;
   menuItems: MenuItem[];

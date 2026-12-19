@@ -1,7 +1,7 @@
 // Multi-variant viral fission execution and partial-failure video-quota settlement flow.
 import type { AiHubRouter } from '@yusan/ai-hub';
-import type { VideoGenerateJobPayload, ViralFissionJobPayload } from '../contracts.js';
-import { classifyWorkerError } from './error-mapper.js';
+import type { SourceAssetInput, VideoGenerateJobPayload, ViralFissionJobPayload } from '../contracts.js';
+import { classifyWorkerError, isAuxiliaryChannelUnavailable } from './error-mapper.js';
 import {
   buildFissionNote,
   composeWorkflowMedia,
@@ -24,10 +24,11 @@ function buildVariantPayload(
     workflowId: variantWorkflowId,
     userId: payload.userId,
     idempotencyKey: `${payload.idempotencyKey}-v${variantNumber}`,
-    reservedVideos: 1,
+    reservedVideos: Math.max(1, Math.floor(payload.reservedVideos / Math.max(1, payload.variantCount))),
     structureMode: payload.structureMode,
     aspectRatio: payload.aspectRatio,
     clipDurationSec: payload.clipDurationSec,
+    segmentCount: payload.segmentCount,
     sourceAssets: payload.sourceAssets,
     template: payload.template,
     menuItems: payload.menuItems,
@@ -48,6 +49,51 @@ function buildVariantPayload(
   };
 }
 
+function applyRescuedAsset(
+  assets: readonly SourceAssetInput[],
+  primaryAssetId: string | undefined,
+  rescuedUrl: string | undefined,
+): SourceAssetInput[] {
+  if (!primaryAssetId || !rescuedUrl) return [...assets];
+  return assets.map((a) => (a.id === primaryAssetId ? { ...a, publicUrl: rescuedUrl } : a));
+}
+
+async function runOptionalVariantVlm(
+  rt: OrchestratorRuntime,
+  router: AiHubRouter,
+  variantPayload: VideoGenerateJobPayload,
+  signal?: AbortSignal,
+) {
+  if (variantPayload.sourceAssets.length === 0) {
+    return { primaryReferenceUrl: undefined, vlmTags: null, effectiveAssets: variantPayload.sourceAssets };
+  }
+  const firstImage = variantPayload.sourceAssets.find((a) => a.kind === 'IMAGE') ?? variantPayload.sourceAssets[0];
+  try {
+    const vlm = await runVlmStage({
+      context: variantPayload,
+      sourceAssets: variantPayload.sourceAssets,
+      aspectRatio: variantPayload.aspectRatio,
+      rescueBlurryPhotos: variantPayload.rescueBlurryPhotos,
+      businessName: variantPayload.businessName,
+      router,
+      mediaPersister: rt.mediaPersister,
+      stateStore: rt.stateStore,
+      signal,
+    });
+    const effectiveAssets = applyRescuedAsset(
+      variantPayload.sourceAssets,
+      vlm.primaryAssetId,
+      vlm.rescuedAssetUrls[0],
+    );
+    return { primaryReferenceUrl: vlm.primaryReferenceUrl, vlmTags: vlm.vlmTags, effectiveAssets };
+  } catch (error) {
+    if (isAuxiliaryChannelUnavailable(error)) {
+      return { primaryReferenceUrl: firstImage?.publicUrl, vlmTags: null, effectiveAssets: variantPayload.sourceAssets };
+    }
+    throw error;
+  }
+}
+
 async function prepareVariantVlmAndPlan(
   rt: OrchestratorRuntime,
   router: AiHubRouter,
@@ -55,20 +101,9 @@ async function prepareVariantVlmAndPlan(
   instruction: string,
   signal?: AbortSignal,
 ) {
-  const vlm =
-    variantPayload.sourceAssets.length > 0
-      ? await runVlmStage({
-          context: variantPayload,
-          sourceAssets: variantPayload.sourceAssets,
-          aspectRatio: variantPayload.aspectRatio,
-          rescueBlurryPhotos: variantPayload.rescueBlurryPhotos,
-          businessName: variantPayload.businessName,
-          router,
-          mediaPersister: rt.mediaPersister,
-          stateStore: rt.stateStore,
-          signal,
-        })
-      : null;
+  const { primaryReferenceUrl, vlmTags, effectiveAssets } = await runOptionalVariantVlm(
+    rt, router, variantPayload, signal,
+  );
   const planStage = await runScriptStage({
     context: variantPayload,
     template: variantPayload.template,
@@ -76,19 +111,20 @@ async function prepareVariantVlmAndPlan(
     structureMode: variantPayload.structureMode,
     aspectRatio: variantPayload.aspectRatio,
     clipDurationSec: variantPayload.clipDurationSec,
+    segmentCount: variantPayload.segmentCount,
     copyText: variantPayload.copyText,
     businessName: variantPayload.businessName,
     productHighlights: variantPayload.productHighlights,
     promoHook: variantPayload.promoHook,
     instruction,
-    sourceAssetIds: variantPayload.sourceAssets.map((a) => a.id),
-    vlmTags: vlm?.vlmTags,
+    sourceAssetIds: effectiveAssets.map((a) => a.id),
+    vlmTags,
     variationSeed: variantPayload.variationSeed,
     router,
     stateStore: rt.stateStore,
     signal,
   });
-  return { primaryReferenceUrl: vlm?.primaryReferenceUrl, planStage };
+  return { primaryReferenceUrl, effectiveAssets, planStage };
 }
 
 function buildFailedVariant(
@@ -109,7 +145,7 @@ async function executeVariantStages(
   concurrency: number,
   signal?: AbortSignal,
 ): Promise<FissionVariantOutcome> {
-  const { primaryReferenceUrl, planStage } = await prepareVariantVlmAndPlan(
+  const { primaryReferenceUrl, effectiveAssets, planStage } = await prepareVariantVlmAndPlan(
     rt, router, variantPayload, instruction, signal,
   );
   const stageRes = await runSegmentsStage({
@@ -117,6 +153,7 @@ async function executeVariantStages(
     segments: planStage.visualPlan.segments,
     aspectRatio: variantPayload.aspectRatio,
     referenceImageUrl: primaryReferenceUrl,
+    sourceAssets: effectiveAssets,
     generateKeyframes: variantPayload.generateKeyframes,
     enableAudio: variantPayload.enableAudio,
     voiceId: resolveEffectiveVoiceId(variantPayload.voiceId, variantPayload.menuItems),

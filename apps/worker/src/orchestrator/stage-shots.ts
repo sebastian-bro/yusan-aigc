@@ -1,10 +1,22 @@
 // Dynamic segment execution stage supporting SINGLE_CLIP and MULTI_SEGMENT with selected keyframes.
 import type { AiHubRouter, CapabilityRoutingContext } from '@yusan/ai-hub';
 import type { AspectRatio, VisualSegment } from '@yusan/shared';
-import type { JobExecutionContext, SelectedSegmentImageMap } from '../contracts.js';
-import { resolveExternalImageUrl, type MediaPersister } from '../media-persister.js';
+import type {
+  JobExecutionContext,
+  SelectedSegmentImageMap,
+  SourceAssetInput,
+} from '../contracts.js';
+import {
+  resolveExternalImageUrl,
+  resolveExternalImageUrlList,
+  type MediaPersister,
+} from '../media-persister.js';
 import type { ProgressPublisher } from '../progress-bus.js';
-import { classifyWorkerError, type ClassifiedWorkerError } from './error-mapper.js';
+import {
+  classifyWorkerError,
+  isAuxiliaryChannelUnavailable,
+  type ClassifiedWorkerError,
+} from './error-mapper.js';
 import {
   generateSegmentKeyframe,
   pollUntilVideoReady,
@@ -21,6 +33,8 @@ export interface SingleSegmentRunInput {
   segment: VisualSegment;
   aspectRatio: AspectRatio;
   referenceImageUrl?: string;
+  endImageUrl?: string;
+  referenceImageUrls?: readonly string[];
   selectedKeyframeUrl?: string;
   negativePrompt?: string;
   generateKeyframe: boolean;
@@ -52,6 +66,7 @@ export interface SegmentsStageInput {
   segments: readonly VisualSegment[];
   aspectRatio: AspectRatio;
   referenceImageUrl?: string;
+  sourceAssets?: readonly SourceAssetInput[];
   selectedSegmentImageUrls?: SelectedSegmentImageMap;
   generateKeyframes: boolean;
   enableAudio: boolean;
@@ -80,11 +95,16 @@ async function generateAndPersistSegmentVideo(
 ): Promise<string> {
   const startedAt = input.now();
   const videoPrompt = `${input.segment.visualPrompt}。运镜：${input.segment.cameraHint}`;
-  const resolvedImageUrl = await resolveExternalImageUrl(imageUrl, input.mediaPersister, input.signal);
+  const uid = input.context.userId;
+  const resolvedImageUrl = await resolveExternalImageUrl(imageUrl, input.mediaPersister, input.signal, uid);
+  const resolvedEndImageUrl = await resolveExternalImageUrl(input.endImageUrl, input.mediaPersister, input.signal, uid);
+  const resolvedRefUrls = await resolveExternalImageUrlList(input.referenceImageUrls, input.mediaPersister, input.signal, uid);
   const submitted = await input.router.submitVideo(routingCtx, {
     prompt: videoPrompt,
     negativePrompt: input.negativePrompt || undefined,
     imageUrl: resolvedImageUrl,
+    endImageUrl: resolvedEndImageUrl,
+    referenceImageUrls: resolvedRefUrls,
     aspectRatio: input.aspectRatio,
     durationSeconds: input.segment.durationSec,
     seed: input.seed,
@@ -121,8 +141,15 @@ async function executeSegmentBody(input: SingleSegmentRunInput): Promise<Persist
   let imageUrl = input.selectedKeyframeUrl ?? input.referenceImageUrl;
   let keyframeUrl = input.selectedKeyframeUrl;
   if (!keyframeUrl && input.generateKeyframe) {
-    keyframeUrl = await generateSegmentKeyframe(input, routingCtx);
-    imageUrl = keyframeUrl;
+    try {
+      keyframeUrl = await generateSegmentKeyframe(input, routingCtx);
+      imageUrl = keyframeUrl;
+    } catch (error) {
+      if (!isAuxiliaryChannelUnavailable(error)) {
+        throw error;
+      }
+      keyframeUrl = undefined;
+    }
   }
   const videoUrl = await generateAndPersistSegmentVideo(input, routingCtx, imageUrl);
   const audioUrl = (await synthesizeSegmentAudio(input, routingCtx)) ?? undefined;
@@ -183,26 +210,55 @@ async function collectBatchOutcomes(
   }
 }
 
+function resolveSegmentBinding(
+  segment: VisualSegment,
+  imageAssets: readonly SourceAssetInput[],
+  input: SegmentsStageInput,
+) {
+  const selectedKeyframeUrl =
+    input.selectedSegmentImageUrls?.[String(segment.segmentIndex)] ??
+    segment.selectedImageUrl ??
+    undefined;
+  const boundAssetUrl = segment.boundAssetId
+    ? imageAssets.find((a) => a.id === segment.boundAssetId)?.publicUrl
+    : undefined;
+  const roundRobinUrl =
+    imageAssets.length > 0
+      ? imageAssets[(segment.segmentIndex - 1) % imageAssets.length]?.publicUrl
+      : undefined;
+  const segmentRefUrl = boundAssetUrl ?? roundRobinUrl ?? input.referenceImageUrl;
+  const endImageUrl = segment.endImageUrl ?? undefined;
+  const referenceImageUrls = segment.referenceImageUrls?.length
+    ? segment.referenceImageUrls
+    : input.segments.length === 1 && imageAssets.length > 1
+      ? imageAssets.slice(0, 4).map((a) => a.publicUrl)
+      : segmentRefUrl
+        ? [segmentRefUrl]
+        : undefined;
+  return { selectedKeyframeUrl, segmentRefUrl, endImageUrl, referenceImageUrls };
+}
+
 export async function runSegmentsStage(input: SegmentsStageInput): Promise<SegmentsStageResult> {
   const acc = {
     succeeded: [] as PersistedSegmentMedia[],
     failed: [] as SegmentExecutionFailure[],
     completed: 0,
   };
+  const imageAssets = (input.sourceAssets ?? []).filter((a) => a.kind === 'IMAGE');
   const batchSize = Math.max(1, input.concurrency);
   for (let start = 0; start < input.segments.length; start += batchSize) {
     const batch = input.segments.slice(start, start + batchSize);
     const outcomes = await Promise.all(
       batch.map((segment) => {
-        const selectedKeyframeUrl =
-          input.selectedSegmentImageUrls?.[String(segment.segmentIndex)] ??
-          segment.selectedImageUrl ??
-          undefined;
+        const binding = resolveSegmentBinding(segment, imageAssets, input);
         return runSingleSegment({
           ...input,
           segment,
-          selectedKeyframeUrl,
-          generateKeyframe: selectedKeyframeUrl ? false : input.generateKeyframes,
+          referenceImageUrl: binding.segmentRefUrl,
+          endImageUrl: binding.endImageUrl,
+          referenceImageUrls: binding.referenceImageUrls,
+          selectedKeyframeUrl: binding.selectedKeyframeUrl,
+          generateKeyframe: binding.selectedKeyframeUrl ? false : input.generateKeyframes,
         });
       }),
     );

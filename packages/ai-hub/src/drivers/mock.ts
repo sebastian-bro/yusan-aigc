@@ -142,8 +142,12 @@ async function mockGenerateImage(
 ): Promise<ImageGenerateResult> {
   await simulateLatency(channel, options);
   const count = Math.max(1, Math.min(4, request.count ?? 1));
-  const isEdit = request.referenceImageUrl !== undefined || request.maskImageUrl !== undefined;
-  const seed = `${channel.model}|${request.prompt}|${request.aspectRatio ?? '9:16'}|${request.referenceImageUrl ?? ''}|${request.maskImageUrl ?? ''}`;
+  const refList = (request.referenceImageUrls ?? []).join(',');
+  const isEdit =
+    request.referenceImageUrl !== undefined ||
+    request.maskImageUrl !== undefined ||
+    refList.length > 0;
+  const seed = `${channel.model}|${request.prompt}|${request.aspectRatio ?? '9:16'}|${request.referenceImageUrl ?? ''}|${refList}|${request.maskImageUrl ?? ''}`;
   const baseHash = digestShort(seed);
   const prefix = isEdit ? 'edit-' : '';
   const images = Array.from({ length: count }, (_, idx) => ({
@@ -160,8 +164,9 @@ async function mockSubmitVideo(
   options?: DriverExecutionOptions,
 ): Promise<VideoSubmitResult> {
   await simulateLatency(channel, options);
+  const refList = (request.referenceImageUrls ?? []).join(',');
   const hash = digestShort(
-    `${channel.model}|${request.prompt}|${request.imageUrl ?? ''}|${request.aspectRatio ?? '9:16'}`,
+    `${channel.model}|${request.prompt}|${request.imageUrl ?? ''}|${request.endImageUrl ?? ''}|${refList}|${request.aspectRatio ?? '9:16'}`,
   );
   const taskId = `mock-vid-${hash}`;
   pollAttemptCounter.set(taskId, 0);

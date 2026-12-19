@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { AppServices } from '../src/app-context.js';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import { registerErrorHandler } from '../src/plugins/error-handler.js';
 import { registerMediaRoutes, validateProxyStorageKey } from '../src/routes/media.routes.js';
 import { registerWorkflowRoutes } from '../src/routes/workflow.routes.js';

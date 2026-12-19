@@ -1,6 +1,7 @@
 // Viral fission workflow route preserving source menu items, voice profile, and subtitle config.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  calculateFissionVideoCost,
   createSuccessResponse,
   SubtitleConfigSchema,
   ViralFissionInputSchema,
@@ -18,6 +19,8 @@ import { buildViralFissionPayload } from './workflow-payloads.js';
 import {
   buildQueueContext,
   enqueueWithRefundGuard,
+  extractPlanSegments,
+  orderAssetsByIds,
   resolveAspectRatio,
   resolveStructureMode,
 } from './workflow-queue-builder.js';
@@ -66,7 +69,7 @@ async function loadFissionDependencies(
     assetIds,
     menuIds,
     menuItems: menuRows.map(mapMenuItemDto),
-    assets,
+    assets: orderAssetsByIds(assets, assetIds),
     templateRow,
     voiceId: voice?.providerVoiceId,
     subtitleConfig: parsedSub.success ? parsedSub.data : null,
@@ -79,6 +82,7 @@ function buildFissionChildData(
   deps: FissionDependencies,
   variantIndex: number,
   childKey: string,
+  perVariantCost: number,
 ) {
   return {
     userId,
@@ -94,7 +98,7 @@ function buildFissionChildData(
     copyHook: source.copyHook,
     voiceProfileId: source.voiceProfileId,
     subtitleConfig: toNullableInputJson(deps.subtitleConfig),
-    videoCostCount: 1,
+    videoCostCount: perVariantCost,
     businessName: source.businessName,
     productHighlights: source.productHighlights,
     promoHook: source.promoHook,
@@ -104,35 +108,122 @@ function buildFissionChildData(
   };
 }
 
+interface FissionVariantSpec {
+  variantIndex: number;
+  perVariantCost: number;
+  segmentCount: number;
+  onCreated: () => void;
+}
+
 async function createFissionVariant(
   services: AppServices,
   userId: string,
   source: NonNullable<Awaited<ReturnType<AppServices['prisma']['workflow']['findFirst']>>>,
   body: ViralFissionInput,
   deps: FissionDependencies,
-  variantIndex: number,
-  onCreated: () => void,
+  spec: FissionVariantSpec,
 ) {
-  const childKey = `${body.idempotencyKey}:v${variantIndex}`;
+  const childKey = `${body.idempotencyKey}:v${spec.variantIndex}`;
   const ratio = resolveAspectRatio(source.aspectRatio);
   const structureMode = resolveStructureMode(source.structureMode);
   const child = await services.prisma.workflow.create({
-    data: buildFissionChildData(userId, source, deps, variantIndex, childKey),
+    data: buildFissionChildData(
+      userId,
+      source,
+      deps,
+      spec.variantIndex,
+      childKey,
+      spec.perVariantCost,
+    ),
   });
-  onCreated();
-  const ctx = buildQueueContext({ workflowId: child.id, userId, idempotencyKey: childKey, reservedVideos: 1 });
+  spec.onCreated();
+  const ctx = buildQueueContext({
+    workflowId: child.id,
+    userId,
+    idempotencyKey: childKey,
+    reservedVideos: spec.perVariantCost,
+  });
   const payload = buildViralFissionPayload({
-    ctx, sourceWorkflowId: source.id, variantIndex, variantCount: 1, variantWorkflowIds: [child.id],
+    ctx, sourceWorkflowId: source.id, variantIndex: spec.variantIndex, variantCount: 1,
+    variantWorkflowIds: [child.id],
     varyHook: body.varyHook, varyCamera: body.varyCamera, varyStyle: body.varyStyle, varyVoiceover: body.varyVoiceover,
     structureMode, aspectRatio: ratio, clipDurationSec: source.clipDurationSec,
+    segmentCount: spec.segmentCount,
     assets: deps.assets, templateRow: deps.templateRow,
     fallbackTemplate: { id: source.templateId ?? source.id, title: source.title, suggestedStructureMode: structureMode },
     menuItems: deps.menuItems, copyText: source.copyText ?? undefined,
     businessName: source.businessName ?? undefined, productHighlights: source.productHighlights ?? undefined,
     promoHook: source.promoHook ?? undefined, voiceId: deps.voiceId, subtitleConfig: deps.subtitleConfig,
   });
-  await enqueueWithRefundGuard(services, payload, 1);
+  await enqueueWithRefundGuard(services, payload, spec.perVariantCost);
   return mapWorkflowSummary(child);
+}
+
+async function refundUncreatedFissionQuota(
+  services: AppServices,
+  userId: string,
+  workflowId: string,
+  idempotencyKey: string,
+  uncreatedVideos: number,
+): Promise<void> {
+  if (uncreatedVideos <= 0) return;
+  await services.quota
+    .refundVideos({
+      userId,
+      workflowId,
+      idempotencyKey: `refund:fission:${idempotencyKey}:uncreated`,
+      count: uncreatedVideos,
+      reason: '裂变任务创建失败自动退还剩余预扣视频次数',
+    })
+    .catch(() => undefined);
+}
+
+async function ensureVideoChannelEnabled(services: AppServices): Promise<void> {
+  if (services.env?.AI_HUB_MOCK_MODE) return;
+  if (!services.prisma.aiChannel?.count) return;
+  const enabledVideoChannels = await services.prisma.aiChannel.count({
+    where: { capability: 'VIDEO', enabled: true },
+  });
+  if (enabledVideoChannels === 0) {
+    throw new AppError(
+      'CHANNEL_UNAVAILABLE',
+      '当前尚未配置可用的 AI 视频生成渠道，请先在「管理后台 → API 模型配置」接入视频模型后重试。',
+    );
+  }
+}
+
+async function executeFissionVariants(
+  services: AppServices,
+  userId: string,
+  source: NonNullable<Awaited<ReturnType<AppServices['prisma']['workflow']['findFirst']>>>,
+  body: ViralFissionInput,
+  deps: FissionDependencies,
+  perVariantCost: number,
+  sourceSegmentCount: number,
+) {
+  let createdCount = 0;
+  try {
+    const children = [];
+    for (let i = 1; i <= body.count; i += 1) {
+      const child = await createFissionVariant(services, userId, source, body, deps, {
+        variantIndex: i,
+        perVariantCost,
+        segmentCount: sourceSegmentCount,
+        onCreated: () => { createdCount += 1; },
+      });
+      children.push(child);
+    }
+    return children;
+  } catch (err) {
+    await refundUncreatedFissionQuota(
+      services,
+      userId,
+      source.id,
+      body.idempotencyKey,
+      (body.count - createdCount) * perVariantCost,
+    );
+    throw err;
+  }
 }
 
 async function handleViralFission(
@@ -143,42 +234,35 @@ async function handleViralFission(
   const { user } = await requireAuthenticatedUser(services, request);
   const { id } = parseBody(IdParamsSchema, request.params);
   const body = parseBody(ViralFissionInputSchema, request.body);
+  await ensureVideoChannelEnabled(services);
   const source = await services.prisma.workflow.findFirst({ where: { id, userId: user.id } });
   if (!source) throw new AppError('WORKFLOW_NOT_FOUND');
+  const deps = await loadFissionDependencies(services, user.id, source);
+  const structureMode = resolveStructureMode(source.structureMode);
+  const sourceSegmentCount = Math.max(1, extractPlanSegments(source.visualPlan, source.shots).length);
+  const { perVariantCost, totalCost } = calculateFissionVideoCost({
+    structureMode,
+    segmentCount: sourceSegmentCount,
+    variantCount: body.count,
+    templateBaseCost: deps.templateRow?.videoCostCount,
+  });
   await services.quota.reserveVideos({
     userId: user.id,
     workflowId: source.id,
     idempotencyKey: `fission:${body.idempotencyKey}`,
-    count: body.count,
-    reason: `同款裂变 ×${body.count}：${source.title}`,
+    count: totalCost,
+    reason: `同款裂变 ×${body.count}（共 ${totalCost} 次）：${source.title}`,
   });
-  let createdCount = 0;
-  try {
-    const deps = await loadFissionDependencies(services, user.id, source);
-    const children = [];
-    for (let i = 1; i <= body.count; i += 1) {
-      const child = await createFissionVariant(
-        services, user.id, source, body, deps, i,
-        () => { createdCount += 1; },
-      );
-      children.push(child);
-    }
-    return reply.status(201).send(createSuccessResponse(children));
-  } catch (err) {
-    const uncreated = body.count - createdCount;
-    if (uncreated > 0) {
-      await services.quota
-        .refundVideos({
-          userId: user.id,
-          workflowId: source.id,
-          idempotencyKey: `refund:fission:${body.idempotencyKey}:uncreated`,
-          count: uncreated,
-          reason: '裂变任务创建失败自动退还剩余预扣视频次数',
-        })
-        .catch(() => undefined);
-    }
-    throw err;
-  }
+  const children = await executeFissionVariants(
+    services,
+    user.id,
+    source,
+    body,
+    deps,
+    perVariantCost,
+    sourceSegmentCount,
+  );
+  return reply.status(201).send(createSuccessResponse(children));
 }
 
 export function registerWorkflowFissionRoutes(app: FastifyInstance, services: AppServices): void {

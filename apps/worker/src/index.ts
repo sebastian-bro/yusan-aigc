@@ -76,6 +76,7 @@ export {
   S3MediaPersister,
   buildUserOutputKey,
   resolveExternalImageUrl,
+  resolveExternalImageUrlList,
   type MediaBufferResult,
   type MediaPersister,
   type PersistBufferParams,

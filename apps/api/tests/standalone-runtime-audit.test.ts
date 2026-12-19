@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
-import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { createMinimalValidPngBuffer } from './helpers/png.js';
 import { validateProxyStorageKey } from '../src/lib/storage-url.js';
 import { InProcessQueueService } from '../src/standalone/in-process-queue.js';
 import { LocalDiskMediaPersister } from '../src/standalone/local-media-persister.js';

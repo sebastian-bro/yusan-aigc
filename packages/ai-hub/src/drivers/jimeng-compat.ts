@@ -9,6 +9,7 @@ import type {
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
 import {
+  collectUniqueImageUrls,
   isRecord,
   normalizeVideoStatus,
   readExtraString,
@@ -21,19 +22,22 @@ const DEFAULT_SUBMIT_PATH = '/contents/generations/tasks';
 
 function buildSeedanceContent(request: VideoSubmitRequest): Array<Record<string, unknown>> {
   const items: Array<Record<string, unknown>> = [{ type: 'text', text: request.prompt }];
-  if (request.imageUrl !== undefined && request.imageUrl.trim().length > 0) {
-    items.push({
-      type: 'image_url',
-      image_url: { url: request.imageUrl.trim() },
-      role: 'first_frame',
-    });
+  const used = new Set<string>();
+  const firstFrame = request.imageUrl?.trim() ?? '';
+  if (firstFrame.length > 0) {
+    used.add(firstFrame);
+    items.push({ type: 'image_url', image_url: { url: firstFrame }, role: 'first_frame' });
   }
-  if (request.endImageUrl !== undefined && request.endImageUrl.trim().length > 0) {
-    items.push({
-      type: 'image_url',
-      image_url: { url: request.endImageUrl.trim() },
-      role: 'last_frame',
-    });
+  const lastFrame = request.endImageUrl?.trim() ?? '';
+  if (lastFrame.length > 0) {
+    used.add(lastFrame);
+    items.push({ type: 'image_url', image_url: { url: lastFrame }, role: 'last_frame' });
+  }
+  for (const url of collectUniqueImageUrls(undefined, request.referenceImageUrls)) {
+    if (!used.has(url)) {
+      used.add(url);
+      items.push({ type: 'image_url', image_url: { url }, role: 'reference_image' });
+    }
   }
   return items;
 }

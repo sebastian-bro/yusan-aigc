@@ -46,8 +46,17 @@ export interface MediaBufferResult {
 export interface MediaPersister {
   persistFromUrl(params: PersistUrlParams): Promise<PersistedMedia>;
   persistBuffer(params: PersistBufferParams): Promise<PersistedMedia>;
-  downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void>;
-  readBuffer(url: string, signal?: AbortSignal): Promise<MediaBufferResult | null>;
+  downloadToFile(
+    url: string,
+    targetPath: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<void>;
+  readBuffer(
+    url: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<MediaBufferResult | null>;
 }
 
 export interface S3PutClient {
@@ -78,6 +87,12 @@ function assertSafeStorageKey(storageKey: string): string {
     throw new Error('Invalid same-origin storage key');
   }
   return normalized;
+}
+
+function assertKeyOwnedByUser(storageKey: string, expectedUserId?: string): void {
+  if (expectedUserId && !storageKey.startsWith(`users/${expectedUserId}/`)) {
+    throw new Error('Cross-user storage key access denied');
+  }
 }
 
 function createDefaultS3PutClient(config: WorkerS3Config): S3PutClient {
@@ -217,12 +232,19 @@ export class S3MediaPersister implements MediaPersister {
     return { storageKey, publicUrl: this.buildPublicMediaUrl(storageKey), contentType, sizeBytes: params.buffer.byteLength };
   }
 
-  async readBuffer(url: string, signal?: AbortSignal): Promise<MediaBufferResult | null> {
+  async readBuffer(
+    url: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<MediaBufferResult | null> {
     const ownKey = this.extractOwnStorageKey(url);
-    if (ownKey && this.putClient.getObject) {
-      const buffer = await this.putClient.getObject({ bucket: this.s3.bucket, key: ownKey });
-      const detected = detectMediaFormat(buffer);
-      return { buffer, mimeType: detected?.mimeType ?? inferMimeFromKeyOrFallback(ownKey) };
+    if (ownKey) {
+      assertKeyOwnedByUser(ownKey, expectedUserId);
+      if (this.putClient.getObject) {
+        const buffer = await this.putClient.getObject({ bucket: this.s3.bucket, key: ownKey });
+        const detected = detectMediaFormat(buffer);
+        return { buffer, mimeType: detected?.mimeType ?? inferMimeFromKeyOrFallback(ownKey) };
+      }
     }
     if (url.startsWith(SAME_ORIGIN_MEDIA_PREFIX)) {
       throw new Error('Storage client does not support reading same-origin media keys');
@@ -235,9 +257,18 @@ export class S3MediaPersister implements MediaPersister {
     return null;
   }
 
-  async downloadToFile(url: string, targetPath: string, signal?: AbortSignal): Promise<void> {
+  async downloadToFile(
+    url: string,
+    targetPath: string,
+    signal?: AbortSignal,
+    expectedUserId?: string,
+  ): Promise<void> {
+    const ownKey = this.extractOwnStorageKey(url);
+    if (ownKey) {
+      assertKeyOwnedByUser(ownKey, expectedUserId);
+    }
     if (url.startsWith(SAME_ORIGIN_MEDIA_PREFIX)) {
-      const loaded = await this.readBuffer(url, signal);
+      const loaded = await this.readBuffer(url, signal, expectedUserId);
       if (!loaded) throw new Error('Failed to read same-origin media key');
       await writeFile(targetPath, loaded.buffer);
       return;
@@ -247,17 +278,4 @@ export class S3MediaPersister implements MediaPersister {
   }
 }
 
-export async function resolveExternalImageUrl(
-  rawUrl: string | undefined,
-  mediaPersister: MediaPersister,
-  signal?: AbortSignal,
-): Promise<string | undefined> {
-  if (!rawUrl || rawUrl.startsWith('data:') || !isNonPublicMediaUrl(rawUrl)) {
-    return rawUrl;
-  }
-  const loaded = await mediaPersister.readBuffer(rawUrl, signal);
-  if (!loaded) {
-    return rawUrl;
-  }
-  return `data:${loaded.mimeType};base64,${loaded.buffer.toString('base64')}`;
-}
+export { resolveExternalImageUrl, resolveExternalImageUrlList } from './media-resolve.js';

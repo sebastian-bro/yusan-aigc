@@ -1,17 +1,26 @@
 // AI VLM tagging, Copy-First drafting, LLM VisualPlan JSON refinement, and SSRF-safe keyframe storage.
-import { AiHubRouter, safeFetch, type ChannelConfig } from '@yusan/ai-hub';
+import {
+  AiHubRouter,
+  ResponseSizeExceededError,
+  safeFetch,
+  SsrfBlockedError,
+  type ChannelConfig,
+} from '@yusan/ai-hub';
 import type {
   AspectRatio,
   CompiledCopyDraft,
   CompiledVisualPlanBundle,
   TrafficPack,
-  VideoStructureMode,
   VisualPlan,
-  VisualSegment,
   VlmImageTags,
 } from '@yusan/shared';
 import { AppError, isAppError } from '../lib/errors.js';
 import type { ChannelService } from './channel.service.js';
+import {
+  buildDefaultTrafficPack,
+  extractSafeUrlFileName,
+  polishExistingVisualSegments,
+} from './creative-helpers.js';
 import {
   mapVlmResultToImageTags,
   parseEnhancedVisualPlanResponse,
@@ -19,63 +28,15 @@ import {
 import { detectMagicSignature } from './storage-magic.js';
 import type { StoragePort } from './storage.service.js';
 
+export { buildDefaultTrafficPack, polishExistingVisualSegments };
+
 const MAX_EXTERNAL_IMAGE_BYTES = 15 * 1024 * 1024;
+const EXTERNAL_IMAGE_TIMEOUT_MS = 15_000;
 
 export interface CreativeServiceOptions {
   createRouter?: (channels: readonly ChannelConfig[]) => AiHubRouter;
   fetchImpl?: typeof fetch;
   allowPrivateHosts?: boolean;
-}
-
-export function buildDefaultTrafficPack(
-  title: string,
-  businessName?: string | null,
-  promoHook?: string | null,
-): TrafficPack {
-  const brand = businessName?.trim() || '实力好店';
-  const hook = promoHook?.trim() || '点击下方立即锁定今日限时福利';
-  return {
-    viralTitles: [
-      `【同城必看】${title}，看完直接种草！`,
-      `${brand}这波实拍细节太狠了，刷到就是赚到`,
-      `行家亲荐：${title}（附今日专属福利攻略）`,
-    ],
-    cityHashtags: ['#同城爆款', `#${brand.slice(0, 10)}`, '#实体引流', '#AI短视频创作'],
-    pinnedCommentHook: `${hook}，评论区留言或私信立即获取详情！`,
-  };
-}
-
-export function polishExistingVisualSegments(params: {
-  segments: readonly VisualSegment[];
-  structureMode: VideoStructureMode;
-  aspectRatio: AspectRatio;
-  clipDurationSec: number;
-  templateName: string;
-  instruction?: string;
-}): VisualPlan {
-  const hint = params.instruction?.trim()
-    ? `；补充要求：${params.instruction.trim().slice(0, 80)}`
-    : '';
-  const targetList =
-    params.structureMode === 'SINGLE_CLIP' ? params.segments.slice(0, 1) : params.segments;
-  const polished: VisualSegment[] = targetList.map((seg, idx) => ({
-    ...seg,
-    segmentIndex: idx + 1,
-    durationSec: seg.durationSec || params.clipDurationSec,
-    visualPrompt: `${seg.visualPrompt.replace(/；光影层次与真实质感全面增强.*$/, '')}；光影层次与真实质感全面增强${hint}`,
-    imagePrompt: `${seg.imagePrompt.replace(/；首帧主体构图强化.*$/, '')}；首帧主体构图强化${hint}`,
-  }));
-  const totalDurationSec = polished.reduce((sum, s) => sum + s.durationSec, 0);
-  const modeLabel =
-    params.structureMode === 'SINGLE_CLIP' ? '单镜一气呵成' : `智能分 ${polished.length} 段`;
-  return {
-    structureMode: params.structureMode,
-    aspectRatio: params.aspectRatio,
-    clipDurationSec: params.clipDurationSec,
-    totalDurationSec,
-    summary: `${params.templateName} · ${modeLabel}（${params.aspectRatio} / ${totalDurationSec}s）`,
-    segments: polished,
-  };
 }
 
 export class CreativeAssistService {
@@ -184,14 +145,28 @@ export class CreativeAssistService {
     prompt: string,
     aspectRatio: AspectRatio,
     referenceImageUrl?: string,
+    referenceImageUrls?: readonly string[],
   ): Promise<string> {
     const imgChannels = await this.channels.getActiveHubChannels('IMAGE');
     if (imgChannels.length === 0) {
       throw new AppError('NO_HEALTHY_CHANNEL', '当前未启用可用的 AI 生图渠道，请先在后台配置图片通道。');
     }
     const router = this.createRouter(imgChannels);
+    const cleanedRefs = (referenceImageUrls ?? [])
+      .map((u) => u.trim())
+      .filter((u) => u.length > 0);
+    const primaryRef = referenceImageUrl?.trim() || cleanedRefs[0];
     try {
-      const res = await router.generateImage({}, { prompt, aspectRatio, referenceImageUrl, count: 1 });
+      const res = await router.generateImage(
+        {},
+        {
+          prompt,
+          aspectRatio,
+          ...(primaryRef ? { referenceImageUrl: primaryRef } : {}),
+          ...(cleanedRefs.length > 0 ? { referenceImageUrls: cleanedRefs } : {}),
+          count: 1,
+        },
+      );
       const persisted = await this.persistGeneratedImage(userId, res.data.images[0]);
       if (!persisted) {
         throw new AppError('UPSTREAM_PROVIDER_ERROR', '上游图像模型未返回有效图片，请重试。');
@@ -201,6 +176,43 @@ export class CreativeAssistService {
       if (isAppError(error)) throw error;
       throw new AppError('UPSTREAM_PROVIDER_ERROR', '首帧生图调用失败，请检查图片渠道配置后重试。');
     }
+  }
+
+  async downloadExternalImage(
+    rawUrl: string,
+    fallbackIndex = 1,
+  ): Promise<{ buffer: Buffer; fileName: string; mimeType: string }> {
+    let downloaded;
+    try {
+      downloaded = await safeFetch(rawUrl, {
+        signal: AbortSignal.timeout(EXTERNAL_IMAGE_TIMEOUT_MS),
+        maxResponseBytes: MAX_EXTERNAL_IMAGE_BYTES,
+        allowPrivateHosts: false,
+        fetchImpl: this.fetchImpl,
+      });
+    } catch (err) {
+      if (err instanceof SsrfBlockedError) {
+        throw new AppError('VALIDATION_ERROR', '图片链接指向受限内网或非法地址，已安全拦截。');
+      }
+      if (err instanceof ResponseSizeExceededError) {
+        throw new AppError('VALIDATION_ERROR', '目标图片体积超过 15MB 安全上限。');
+      }
+      throw new AppError('VALIDATION_ERROR', '无法下载目标图片链接，请检查地址是否可公网访问。');
+    }
+    if (!downloaded.ok || downloaded.bodyBytes.byteLength === 0) {
+      throw new AppError('VALIDATION_ERROR', `图片链接访问失败（状态码 ${downloaded.status}）或返回空文件。`);
+    }
+    const buffer = Buffer.from(downloaded.bodyBytes);
+    const detected = detectMagicSignature(buffer);
+    if (!detected || detected.kind !== 'IMAGE' || detected.extensions.length === 0) {
+      throw new AppError('VALIDATION_ERROR', '链接返回的内容不是受支持的真实图片格式（已拦截 HTML/SVG 或伪装文件）。');
+    }
+    const ext = detected.extensions[0]!;
+    return {
+      buffer,
+      fileName: extractSafeUrlFileName(rawUrl, ext, fallbackIndex),
+      mimeType: detected.mimeType,
+    };
   }
 
   private async persistValidatedImageBuffer(userId: string, buffer: Buffer): Promise<string> {

@@ -1,4 +1,4 @@
-// Step 4 video generation controls with personal voice cloning, visual subtitle layout, and batch count.
+// Step 4 video generation controls with exact multi-segment cost, keyframe toggle, voice clone, subtitles, and BGM.
 import type { AspectRatio, SubtitleConfig, VideoStructureMode } from '@yusan/shared';
 import { Clapperboard, Sparkles } from 'lucide-react';
 import { Badge } from '../ui/Badge';
@@ -15,12 +15,14 @@ export interface StudioVideoFooterProps {
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
-  segmentCount: number;
+  effectiveSegments: number;
   totalDurationSec: number;
   batchCount: number;
   unitCost: number;
+  totalCost: number;
   enableAudio: boolean;
   enableSubtitle: boolean;
+  generateKeyframes: boolean;
   voiceProfileId: string | null;
   subtitleConfig: SubtitleConfig;
   bgmUrl: string | null;
@@ -32,6 +34,7 @@ export interface StudioVideoFooterProps {
   onBatchCount: (count: number) => void;
   onToggleAudio: (val: boolean) => void;
   onToggleSubtitle: (val: boolean) => void;
+  onToggleGenerateKeyframes: (val: boolean) => void;
   onVoiceProfileId: (id: string | null) => void;
   onSubtitleConfig: (cfg: SubtitleConfig) => void;
   onChangeBgm: (url: string | null, fileName: string | null) => void;
@@ -41,19 +44,21 @@ export interface StudioVideoFooterProps {
 }
 
 export function StudioVideoFooter(props: StudioVideoFooterProps) {
-  const totalCost = props.batchCount * props.unitCost;
-  const specBadge =
-    props.structureMode === 'SINGLE_CLIP'
-      ? `单条一镜直出 · ${props.aspectRatio} · ${props.clipDurationSec}s`
-      : `多段动态拼接（${Math.max(1, props.segmentCount)} 段）· ${props.aspectRatio} · 约 ${props.totalDurationSec}s`;
+  const isMulti = props.structureMode === 'MULTI_SEGMENT';
+  const specBadge = isMulti
+    ? `多段拼接（${props.effectiveSegments} 段）· ${props.aspectRatio} · 约 ${props.totalDurationSec}s`
+    : `单条一镜直出 · ${props.aspectRatio} · ${props.clipDurationSec}s`;
 
   return (
     <section className="pt-4 border-t border-border-subtle space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">4</span>
           <h2 className="text-sm font-semibold text-text-primary">合成视频成片</h2>
           <Badge tone="primary">{specBadge}</Badge>
+          {isMulti && (
+            <Badge tone="warning">{props.effectiveSegments} 段 × {props.batchCount} 条 = 共消耗 {props.totalCost} 次</Badge>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-medium text-text-secondary">出片数量：</span>
@@ -67,26 +72,15 @@ export function StudioVideoFooter(props: StudioVideoFooterProps) {
         <div className="flex flex-wrap items-center gap-4">
           <Switch checked={props.enableAudio} onChange={props.onToggleAudio} label="AI 配音与 BGM" />
           <Switch checked={props.enableSubtitle} onChange={props.onToggleSubtitle} label="自动花字字幕" />
+          <Switch checked={props.generateKeyframes} onChange={props.onToggleGenerateKeyframes} label="未选首帧时自动先 AI 出首帧（图生视频）" />
         </div>
         <Button size="lg" loading={props.submitting} icon={props.hasVisualPlan ? <Clapperboard className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />} onClick={props.onGenerateVideo}>
-          {props.hasVisualPlan ? `按当前润色画面生成视频（消耗 ${totalCost} 次）` : `一键全自动生成视频（消耗 ${totalCost} 次）`}
+          {props.hasVisualPlan ? `按当前润色画面生成视频（消耗 ${props.totalCost} 次）` : `一键全自动生成视频（消耗 ${props.totalCost} 次）`}
         </Button>
       </div>
-      {props.enableAudio && (
-        <VoiceClonePanel selectedVoiceId={props.voiceProfileId} onSelectVoice={props.onVoiceProfileId} />
-      )}
-      {props.enableSubtitle && (
-        <SubtitleSettingsPanel value={props.subtitleConfig} onChange={props.onSubtitleConfig} />
-      )}
-      <BgmEndingCardPanel
-        bgmUrl={props.bgmUrl}
-        bgmFileName={props.bgmFileName}
-        enableEndingCard={props.enableEndingCard}
-        endingCardText={props.endingCardText}
-        onChangeBgm={props.onChangeBgm}
-        onToggleEndingCard={props.onToggleEndingCard}
-        onChangeEndingCardText={props.onChangeEndingCardText}
-      />
+      {props.enableAudio && <VoiceClonePanel selectedVoiceId={props.voiceProfileId} onSelectVoice={props.onVoiceProfileId} />}
+      {props.enableSubtitle && <SubtitleSettingsPanel value={props.subtitleConfig} onChange={props.onSubtitleConfig} />}
+      <BgmEndingCardPanel bgmUrl={props.bgmUrl} bgmFileName={props.bgmFileName} enableEndingCard={props.enableEndingCard} endingCardText={props.endingCardText} onChangeBgm={props.onChangeBgm} onToggleEndingCard={props.onToggleEndingCard} onChangeEndingCardText={props.onChangeEndingCardText} />
     </section>
   );
 }

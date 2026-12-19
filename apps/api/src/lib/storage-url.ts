@@ -1,6 +1,7 @@
 // Safe storage-key validator, own-S3 URL extractor, and base64 data-URI resolver for external AI drivers.
 import { isBlockedHostname, isBlockedIpAddress, isIpLiteral } from '@yusan/ai-hub';
 import type { StoragePort } from '../services/storage.service.js';
+import { AppError } from './errors.js';
 
 export const MEDIA_PROXY_PREFIX = '/api/v1/media/files/';
 
@@ -72,6 +73,18 @@ export function extractOwnStorageKey(targetUrl: string, env?: StorageUrlEnv): st
   );
 }
 
+export function assertOwnedMediaUrl(
+  targetUrl: string,
+  userId: string,
+  env?: StorageUrlEnv,
+): string {
+  const ownKey = extractOwnStorageKey(targetUrl, env);
+  if (!ownKey || !ownKey.startsWith(`users/${userId}/`)) {
+    throw new AppError('FORBIDDEN', '仅支持使用当前账号已上传或已导入的媒体文件。');
+  }
+  return targetUrl;
+}
+
 function isNonPublicHttpUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -91,9 +104,18 @@ export async function resolveExternalReferenceImageUrl(
   storage: StoragePort,
   rawUrl: string | undefined,
   env?: StorageUrlEnv,
+  expectedUserId?: string,
 ): Promise<string | undefined> {
   if (!rawUrl) return undefined;
-  if (rawUrl.startsWith('data:')) return rawUrl;
+  if (rawUrl.startsWith('data:')) {
+    if (expectedUserId) {
+      throw new AppError('FORBIDDEN', '仅支持使用当前账号已上传或已导入的媒体文件。');
+    }
+    return rawUrl;
+  }
+  if (expectedUserId) {
+    assertOwnedMediaUrl(rawUrl, expectedUserId, env);
+  }
   const ownKey = extractOwnStorageKey(rawUrl, env);
   if (!ownKey) return rawUrl;
   if (/^https?:\/\//i.test(rawUrl) && !isNonPublicHttpUrl(rawUrl)) {

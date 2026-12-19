@@ -12,6 +12,7 @@ import type {
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
 import {
+  collectUniqueImageUrls,
   detectImageMime,
   extractChatContent,
   extractJsonObject,
@@ -145,8 +146,10 @@ async function runOpenAiImage(
     n: request.count ?? 1,
     size: request.size ?? mapAspectRatioToSize(request.aspectRatio),
   };
+  const refs = collectUniqueImageUrls(request.referenceImageUrl, request.referenceImageUrls);
   if (request.negativePrompt !== undefined) body.negative_prompt = request.negativePrompt;
-  if (request.referenceImageUrl !== undefined) body.image_url = request.referenceImageUrl;
+  if (refs[0] !== undefined) body.image_url = refs[0];
+  if (refs.length > 1) body.image_urls = refs;
   if (request.maskImageUrl !== undefined) body.mask_url = request.maskImageUrl;
   if (request.editStrength !== undefined) body.strength = request.editStrength;
   if (request.style !== undefined) body.style = request.style;

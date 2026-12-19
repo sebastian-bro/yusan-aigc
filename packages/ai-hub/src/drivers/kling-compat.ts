@@ -9,6 +9,7 @@ import type {
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
 import {
+  collectUniqueImageUrls,
   isRecord,
   normalizeVideoStatus,
   readExtraString,
@@ -72,7 +73,10 @@ async function submitKlingVideo(
   request: VideoSubmitRequest,
   options?: DriverExecutionOptions,
 ): Promise<VideoSubmitResult> {
-  const isImageToVideo = request.imageUrl !== undefined && request.imageUrl.trim().length > 0;
+  const refs = collectUniqueImageUrls(undefined, request.referenceImageUrls);
+  const trimmedImage = request.imageUrl?.trim() ?? '';
+  const primaryImage = trimmedImage.length > 0 ? trimmedImage : refs[0];
+  const isImageToVideo = primaryImage !== undefined && primaryImage.length > 0;
   const path = isImageToVideo
     ? (readExtraString(channel, 'i2vPath') ?? DEFAULT_I2V_PATH)
     : (readExtraString(channel, 't2vPath') ?? DEFAULT_T2V_PATH);
@@ -81,21 +85,14 @@ async function submitKlingVideo(
     prompt: request.prompt,
     mode: request.mode ?? readExtraString(channel, 'mode') ?? 'std',
   };
-  if (request.negativePrompt !== undefined) {
-    body.negative_prompt = request.negativePrompt;
-  }
-  if (isImageToVideo && request.imageUrl !== undefined) {
-    body.image = request.imageUrl.trim();
-  }
+  if (request.negativePrompt !== undefined) body.negative_prompt = request.negativePrompt;
+  if (isImageToVideo) body.image = primaryImage;
   if (request.endImageUrl !== undefined && request.endImageUrl.trim().length > 0) {
     body.image_tail = request.endImageUrl.trim();
   }
-  if (request.aspectRatio !== undefined) {
-    body.aspect_ratio = request.aspectRatio;
-  }
-  if (request.durationSeconds !== undefined) {
-    body.duration = String(request.durationSeconds);
-  }
+  if (refs.length > 1) body.reference_images = refs;
+  if (request.aspectRatio !== undefined) body.aspect_ratio = request.aspectRatio;
+  if (request.durationSeconds !== undefined) body.duration = String(request.durationSeconds);
   const payload = await requestJson({ channel, path, method: 'POST', body, options });
   const data = unwrapKlingData(payload, channel.id);
   const rawTaskId = readString(data, 'task_id') ?? readString(data, 'id');

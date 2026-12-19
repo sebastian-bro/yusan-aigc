@@ -99,6 +99,7 @@ export interface ImageGenerateRequest {
   aspectRatio?: string;
   size?: string;
   referenceImageUrl?: string;
+  referenceImageUrls?: string[];
   maskImageUrl?: string;
   editStrength?: number;
   count?: number;
@@ -124,6 +125,7 @@ export interface VideoSubmitRequest {
   negativePrompt?: string;
   imageUrl?: string;
   endImageUrl?: string;
+  referenceImageUrls?: string[];
   aspectRatio?: string;
   durationSeconds?: number;
   resolution?: string;

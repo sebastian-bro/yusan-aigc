@@ -1,5 +1,5 @@
 // Work gallery card with compact/comfortable proportions, playback, refine, remake, and fission actions.
-import type { WorkflowSummary } from '@yusan/shared';
+import { calculateFissionVideoCost, type WorkflowSummary } from '@yusan/shared';
 import { Clapperboard, Copy, CopyPlus, Download, Film, Maximize2, Pause, Play, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { workflowApi } from '../../lib/api-endpoints';
@@ -85,6 +85,7 @@ function CardActionsGrid(props: {
   compact: boolean;
   workflowId: string;
   title: string;
+  fissionTotalCost: number;
   finalVideoUrl: string | null;
   fissionBusy: boolean;
   onRefine: () => void;
@@ -107,7 +108,7 @@ function CardActionsGrid(props: {
     <div className="grid grid-cols-2 gap-1.5">
       <Button variant="secondary" size="sm" icon={<Clapperboard className="h-3 w-3 shrink-0" />} onClick={props.onRefine} className={btnCls}>微调</Button>
       <Button variant="outline" size="sm" icon={<CopyPlus className="h-3 w-3 shrink-0" />} onClick={props.onRemake} className={btnCls}>同款</Button>
-      <Button variant="outline" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3 w-3 shrink-0" />} onClick={props.onFission} className={btnCls}>裂变</Button>
+      <Button variant="outline" size="sm" loading={props.fissionBusy} title={`同款裂变 ×2（共 ${props.fissionTotalCost} 次）`} icon={<Sparkles className="h-3 w-3 shrink-0" />} onClick={props.onFission} className={btnCls}>裂变</Button>
       <div className="flex gap-1">
         <Button variant="outline" size="sm" loading={downloading} disabled={!props.finalVideoUrl} aria-label="下载成片" icon={<Download className="h-3 w-3 shrink-0" />} onClick={() => void handleDownload()} className={`flex-1 ${btnCls}`}>
           {props.compact ? '' : '下载'}
@@ -124,6 +125,15 @@ export function WorkCard(props: WorkCardProps) {
   const { item } = props;
   const compact = props.compact ?? true;
   const modeTag = item.structureMode === 'MULTI_SEGMENT' ? '多段' : '单条';
+  const estSegments =
+    item.structureMode === 'MULTI_SEGMENT'
+      ? Math.max(1, Math.round(item.targetDurationSec / Math.max(1, item.clipDurationSec)))
+      : 1;
+  const fissionTotalCost = calculateFissionVideoCost({
+    structureMode: item.structureMode,
+    segmentCount: estSegments,
+    variantCount: 2,
+  }).totalCost;
   return (
     <article className="rounded-2xl border border-border-subtle bg-surface overflow-hidden shadow-card flex flex-col">
       <CardMediaArea item={item} compact={compact} isPlaying={props.isPlaying} onTogglePlay={props.onTogglePlay} onPreview={props.onPreview} onToggleStar={props.onToggleStar} />
@@ -140,7 +150,7 @@ export function WorkCard(props: WorkCardProps) {
             {!compact && <span>{new Date(item.createdAt).toLocaleDateString('zh-CN')}</span>}
           </div>
         </div>
-        <CardActionsGrid compact={compact} workflowId={item.id} title={item.title} finalVideoUrl={item.finalVideoUrl} fissionBusy={props.fissionBusy} onRefine={props.onRefine} onRemake={props.onRemake} onFission={props.onFission} onDelete={props.onDelete} />
+        <CardActionsGrid compact={compact} workflowId={item.id} title={item.title} fissionTotalCost={fissionTotalCost} finalVideoUrl={item.finalVideoUrl} fissionBusy={props.fissionBusy} onRefine={props.onRefine} onRemake={props.onRemake} onFission={props.onFission} onDelete={props.onDelete} />
       </div>
     </article>
   );

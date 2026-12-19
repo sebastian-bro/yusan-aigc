@@ -4,6 +4,7 @@ import { VlmImageTagsSchema, type AspectRatio, type VlmImageTags } from '@yusan/
 import type { JobExecutionContext, SourceAssetInput } from '../contracts.js';
 import { detectMediaFormat, isNonPublicMediaUrl } from '../media-magic.js';
 import { resolveExternalImageUrl, type MediaPersister } from '../media-persister.js';
+import { isAuxiliaryChannelUnavailable } from './error-mapper.js';
 import { buildRoutingContext, type WorkflowStateStore } from './types.js';
 
 export interface VlmStageInput {
@@ -20,6 +21,7 @@ export interface VlmStageInput {
 
 export interface VlmStageResult {
   vlmTags: VlmImageTags;
+  primaryAssetId: string;
   primaryReferenceUrl: string;
   rescuedAssetUrls: string[];
 }
@@ -57,7 +59,12 @@ async function rescuePhotoAsset(
     '优化通透自然商业布光，消除画面灰暗模糊与背景杂物，提升清晰度与高级质感',
   ].join('，');
   const routingCtx = buildRoutingContext({ signal: input.signal });
-  const resolvedRefUrl = await resolveExternalImageUrl(asset.publicUrl, input.mediaPersister, input.signal);
+  const resolvedRefUrl = await resolveExternalImageUrl(
+    asset.publicUrl,
+    input.mediaPersister,
+    input.signal,
+    input.context.userId,
+  );
   const imageResult = await input.router.generateImage(routingCtx, {
     prompt,
     referenceImageUrl: resolvedRefUrl,
@@ -110,7 +117,7 @@ async function persistBase64Image(
 
 async function buildVlmAnalyzeInput(input: VlmStageInput, assetUrl: string, prompt: string) {
   if (isNonPublicMediaUrl(assetUrl)) {
-    const loaded = await input.mediaPersister.readBuffer(assetUrl, input.signal);
+    const loaded = await input.mediaPersister.readBuffer(assetUrl, input.signal, input.context.userId);
     if (loaded) {
       return {
         imageBase64: loaded.buffer.toString('base64'),
@@ -152,10 +159,16 @@ export async function runVlmStage(input: VlmStageInput): Promise<VlmStageResult>
   const rescuedAssetUrls: string[] = [];
   let primaryReferenceUrl = primaryAsset.publicUrl;
   if (input.rescueBlurryPhotos || vlmTags.qualityScore < 65) {
-    const rescuedUrl = await rescuePhotoAsset(input, primaryAsset, vlmTags);
-    rescuedAssetUrls.push(rescuedUrl);
-    primaryReferenceUrl = rescuedUrl;
+    try {
+      const rescuedUrl = await rescuePhotoAsset(input, primaryAsset, vlmTags);
+      rescuedAssetUrls.push(rescuedUrl);
+      primaryReferenceUrl = rescuedUrl;
+    } catch (error) {
+      if (!isAuxiliaryChannelUnavailable(error)) {
+        throw error;
+      }
+    }
   }
   await input.stateStore.saveVlmAnalysis(input.context.workflowId, vlmTags, rescuedAssetUrls);
-  return { vlmTags, primaryReferenceUrl, rescuedAssetUrls };
+  return { vlmTags, primaryAssetId: primaryAsset.id, primaryReferenceUrl, rescuedAssetUrls };
 }

@@ -1,12 +1,13 @@
 // Right preview & delivery panel reflecting live selected model specs, real visualPlan, SSE progress, and video.
-import type {
-  AspectRatio,
-  SubtitleConfig,
-  VideoStructureMode,
-  VideoTemplate,
-  VisualSegment,
-  WorkflowDetail,
-  WorkflowProgressEvent,
+import {
+  calculateFissionVideoCost,
+  type AspectRatio,
+  type SubtitleConfig,
+  type VideoStructureMode,
+  type VideoTemplate,
+  type VisualSegment,
+  type WorkflowDetail,
+  type WorkflowProgressEvent,
 } from '@yusan/shared';
 import {
   CheckCircle2,
@@ -163,10 +164,17 @@ function LiveProgressCard(props: { progress: number; messageZh: string; cancelli
 }
 
 function CompletedDeliveryCard(props: {
-  workflow: WorkflowDetail; fissionBusy: boolean; onOpenRefine: () => void; onRunFission: () => void; onResetPreview: () => void;
+  workflow: WorkflowDetail; templateBaseCost: number; fissionBusy: boolean; onOpenRefine: () => void; onRunFission: () => void; onResetPreview: () => void;
 }) {
   const [videoFailed, setVideoFailed] = useState(false);
   const { workflow } = props;
+  const segCount = Math.max(1, workflow.visualPlan?.segments.length || workflow.videoCostCount);
+  const fissionCost = calculateFissionVideoCost({
+    structureMode: workflow.structureMode,
+    segmentCount: segCount,
+    variantCount: 2,
+    templateBaseCost: props.templateBaseCost,
+  }).totalCost;
   useEffect(() => { setVideoFailed(false); }, [workflow.id, workflow.finalVideoUrl]);
 
   return (
@@ -190,7 +198,7 @@ function CompletedDeliveryCard(props: {
       />
       <div className="grid grid-cols-3 gap-2">
         <Button size="sm" icon={<Clapperboard className="h-3.5 w-3.5" />} onClick={props.onOpenRefine}>拉框微调</Button>
-        <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onRunFission}>裂变 ×2</Button>
+        <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onRunFission}>裂变 ×2（{fissionCost}次）</Button>
         <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetPreview}>返回预览</Button>
       </div>
     </div>
@@ -211,7 +219,7 @@ export function LiveDeliveryPanel(props: LiveDeliveryPanelProps) {
       {isRunning ? (
         <LiveProgressCard progress={props.liveEvent?.progress ?? wf.progress ?? 12} messageZh={props.liveEvent?.messageZh ?? '正在调用模型渲染合成成片...'} cancelling={props.cancelling} onCancel={props.onCancelVideo} />
       ) : isCompleted ? (
-        <CompletedDeliveryCard workflow={wf} fissionBusy={props.fissionBusy} onOpenRefine={props.onOpenRefine} onRunFission={props.onRunFission} onResetPreview={props.onResetPreview} />
+        <CompletedDeliveryCard workflow={wf} templateBaseCost={props.template.videoCostCount} fissionBusy={props.fissionBusy} onOpenRefine={props.onOpenRefine} onRunFission={props.onRunFission} onResetPreview={props.onResetPreview} />
       ) : (
         <DynamicIdlePreviewCard template={props.template} structureMode={props.structureMode} aspectRatio={props.aspectRatio} clipDurationSec={props.clipDurationSec} enableSubtitle={props.enableSubtitle} subtitleConfig={props.subtitleConfig} copyText={props.copyText} segments={props.draftSegments} />
       )}

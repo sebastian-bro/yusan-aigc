@@ -1,15 +1,20 @@
-// Pure domain helpers for the Copy-First Studio: 10 categories, dynamic capabilities, and segment editors.
+// Pure domain helpers for Studio: 10 categories, billing, URL import parsing, capabilities, and segments.
 import {
+  calculateWorkflowVideoCost,
+  estimateVisualSegmentCount,
   filterMenuGroupsForTemplate,
   type AspectRatio,
   type GeneratedImageOption,
   type MenuGroup,
   type TemplateCategory,
   type VideoModelCapabilitiesSummary,
+  type VideoStructureMode,
   type VideoTemplate,
   type VisualSegment,
   type WorkflowDetail,
+  type WorkflowVideoCostResult,
 } from '@yusan/shared';
+import type { UploadedAssetView } from '../../lib/api-types';
 
 export type TemplateFilterKey = 'ALL' | TemplateCategory;
 export type StudioStageId = 'copy' | 'visual' | 'images' | 'video';
@@ -90,8 +95,7 @@ export function extractSelectedSegmentImageMap(
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const img of images) {
-    const key = String(img.segmentIndex);
-    if (img.selected || !map[key]) map[key] = img.imageUrl;
+    if (img.selected) map[String(img.segmentIndex)] = img.imageUrl;
   }
   return map;
 }
@@ -105,7 +109,84 @@ export function createNewSegment(segmentIndex: number, durationSec: number): Vis
     visualPrompt: '自然手持实拍画面，主体清晰突出，光影真实柔和',
     cameraHint: '平稳缓推运镜',
     imagePrompt: '高清写实首帧定妆画面，主体居中细节清晰',
+    endImageUrl: null,
   };
+}
+
+export function parseImageUrlList(raw: string): { valid: string[]; invalid: string[] } {
+  const tokens = raw.split(/[\r\n,，]+/).map((s) => s.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const token of tokens) {
+    if (seen.has(token)) continue;
+    seen.add(token);
+    try {
+      const parsed = new URL(token);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        valid.push(token);
+      } else {
+        invalid.push(token);
+      }
+    } catch {
+      invalid.push(token);
+    }
+  }
+  return { valid: valid.slice(0, 8), invalid };
+}
+
+export function buildMultiImageSegments(
+  assets: readonly UploadedAssetView[],
+  clipDurationSec: number,
+  copyText: string,
+  templateName: string,
+): VisualSegment[] {
+  const picked = assets.slice(0, 8);
+  const clauses = copyText.split(/[。！？\r\n]+/).map((s) => s.trim()).filter(Boolean);
+  return picked.map((asset, idx) => {
+    const label = asset.roleTag || templateName || `画面 ${idx + 1}`;
+    return {
+      segmentIndex: idx + 1,
+      title: `图${idx + 1} · ${label}`,
+      durationSec: clipDurationSec,
+      narration: clauses[idx] ?? '',
+      visualPrompt: `围绕参考图 #${idx + 1}（${label}）自然展开动态实拍画面，光线真实质感清晰`,
+      cameraHint: idx % 2 === 0 ? '平稳缓推聚焦主体' : '轻柔横移展现细节',
+      imagePrompt: `参考图 #${idx + 1}（${label}）高清首帧构图，主体突出，真实摄影光影`,
+      boundAssetId: asset.id,
+      selectedImageUrl: asset.publicUrl,
+      endImageUrl: null,
+      referenceImageUrls: [asset.publicUrl],
+    };
+  });
+}
+
+export function computeStudioBilling(params: {
+  structureMode: VideoStructureMode;
+  copyText: string;
+  segmentCountHint: number | null;
+  draftSegmentsCount: number;
+  assetsCount: number;
+  templateBaseCost: number;
+  batchCount: number;
+}): WorkflowVideoCostResult {
+  const effectiveSegments =
+    params.draftSegmentsCount > 0
+      ? params.structureMode === 'SINGLE_CLIP'
+        ? 1
+        : params.draftSegmentsCount
+      : estimateVisualSegmentCount(
+          params.copyText,
+          params.structureMode,
+          params.segmentCountHint ?? undefined,
+          params.assetsCount,
+        );
+  return calculateWorkflowVideoCost({
+    structureMode: params.structureMode,
+    segmentCount: effectiveSegments,
+    templateBaseCost: params.templateBaseCost,
+    batchCount: params.batchCount,
+  });
 }
 
 export function reindexSegments(segments: readonly VisualSegment[]): VisualSegment[] {

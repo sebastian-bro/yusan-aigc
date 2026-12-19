@@ -39,6 +39,7 @@ export interface VideoGeneratePayloadInput {
   trafficPack?: TrafficPack;
   enableAudio: boolean;
   enableSubtitle: boolean;
+  generateKeyframes?: boolean;
   voiceId?: string;
   subtitleConfig?: SubtitleConfig | null;
   bgmUrl?: string;
@@ -67,7 +68,7 @@ export function buildVideoGeneratePayload(input: VideoGeneratePayloadInput): Vid
     ...(input.trafficPack ? { trafficPack: input.trafficPack } : {}),
     enableAudio: input.enableAudio,
     enableSubtitle: input.enableSubtitle,
-    generateKeyframes: false,
+    generateKeyframes: input.generateKeyframes ?? false,
     ...(input.voiceId ? { voiceId: input.voiceId } : {}),
     ...(input.subtitleConfig !== undefined ? { subtitleConfig: input.subtitleConfig } : {}),
     ...(input.bgmUrl ? { bgmUrl: input.bgmUrl } : {}),
@@ -156,6 +157,7 @@ export interface ViralFissionPayloadInput {
   structureMode: VideoStructureMode;
   aspectRatio: AspectRatio;
   clipDurationSec: number;
+  segmentCount?: number;
   assets: readonly MediaAsset[];
   templateRow: VideoTemplate | null;
   fallbackTemplate: { id: string; title: string; suggestedStructureMode?: VideoStructureMode };
@@ -183,6 +185,7 @@ export function buildViralFissionPayload(input: ViralFissionPayloadInput): Viral
     structureMode: input.structureMode,
     aspectRatio: input.aspectRatio,
     clipDurationSec: input.clipDurationSec,
+    ...(input.segmentCount !== undefined ? { segmentCount: input.segmentCount } : {}),
     sourceAssets: toQueueSourceAssets(input.assets),
     template: toQueueTemplate(input.templateRow, input.fallbackTemplate),
     menuItems: input.menuItems,

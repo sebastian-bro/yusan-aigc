@@ -60,7 +60,7 @@ function RuleEditorPane(props: {
         </div>
       </div>
       <label className="block space-y-1">
-        <span className="text-xs font-medium text-text-secondary">单次视频生成消耗次数</span>
+        <span className="text-xs font-medium text-text-secondary">单段基础消耗次数（多段拼接按 段数 × 基础次数 计费）</span>
         <input type="number" min={1} max={10} value={props.videoCostCount} onChange={(e) => props.onCost(Number(e.target.value))} className="w-full h-9 px-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary" />
       </label>
     </div>
