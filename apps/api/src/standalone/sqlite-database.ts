@@ -45,9 +45,9 @@ export function resolveSqliteDbPath(dataDir: string, explicitDatabaseUrl?: strin
 }
 
 export function toSqliteFileUrl(filePath: string): string {
-  if (filePath === ':memory:') return 'file::memory:';
+  if (filePath === ':memory:') return 'file::memory:?connection_limit=1';
   const normalized = path.resolve(filePath).replace(/\\/g, '/');
-  return `file:${normalized}`;
+  return `file:${normalized}?connection_limit=1`;
 }
 
 async function applySqlitePragmas(prisma: PrismaClient): Promise<string> {

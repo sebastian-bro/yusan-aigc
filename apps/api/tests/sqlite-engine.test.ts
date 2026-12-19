@@ -24,6 +24,8 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
     expect(resolveSqliteDbPath('/tmp/yusan', undefined)).toBe(
       path.join(path.resolve('/tmp/yusan'), 'yusan.db'),
     );
+    expect(toSqliteFileUrl('/tmp/yusan/yusan.db')).toMatch(/^file:.*\?connection_limit=1$/);
+    expect(toSqliteFileUrl(':memory:')).toBe('file::memory:?connection_limit=1');
   });
 
   it('enables SQLite WAL mode and creates valid VACUUM INTO backup snapshots on schema v1 -> v2 upgrade', async () => {
@@ -57,6 +59,10 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
           'SELECT "version" FROM "_yusan_schema_meta" WHERE "id" = 1',
         );
         expect(Number(metaRows[0]?.version)).toBe(DB_SCHEMA_VERSION);
+        const fkRows = await prisma.$queryRawUnsafe<Array<{ foreign_keys: number | bigint }>>(
+          'PRAGMA foreign_keys',
+        );
+        expect(Number(fkRows[0]?.foreign_keys)).toBe(1);
       } finally {
         await prisma.$disconnect();
       }
