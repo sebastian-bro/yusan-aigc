@@ -8,47 +8,67 @@ import type { AppServices } from '../src/app-context.js';
 import { buildPlayableDemoWavBuffer } from '../src/lib/wav-util.js';
 import { registerErrorHandler } from '../src/plugins/error-handler.js';
 import { registerWorkflowRoutes } from '../src/routes/workflow.routes.js';
-import { buildSandboxApp } from '../src/sandbox/server.js';
 import { ChannelService } from '../src/services/channel.service.js';
 import type { StoragePort } from '../src/services/storage.service.js';
 import { VoiceService } from '../src/services/voice.service.js';
+import {
+  createAndLoginUser,
+  createTestRuntime,
+  setupAdminSession,
+} from './helpers/real-runtime.js';
 
 describe('Wave 2 Audit Remediation Regression Suite', () => {
-  it('blocks deleting active QUEUED workflows and refuses to overwrite COMPLETED workflows on submit in sandbox', async () => {
-    const app = await buildSandboxApp();
+  it('blocks deleting active QUEUED workflows and refuses to overwrite COMPLETED workflows on submit in real runtime', async () => {
+    const rt = await createTestRuntime({ stubQueue: true });
     try {
-      const login = await app.inject({
-        method: 'POST', url: '/api/v1/auth/login',
-        payload: { username: 'laozhao', password: 'User123456!' },
+      const admin = await setupAdminSession(rt.app);
+      await rt.app.inject({
+        method: 'POST', url: '/api/v1/admin/channels', headers: admin.headers,
+        payload: {
+          capability: 'VIDEO', driver: 'mock', name: '主力视频渠道',
+          baseUrl: 'https://video.example.com/v1', apiKey: 'demo-video-token-0001',
+          modelId: 'video-v3', extraModels: [], capabilitiesMeta: { supportedAspectRatios: ['9:16'], supportedDurations: [5], supportsImageToVideo: true, supportsFirstLastFrame: false },
+          weight: 100, maxConcurrency: 5, enabled: true,
+        },
       });
-      const auth = { authorization: `Bearer ${login.json().data.accessToken as string}` };
-      const catalog = await app.inject({ method: 'GET', url: '/api/v1/catalog/menus' });
+      const user = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'laozhao', password: 'User123456!', displayName: '老灶老板', videoQuotaInitial: 30,
+      });
+      const catalog = await rt.app.inject({ method: 'GET', url: '/api/v1/catalog/menus' });
       const tplId = catalog.json().data.templates[0].id as string;
 
-      const submitRes = await app.inject({
-        method: 'POST', url: '/api/v1/workflows/video', headers: auth,
+      await rt.services.prisma.workflow.create({
+        data: {
+          id: 'wf_completed_existing', userId: user.user.id, templateId: tplId, title: '已完成历史成片',
+          status: 'COMPLETED', structureMode: 'SINGLE_CLIP', aspectRatio: '9:16',
+          clipDurationSec: 5, targetDurationSec: 5, progress: 100, idempotencyKey: 'done-hist-001',
+        },
+      });
+
+      const submitRes = await rt.app.inject({
+        method: 'POST', url: '/api/v1/workflows/video', headers: user.headers,
         payload: {
-          workflowId: 'wf_demo_laozhao_single', templateId: tplId,
+          workflowId: 'wf_completed_existing', templateId: tplId,
           structureMode: 'SINGLE_CLIP', aspectRatio: '9:16', clipDurationSec: 5,
           idempotencyKey: 'no-overwrite-completed-001',
         },
       });
       expect(submitRes.statusCode).toBe(201);
       const createdId = submitRes.json().data[0].id as string;
-      expect(createdId).not.toBe('wf_demo_laozhao_single');
+      expect(createdId).not.toBe('wf_completed_existing');
 
-      const origDetail = await app.inject({ method: 'GET', url: '/api/v1/workflows/wf_demo_laozhao_single', headers: auth });
+      const origDetail = await rt.app.inject({ method: 'GET', url: '/api/v1/workflows/wf_completed_existing', headers: user.headers });
       expect(origDetail.json().data.status).toBe('COMPLETED');
 
-      const blockedDel = await app.inject({ method: 'DELETE', url: `/api/v1/workflows/${createdId}`, headers: auth });
+      const blockedDel = await rt.app.inject({ method: 'DELETE', url: `/api/v1/workflows/${createdId}`, headers: user.headers });
       expect(blockedDel.statusCode).toBe(409);
       expect(blockedDel.json().error.code).toBe('WORKFLOW_INVALID_STATE');
 
-      const cancelRes = await app.inject({ method: 'POST', url: `/api/v1/workflows/${createdId}/cancel`, headers: auth });
+      const cancelRes = await rt.app.inject({ method: 'POST', url: `/api/v1/workflows/${createdId}/cancel`, headers: user.headers });
       expect(cancelRes.statusCode).toBe(200);
-      expect((await app.inject({ method: 'DELETE', url: `/api/v1/workflows/${createdId}`, headers: auth })).statusCode).toBe(200);
+      expect((await rt.app.inject({ method: 'DELETE', url: `/api/v1/workflows/${createdId}`, headers: user.headers })).statusCode).toBe(200);
     } finally {
-      await app.close();
+      await rt.close();
     }
   });
 

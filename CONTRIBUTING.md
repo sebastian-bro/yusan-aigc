@@ -53,8 +53,8 @@
   - 统一使用 `pnpm version:bump <patch|minor|major|X.Y.Z> [--bump-schema] [--note "..."]` 同步更新根与全部 5 个 Workspace `package.json`、`packages/shared/src/version.ts`、`README.md` 与 `CHANGELOG.md`。
   - 发版脚本禁止命令行覆盖版本号，并强校验待发版本必须严格大于 Git 仓库已有最高 `v*` 标签，严禁版本倒退或覆盖既有标签。
 - **零配置启动与无损跨版本升级**：
-  - 程序与运行期 `data/` 物理隔离；缺省 `.env` 启动时自动生成 CSPRNG 高强度主密钥并原子持久化至独立 `data/.secret`（`0600`）；全新空库首次访问首页自动进入一次性初始化向导，客户端 CSPRNG 生成高强度随机初始密码并支持一键复制或修改，启用后初始化接口自动关闭。
-  - `deploy/upgrade.sh` 升级前强制执行 `pg_dump --single-transaction` 在线一致性快照备份至 `data/backups/`（`chmod 600` 并校验非空），随后执行幂等增量迁移并保留 `data/` 与持久化命名卷，严禁 `down -v`、`--volumes`、`migrate reset`、`--force-reset`、`--accept-data-loss` 或 `DROP DATABASE`。
+  - 程序与运行期 `data/` 物理隔离；缺省 `.env` 启动时自动启用统一生产后端单机模式（嵌入式 PostgreSQL `data/pgdata/`、本地磁盘存储 `data/media/`、进程内真实 `@yusan/worker`、默认 `AI_HUB_MOCK_MODE=false`）并生成 CSPRNG 高强度主密钥原子持久化至独立 `data/.secret`（`0600`）；配置外置 `DATABASE_URL` / `REDIS_URL` / `S3_ENDPOINT` 时自动切换集群模式；全新空库首次访问首页自动进入一次性初始化向导，客户端 CSPRNG 生成高强度随机初始密码并支持一键复制或修改，启用后初始化接口自动关闭。
+  - 嵌入式单机升级前自动 `CHECKPOINT` 备份 `data/pgdata/` 至 `data/backups/`；容器集群 `deploy/upgrade.sh` 升级前强制执行 `pg_dump --single-transaction` 在线一致性快照备份至 `data/backups/`（`chmod 600` 并校验非空），随后执行幂等增量迁移并保留 `data/` 与持久化命名卷，严禁 `down -v`、`--volumes`、`migrate reset`、`--force-reset`、`--accept-data-loss` 或 `DROP DATABASE`。
   - 全站统一健康检查路径为 `GET /api/health`（返回 `version` 与 `dbSchemaVersion`），严禁保留遗留探针别名。
 
 ## 6. 私有仓库、`releases/v<version>/` 双包与 Release 隔离

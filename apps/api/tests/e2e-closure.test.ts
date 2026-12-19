@@ -1,13 +1,19 @@
-// Tests for sandboxed HTTP 206 streaming Range proxy, XSS neutralization, downloads, and cleanup.
+// Tests for streaming HTTP 206 Range proxy, XSS neutralization, authenticated downloads, and delete cleanup.
 import { Readable } from 'node:stream';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { AppServices } from '../src/app-context.js';
+import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
 import { registerErrorHandler } from '../src/plugins/error-handler.js';
 import { registerMediaRoutes, validateProxyStorageKey } from '../src/routes/media.routes.js';
 import { registerWorkflowRoutes } from '../src/routes/workflow.routes.js';
-import { buildSandboxApp } from '../src/sandbox/server.js';
+import { LocalDiskStorageService } from '../src/standalone/local-storage.js';
 import { S3StorageService, type StoragePort } from '../src/services/storage.service.js';
+import {
+  createAndLoginUser,
+  createTestRuntime,
+  setupAdminSession,
+} from './helpers/real-runtime.js';
 
 function createMemoryStorage() {
   const objects = new Map<string, { buffer: Buffer; contentType: string }>();
@@ -68,47 +74,60 @@ function createMemoryStorage() {
 }
 
 describe('HTTP 206 streaming Range proxy, XSS guards, downloads, and storage cleanup', () => {
-  it('serves authenticated MP4 & cover downloads in sandbox, exposes Content-Disposition CORS header, and cleans media on delete', async () => {
-    const app = await buildSandboxApp();
+  it('serves authenticated MP4 & cover downloads via real local-disk runtime, exposes CORS header, and cleans files on delete', async () => {
+    const rt = await createTestRuntime({ stubQueue: true });
     try {
-      const loginA = await app.inject({
-        method: 'POST', url: '/api/v1/auth/login',
-        payload: { username: 'laozhao', password: 'User123456!' },
+      const admin = await setupAdminSession(rt.app);
+      const userA = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'laozhao', password: 'User123456!', displayName: '老灶老板',
       });
-      const loginB = await app.inject({
-        method: 'POST', url: '/api/v1/auth/login',
-        payload: { username: 'hongda', password: 'User123456!' },
+      const userB = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'hongda', password: 'User123456!', displayName: '宏达厂长',
       });
-      const authA = { authorization: `Bearer ${loginA.json().data.accessToken as string}` };
-      const authB = { authorization: `Bearer ${loginB.json().data.accessToken as string}` };
 
-      const wfId = 'wf_demo_laozhao_single';
-      const detail = await app.inject({ method: 'GET', url: `/api/v1/workflows/${wfId}`, headers: authA });
-      const finalVideoUrl = detail.json().data.finalVideoUrl as string;
+      const wfId = 'wf_real_dl_1';
+      const localStorage = rt.services.storage as LocalDiskStorageService;
+      const mp4Bytes = Buffer.from('00000018ftypmp4200000000mp42isom0123456789abcdef');
+      const pngBytes = createMinimalValidPngBuffer();
+      const videoUrl = await localStorage.putRawObject(`users/${userA.user.id}/outputs/${wfId}/final.mp4`, mp4Bytes, 'video/mp4');
+      const coverUrl = await localStorage.putRawObject(`users/${userA.user.id}/outputs/${wfId}/cover.png`, pngBytes, 'image/png');
 
-      expect((await app.inject({ method: 'GET', url: `/api/v1/workflows/${wfId}/download` })).statusCode).toBe(401);
-      expect((await app.inject({ method: 'GET', url: `/api/v1/workflows/${wfId}/download`, headers: authB })).statusCode).toBe(404);
+      await rt.services.prisma.workflow.create({
+        data: {
+          id: wfId, userId: userA.user.id, title: '老灶火锅成片', status: 'COMPLETED',
+          structureMode: 'SINGLE_CLIP', aspectRatio: '9:16', clipDurationSec: 5, targetDurationSec: 5,
+          progress: 100, finalVideoUrl: videoUrl, coverUrl, idempotencyKey: 'dl-idem-001',
+        },
+      });
 
-      const mp4Res = await app.inject({
+      expect((await rt.app.inject({ method: 'GET', url: `/api/v1/workflows/${wfId}/download` })).statusCode).toBe(401);
+      expect((await rt.app.inject({ method: 'GET', url: `/api/v1/workflows/${wfId}/download`, headers: userB.headers })).statusCode).toBe(404);
+
+      const mp4Res = await rt.app.inject({
         method: 'GET', url: `/api/v1/workflows/${wfId}/download`,
-        headers: { ...authA, origin: 'http://127.0.0.1:13100' },
+        headers: { ...userA.headers, origin: 'http://127.0.0.1:13100' },
       });
       expect(mp4Res.statusCode).toBe(200);
       expect(mp4Res.headers['content-type']).toBe('video/mp4');
       expect(String(mp4Res.headers['content-disposition'])).toContain('attachment; filename="yusan-media.mp4"');
       expect(String(mp4Res.headers['access-control-expose-headers'])).toContain('Content-Disposition');
+      expect(mp4Res.rawPayload.equals(mp4Bytes)).toBe(true);
 
-      const coverRes = await app.inject({
-        method: 'GET', url: `/api/v1/workflows/${wfId}/download?type=cover`, headers: authA,
+      const rangeRes = await rt.app.inject({ method: 'GET', url: videoUrl, headers: { range: 'bytes=0-15' } });
+      expect(rangeRes.statusCode).toBe(206);
+      expect(rangeRes.rawPayload.length).toBe(16);
+
+      const coverRes = await rt.app.inject({
+        method: 'GET', url: `/api/v1/workflows/${wfId}/download?type=cover`, headers: userA.headers,
       });
       expect(coverRes.statusCode).toBe(200);
-      expect(coverRes.headers['content-type']).toBe('image/svg+xml');
+      expect(coverRes.headers['content-type']).toBe('image/png');
 
-      const delRes = await app.inject({ method: 'DELETE', url: `/api/v1/workflows/${wfId}`, headers: authA });
+      const delRes = await rt.app.inject({ method: 'DELETE', url: `/api/v1/workflows/${wfId}`, headers: userA.headers });
       expect(delRes.statusCode).toBe(200);
-      expect((await app.inject({ method: 'GET', url: finalVideoUrl })).statusCode).toBe(404);
+      expect((await rt.app.inject({ method: 'GET', url: videoUrl })).statusCode).toBe(404);
     } finally {
-      await app.close();
+      await rt.close();
     }
   });
 
@@ -149,10 +168,7 @@ describe('HTTP 206 streaming Range proxy, XSS guards, downloads, and storage cle
       env: { S3_PUBLIC_URL: 'http://192.168.1.10:19000/yusan-media', S3_ENDPOINT: 'http://192.168.1.10:19000', S3_BUCKET: 'yusan-media' },
       storage: mem.storage,
       auth: { verifyAccessToken: async () => ({ user: { id: 'usr_1', role: 'USER', username: 't', status: 'ACTIVE' } }) },
-      prisma: {
-        ...txClient,
-        $transaction: async <T>(fn: (tx: typeof txClient) => Promise<T>) => fn(txClient),
-      },
+      prisma: { ...txClient, $transaction: async <T>(fn: (tx: typeof txClient) => Promise<T>) => fn(txClient) },
     } as unknown as AppServices;
 
     const app = Fastify();
@@ -177,8 +193,7 @@ describe('HTTP 206 streaming Range proxy, XSS guards, downloads, and storage cle
       expect(xssRes.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
 
       const dlRes = await app.inject({
-        method: 'GET', url: '/api/v1/workflows/wf_1/download',
-        headers: { authorization: 'Bearer test-token' },
+        method: 'GET', url: '/api/v1/workflows/wf_1/download', headers: { authorization: 'Bearer test-token' },
       });
       expect(dlRes.statusCode).toBe(200);
       expect(String(dlRes.headers['content-disposition'])).toContain(encodeURIComponent('火锅引流成片.mp4'));

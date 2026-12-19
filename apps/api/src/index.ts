@@ -1,40 +1,86 @@
-// Production runtime entrypoint constructing services, starting Fastify, and handling graceful shutdown.
+// Unified production API entrypoint supporting standalone embedded PGlite/local-disk and clustered Docker modes.
+import path from 'node:path';
+import type { PrismaClient } from '@prisma/client';
 import { AiHubRouter } from '@yusan/ai-hub';
 import { buildApp } from './app.js';
 import type { AppServices } from './app-context.js';
 import { createPrismaClient } from './lib/prisma.js';
-import { IoRedisStore } from './lib/redis.js';
+import { IoRedisStore, type RedisStore } from './lib/redis.js';
 import { PrismaAuthRepository, RedisRevocationStore } from './repositories/auth.repository.js';
 import {
   PrismaPurgeDatabaseAdapter,
   RedisPurgeCacheAdapter,
 } from './repositories/purge.repository.js';
 import { PrismaQuotaRepository } from './repositories/quota.repository.js';
+import { startEmbeddedPostgres, type EmbeddedPostgresHandle } from './standalone/embedded-postgres.js';
+import { InProcessQueueService } from './standalone/in-process-queue.js';
+import { LocalEventRedisStore } from './standalone/local-redis.js';
+import { LocalDiskStorageService } from './standalone/local-storage.js';
+import { runSeed } from './seed/run-seed.js';
 import { AuthService } from './services/auth.service.js';
 import { ChannelService } from './services/channel.service.js';
 import { CreativeAssistService } from './services/creative.service.js';
-import { loadApiEnv, parseDurationToSeconds } from './services/env.js';
+import { loadApiEnv, parseDurationToSeconds, type ApiEnv } from './services/env.js';
 import { PurgeService } from './services/purge.service.js';
-import { BullQueueService } from './services/queue.service.js';
+import { BullQueueService, type QueuePort } from './services/queue.service.js';
 import { QuotaService } from './services/quota.service.js';
-import { S3StorageService } from './services/storage.service.js';
+import { S3StorageService, type StoragePort } from './services/storage.service.js';
 import { VoiceService } from './services/voice.service.js';
 
-export function createRuntimeServices(): AppServices {
-  const env = loadApiEnv();
-  const prisma = createPrismaClient(env.DATABASE_URL);
-  const redis = new IoRedisStore(env.REDIS_URL, env.REDIS_PREFIX);
-  const storage = new S3StorageService({
-    endpoint: env.S3_ENDPOINT,
-    publicUrl: env.S3_PUBLIC_URL,
-    region: env.S3_REGION,
-    bucket: env.S3_BUCKET,
-    accessKey: env.S3_ACCESS_KEY,
-    secretKey: env.S3_SECRET_KEY,
-    forcePathStyle: env.S3_FORCE_PATH_STYLE,
-    uploadMaxBytes: env.uploadMaxBytes,
+export interface RuntimeServicesHandle {
+  services: AppServices;
+  close: () => Promise<void>;
+}
+
+export interface CreateRuntimeOptions {
+  memoryDb?: boolean;
+}
+
+export async function ensureSeeded(prisma: PrismaClient): Promise<void> {
+  const branding = await prisma.siteBranding.findUnique({
+    where: { id: 'default' },
+    select: { id: true },
   });
-  const queue = new BullQueueService(env.REDIS_URL, env.BULL_PREFIX);
+  if (!branding) {
+    await runSeed(prisma);
+  }
+}
+
+function createStorageAdapter(env: ApiEnv): StoragePort {
+  if (env.S3_ENDPOINT) {
+    return new S3StorageService({
+      endpoint: env.S3_ENDPOINT,
+      publicUrl: env.S3_PUBLIC_URL,
+      region: env.S3_REGION,
+      bucket: env.S3_BUCKET,
+      accessKey: env.S3_ACCESS_KEY,
+      secretKey: env.S3_SECRET_KEY,
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      uploadMaxBytes: env.uploadMaxBytes,
+    });
+  }
+  return new LocalDiskStorageService(path.join(env.DATA_DIR, 'media'), env.uploadMaxBytes);
+}
+
+function createQueueAdapter(
+  env: ApiEnv,
+  prisma: PrismaClient,
+  redis: RedisStore,
+  storage: StoragePort,
+): QueuePort {
+  if (env.REDIS_URL) {
+    return new BullQueueService(env.REDIS_URL, env.BULL_PREFIX);
+  }
+  return new InProcessQueueService({ prisma, redis, storage, env });
+}
+
+function assembleDomainServices(
+  env: ApiEnv,
+  prisma: PrismaClient,
+  redis: RedisStore,
+  storage: StoragePort,
+  queue: QueuePort,
+): AppServices {
   const auth = new AuthService(new PrismaAuthRepository(prisma), new RedisRevocationStore(redis), {
     jwtSecret: env.JWT_SECRET,
     jwtExpiresInSeconds: parseDurationToSeconds(env.JWT_EXPIRES_IN),
@@ -53,8 +99,44 @@ export function createRuntimeServices(): AppServices {
   return { env, prisma, redis, auth, quota, storage, queue, channels, aiHub, voices, creative, purge };
 }
 
+export async function createRuntimeServices(
+  rawEnv: Record<string, string | undefined> = process.env,
+  options: CreateRuntimeOptions = {},
+): Promise<RuntimeServicesHandle> {
+  const env = loadApiEnv(rawEnv);
+  let embeddedPg: EmbeddedPostgresHandle | null = null;
+  let databaseUrl = env.DATABASE_URL;
+  if (!databaseUrl) {
+    embeddedPg = await startEmbeddedPostgres({
+      dataDir: options.memoryDb ? ':memory:' : env.DATA_DIR,
+    });
+    databaseUrl = embeddedPg.databaseUrl;
+  }
+  const prisma = createPrismaClient(databaseUrl);
+  try {
+    await ensureSeeded(prisma);
+    const redis: RedisStore = env.REDIS_URL
+      ? new IoRedisStore(env.REDIS_URL, env.REDIS_PREFIX)
+      : new LocalEventRedisStore(env.REDIS_PREFIX);
+    const storage = createStorageAdapter(env);
+    const queue = createQueueAdapter(env, prisma, redis, storage);
+    const services = assembleDomainServices(env, prisma, redis, storage, queue);
+    const close = async (): Promise<void> => {
+      await queue.close().catch(() => undefined);
+      await redis.quit().catch(() => undefined);
+      await prisma.$disconnect().catch(() => undefined);
+      if (embeddedPg) await embeddedPg.close().catch(() => undefined);
+    };
+    return { services, close };
+  } catch (err) {
+    await prisma.$disconnect().catch(() => undefined);
+    if (embeddedPg) await embeddedPg.close().catch(() => undefined);
+    throw err;
+  }
+}
+
 async function startServer(): Promise<void> {
-  const services = createRuntimeServices();
+  const { services, close } = await createRuntimeServices();
   const app = await buildApp(services);
   if (services.env.ephemeralSecrets) {
     app.log.warn(
@@ -65,9 +147,7 @@ async function startServer(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Shutting down yusan-api');
     await app.close();
-    await services.queue.close();
-    await services.redis.quit();
-    await services.prisma.$disconnect();
+    await close();
     process.exit(0);
   };
   process.once('SIGINT', () => void shutdown('SIGINT'));

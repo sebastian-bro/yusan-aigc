@@ -1,6 +1,5 @@
 // Safe storage-key validator, own-S3 URL extractor, and base64 data-URI resolver for external AI drivers.
 import { isBlockedHostname, isBlockedIpAddress, isIpLiteral } from '@yusan/ai-hub';
-import type { ApiEnv } from '../services/env.js';
 import type { StoragePort } from '../services/storage.service.js';
 
 export const MEDIA_PROXY_PREFIX = '/api/v1/media/files/';
@@ -8,7 +7,11 @@ export const MEDIA_PROXY_PREFIX = '/api/v1/media/files/';
 const SAFE_STORAGE_KEY_RE =
   /^(?:users\/[a-zA-Z0-9_-]{2,64}\/(?:assets|outputs)\/[^\s\\]+|branding\/logo-[a-f0-9-]+\.[a-z0-9]+)$/;
 
-export type StorageUrlEnv = Pick<ApiEnv, 'S3_PUBLIC_URL' | 'S3_ENDPOINT' | 'S3_BUCKET'>;
+export type StorageUrlEnv = {
+  S3_PUBLIC_URL?: string;
+  S3_ENDPOINT?: string;
+  S3_BUCKET: string;
+};
 
 export function validateProxyStorageKey(rawPath: string): string | null {
   let decoded: string;
@@ -18,14 +21,24 @@ export function validateProxyStorageKey(rawPath: string): string | null {
     return null;
   }
   const normalized = decoded.replace(/^\/+/, '');
-  if (!normalized || normalized.includes('..') || normalized.includes('\0') || normalized.includes('\\')) {
+  if (
+    !normalized ||
+    normalized.includes('..') ||
+    normalized.includes('\0') ||
+    normalized.includes('\\') ||
+    normalized.toLowerCase().endsWith('.meta.json')
+  ) {
     return null;
   }
   return SAFE_STORAGE_KEY_RE.test(normalized) ? normalized : null;
 }
 
-function matchBaseUrlStorageKey(targetUrl: string, rawBaseUrl: string, bucket: string): string | null {
-  const base = rawBaseUrl.trim().replace(/\/+$/, '');
+function matchBaseUrlStorageKey(
+  targetUrl: string,
+  rawBaseUrl: string | undefined,
+  bucket: string,
+): string | null {
+  const base = (rawBaseUrl ?? '').trim().replace(/\/+$/, '');
   if (!base) return null;
   let targetParsed: URL;
   let baseParsed: URL;

@@ -1,13 +1,20 @@
 // Isolated ioredis client wrapper, key prefix utilities, and DI RedisStore interface.
 import { Redis } from 'ioredis';
 
+export interface RedisSubscriberLike {
+  subscribe(channel: string): Promise<unknown>;
+  unsubscribe(channel: string): Promise<unknown>;
+  on(event: 'message', listener: (channel: string, message: string) => void): unknown;
+  quit(): Promise<unknown>;
+}
+
 export interface RedisStore {
   get(key: string): Promise<string | null>;
   setEx(key: string, ttlSeconds: number, value: string): Promise<void>;
   del(...keys: string[]): Promise<number>;
   deleteByPattern(pattern: string): Promise<number>;
   publish(channel: string, payload: string): Promise<number>;
-  createSubscriber(): Redis;
+  createSubscriber(): RedisSubscriberLike;
   ping(): Promise<string>;
   quit(): Promise<void>;
 }
@@ -69,7 +76,7 @@ export class IoRedisStore implements RedisStore {
     return this.client.publish(this.prefixed(channel), payload);
   }
 
-  createSubscriber(): Redis {
+  createSubscriber(): RedisSubscriberLike {
     return new Redis(this.redisUrl, {
       maxRetriesPerRequest: null,
       enableReadyCheck: true,

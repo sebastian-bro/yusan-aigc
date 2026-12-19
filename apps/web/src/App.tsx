@@ -130,7 +130,13 @@ function AuthenticatedWorkspace(props: {
 
   return (
     <AppShell user={props.user} activeTab={safeTab} onSelectTab={nav.selectTab} onLogout={props.onLogout}>
-      {safeTab === 'studio' && <StudioPage prefill={prefill} onConsumePrefill={() => setPrefill(null)} />}
+      {safeTab === 'studio' && (
+        <StudioPage
+          prefill={prefill}
+          onConsumePrefill={() => setPrefill(null)}
+          onOpenChannels={isAdmin ? () => nav.selectAdminTab('channels') : undefined}
+        />
+      )}
       {safeTab === 'works' && (
         <MyWorksPage
           filter={nav.loc.worksFilter}

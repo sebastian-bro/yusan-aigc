@@ -25,7 +25,8 @@
               v                      v                          v
    +--------------------+  +-------------------+     +-----------------------+
    | PostgreSQL 16      |  | Redis 7 + BullMQ  |     | MinIO / S3 / OSS / R2 |
-   | (Prisma 6, 11 tbl) |  | yusan:* / bull    |     | Bucket: yusan-media   |
+   | (or Embedded PGlite|  | (or Local Event   |     | (or Local Disk media/ |
+   |  data/pgdata,11tbl)|  |  + In-Process Wkr)|     |  Bucket: yusan-media) |
    +--------------------+  +---------+---------+     +-----------+-----------+
                                      |                           ^
                                      v                           |
@@ -43,7 +44,7 @@
 ```text
 .
 ├── apps/
-│   ├── api/            # Fastify 5 API、Prisma Schema/Seed、本地无 DB 沙箱与急救 CLI
+│   ├── api/            # Fastify 5 统一生产后端、Prisma Schema/Seed、嵌入式运行时（runtime/）与急救 CLI
 │   ├── worker/         # BullMQ Worker、FFmpeg 后处理、SSRF 媒体转存与多模型编排
 │   └── web/            # React 19 + Vite 6 + Tailwind v4 工作台与管理后台
 ├── packages/
@@ -67,7 +68,7 @@
 | --- | --- | --- |
 | Docker 项目 / 网络 | `yusan_ai` / `yusan_net` | 独立 Bridge 网络，与宿主机其他容器零关联 |
 | Docker 持久化卷 | `yusan_pg_data`、`yusan_redis_data`、`yusan_minio_data`、`yusan_caddy_*` | 跨版本升级完整保留 |
-| 独立数据目录 | `./data`（容器内 `/app/data`） | 存放 `.secret` 自动主密钥与 `data/backups/` 快照 |
+| 独立数据目录 | `./data`（容器内 `/app/data`） | 存放 `.secret` 主密钥、单机嵌入式 `pgdata/`、本地媒体 `media/` 与 `backups/` 快照 |
 | 高位端口段 | Web `13100` / API `13101` / PG `15432` / Redis `16379` / MinIO `19000` & `19001` | 避免与宿主机常规端口冲突 |
 | Redis / 队列 / 桶 | `yusan:` / `yusan:bull`（队列 `yusan-workflows`） / `yusan-media` | 命名空间完全隔离 |
 | 健康检查与引导接口 | `GET /api/health`、`GET /api/v1/bootstrap` | 白名单脱敏投影，返回 `version` 与 `dbSchemaVersion` |
@@ -92,6 +93,7 @@
 
 ## 5. 安全、媒体与容器运行时架构
 
+- **单机零配置 vs 集群生产双模合一**：全栈仅一套真实生产后端（无演示假沙箱），默认 `AI_HUB_MOCK_MODE=false`。未配置外部 `DATABASE_URL` / `REDIS_URL` / `S3_ENDPOINT` 时，`apps/api/src/standalone/` 自动拉起嵌入式 PostgreSQL（PGlite 落盘 `data/pgdata/`，升级前自动 `CHECKPOINT` 备份至 `data/backups/`）、本地事件总线（`LocalEventRedisStore`）、本地磁盘存储（`data/media/`，支持 HTTP 206 Range）与进程内真实 `@yusan/worker`（`InProcessQueueService`）；配置了外置 `DATABASE_URL` / `REDIS_URL` / `S3_ENDPOINT`（如 Docker Compose）时无缝切换 PostgreSQL 16 + Redis/BullMQ + MinIO/S3 + 独立 `yusan_worker` 容器集群。
 - **凭据与会话**：口令使用 Node 原生 `scrypt` 与常量时间比对；JWT（HS256）携带 `sv` 字段与服务端 `User.sessionVersion` 强校验；无 `.env` 时由 `secret-store.ts` 原子写入 `data/.secret`（`0600`）供 API 与 Worker 共享。
 - **传输与出站隔离**：写接口执行 Same-Origin CSRF 钩子与显式 CORS 白名单；登录与初始化路由配置更严格限流；`@yusan/ai-hub` 的 `safeFetch` 覆盖所有模型驱动及 Worker 媒体下载，阻断私有/回环/云元数据网段并强制流式响应体字节上限；上传严格魔数校验并禁止 SVG/HTML。
 - **同源媒体流代理与附件下载**：默认单机 MinIO 部署下（未配置外部 `S3_PUBLIC_URL`），API 与 Worker 统一输出同源相对路径 `/api/v1/media/files/<storageKey>`，由 `apps/api/src/routes/media.routes.ts` 严格校验路径白名单后支持 RFC 7233 `206 Partial Content` 字节范围拖动播放；`GET /api/v1/workflows/:id/download`（支持 `?type=cover`）执行鉴权与归属权校验后以 `Content-Disposition: attachment`（含 UTF-8 文件名）直接输出无水印成片 MP4 或高清封面图。

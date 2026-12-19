@@ -1,8 +1,9 @@
 // Unified 4-Stage Copy-First Studio with quota/expiry banner, draft recovery, and live subtitle preview.
 import type { GeneratedImageOption, UserProfile, WorkflowDetail } from '@yusan/shared';
-import { AlertTriangle, CalendarClock } from 'lucide-react';
+import { AlertTriangle, CalendarClock, PlugZap } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { MediaRefineModal } from '../components/storyboard/MediaRefineModal';
+import { Button } from '../components/ui/Button';
 import { AssetAndBusinessPanel } from '../components/studio/AssetAndBusinessPanel';
 import { CopyFirstPanel } from '../components/studio/CopyFirstPanel';
 import { KeyframeImagePanel } from '../components/studio/KeyframeImagePanel';
@@ -20,6 +21,7 @@ import { useAuthStore } from '../stores/auth.store';
 export interface StudioPageProps {
   prefill: StudioPrefillDraft | null;
   onConsumePrefill: () => void;
+  onOpenChannels?: () => void;
 }
 
 interface RefineTarget {
@@ -27,6 +29,26 @@ interface RefineTarget {
   workflowId: string;
   segmentIndex: number;
   sourceImageUrl?: string;
+}
+
+function StudioNoChannelsBanner({ isAdmin, onOpenChannels }: { isAdmin: boolean; onOpenChannels?: () => void }) {
+  return (
+    <div className="px-4 py-2.5 rounded-2xl border border-warning/40 bg-warning-bg text-warning text-xs flex flex-wrap items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2 min-w-0">
+        <PlugZap className="h-4 w-4 shrink-0" />
+        <span>
+          {isAdmin
+            ? '尚未配置 AI 模型渠道，请先前往「管理后台 → API 模型配置」接入大模型 API 后开始创作。'
+            : '当前站点尚未配置可用 AI 模型渠道，请联系管理员在后台完成模型接入。'}
+        </span>
+      </div>
+      {isAdmin && onOpenChannels && (
+        <Button variant="secondary" size="sm" onClick={onOpenChannels} className="shrink-0">
+          去配置模型渠道
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function StudioQuotaNoticeBanner({ user }: { user: UserProfile | null }) {
@@ -83,7 +105,7 @@ function StudioLeftColumn(props: {
   );
 }
 
-export function StudioPage({ prefill, onConsumePrefill }: StudioPageProps) {
+export function StudioPage({ prefill, onConsumePrefill, onOpenChannels }: StudioPageProps) {
   const user = useAuthStore((s) => s.user);
   const st = useStudioState(prefill, onConsumePrefill);
   const act = useStudioActions(st);
@@ -105,6 +127,9 @@ export function StudioPage({ prefill, onConsumePrefill }: StudioPageProps) {
 
   return (
     <div className="space-y-4">
+      {st.catalogReady && st.videoCapabilities.activeModels.length === 0 && (
+        <StudioNoChannelsBanner isAdmin={user?.role === 'ADMIN'} onOpenChannels={onOpenChannels} />
+      )}
       <StudioQuotaNoticeBanner user={user} />
       <StudioStageBar activeStage={st.activeStage} completed={inferCompletedStages(st.copyText, st.draftSegments, st.activeWorkflow)} autoBusy={act.videoBusy} costCount={st.template.videoCostCount} onSelectStage={jumpToStage} onOneClickAuto={() => void act.generateVideo(1)} onResetDraft={st.resetDraft} />
       <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">

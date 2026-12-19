@@ -94,7 +94,7 @@ async function seedVideoTemplates(prisma: PrismaClient): Promise<void> {
 }
 
 export async function runSeed(prisma: PrismaClient): Promise<void> {
-  await seedSiteBranding(prisma);
   await seedMenuCatalog(prisma);
   await seedVideoTemplates(prisma);
+  await seedSiteBranding(prisma);
 }

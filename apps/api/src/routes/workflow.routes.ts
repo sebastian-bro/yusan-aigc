@@ -109,6 +109,16 @@ async function handleDeleteWorkflow(services: AppServices, request: FastifyReque
   return createSuccessResponse({ deleted: true });
 }
 
+function safeWriteSse(raw: FastifyReply['raw'], chunk: string): boolean {
+  if (raw.writableEnded || raw.destroyed) return false;
+  try {
+    raw.write(chunk);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function handleWorkflowEventsSse(
   services: AppServices,
   request: FastifyRequest,
@@ -136,14 +146,16 @@ async function handleWorkflowEventsSse(
     coverUrl: workflow.coverUrl ?? undefined,
     timestamp: new Date().toISOString(),
   });
-  raw.write(`data: ${initial}\n\n`);
+  safeWriteSse(raw, `data: ${initial}\n\n`);
   const subscriber = services.redis.createSubscriber();
   const channel = `${services.env.REDIS_PREFIX}wf:${workflow.id}`;
   await subscriber.subscribe(channel);
   subscriber.on('message', (_chan, msg) => {
-    raw.write(`data: ${msg}\n\n`);
+    safeWriteSse(raw, `data: ${msg}\n\n`);
   });
-  const heartbeat = setInterval(() => raw.write(': heartbeat\n\n'), 15000);
+  const heartbeat = setInterval(() => {
+    safeWriteSse(raw, ': heartbeat\n\n');
+  }, 15000);
   request.raw.on('close', () => {
     clearInterval(heartbeat);
     void subscriber.unsubscribe(channel).finally(() => subscriber.quit());

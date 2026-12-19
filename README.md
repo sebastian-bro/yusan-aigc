@@ -6,7 +6,7 @@
 
 ## 运行环境要求
 
-- **本地开发**：`Node.js >= 20.0.0`、`pnpm >= 10.0.0`（可选本机 `FFmpeg` 用于非沙箱 Worker 合成）
+- **本地开发**：`Node.js >= 20.0.0`、`pnpm >= 10.0.0`（推荐安装本机 `FFmpeg` 用于真实视频合成与 ASS 字幕烧录）
 - **生产部署**：`Docker >= 24` 与 `Docker Compose v2`（镜像内已内置 `FFmpeg`、非 root Nginx 及可选 MinIO / Caddy）
 
 ## 目录与核心文件用途表
@@ -14,7 +14,7 @@
 | 目录 / 文件 | 核心职责 |
 | --- | --- |
 | `apps/web` | React 19 + Vite + Tailwind CSS 前端工作台与管理后台（三态主题、防爬虫、生产禁 Sourcemap） |
-| `apps/api` | Fastify + Prisma + PostgreSQL 后端服务（`/api/health`、鉴权与会话吊销、CSRF、次数账本、SSE 与本地沙箱） |
+| `apps/api` | Fastify + Prisma + PostgreSQL 统一生产后端（零配置单机嵌入式 PG/本地磁盘/进程内 Worker 与外置 PG/Redis/MinIO 集群双模合一） |
 | `apps/worker` | BullMQ + Redis + FFmpeg 异步编排执行器（单镜直出/多段拼接、SSRF 防护媒体转存） |
 | `packages/shared` | 前后端共享唯一真相源（`APP_VERSION`、`DB_SCHEMA_VERSION`、Zod 契约、错误码、主题 Tokens、编译器） |
 | `packages/ai-hub` | 厂商协议隔离的多模型路由 SDK（5 类驱动、AES-256-GCM 密文、熔断降级、SSRF 防护与响应限流） |
@@ -33,7 +33,7 @@ pnpm install
 pnpm dev:zero
 ```
 
-无需 `.env` 或 Docker，直接启动隔离沙箱后端（`http://127.0.0.1:13101`，健康检查 `GET /api/health`）与前端（`http://127.0.0.1:13100`）。
+无需 `.env` 或 Docker，直接启动真实生产后端（自动启用嵌入式 PostgreSQL `data/pgdata/`、本地磁盘存储 `data/media/`、`data/.secret` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导；监听 `http://127.0.0.1:13101`，健康检查 `GET /api/health`）与前端（`http://127.0.0.1:13100`）。当环境变量显式配置了 `DATABASE_URL`、`REDIS_URL` 与 `S3_ENDPOINT` 时自动切换至外置 PostgreSQL + Redis/BullMQ + MinIO/S3 集群模式。
 
 ```bash
 pnpm typecheck

@@ -50,6 +50,7 @@ import { buildAppPath, parseAppLocation } from '../src/lib/url-nav';
 import { downsampleTo16k, encodePcm16Wav } from '../src/lib/wav-recorder';
 import { formatVideoQuotaLabel } from '../src/stores/auth.store';
 import { generateStrongPassword } from '../src/pages/SetupWizardPage';
+import { formatHealthBadge, resolveHealthEntries } from '../src/pages/admin/AdminSecurityPurgeTab';
 
 describe('theme-engine CSS variable generation', () => {
   it('resolves light, dark, and system theme modes deterministically', () => {
@@ -130,10 +131,10 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
     expect(resolveSafeVideoSpecs(caps, '1:1', 10)).toEqual({ aspectRatio: '1:1', clipDurationSec: 10 });
 
     const mapped = extractSelectedSegmentImageMap([
-      { id: 'i1', segmentIndex: 1, imageUrl: '/api/v1/sandbox-media/a.png', prompt: 'p1', selected: false, createdAt: '2026-01-01T00:00:00.000Z' },
-      { id: 'i2', segmentIndex: 1, imageUrl: '/api/v1/sandbox-media/b.png', prompt: 'p2', selected: true, createdAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'i1', segmentIndex: 1, imageUrl: '/api/v1/media/files/a.png', prompt: 'p1', selected: false, createdAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'i2', segmentIndex: 1, imageUrl: '/api/v1/media/files/b.png', prompt: 'p2', selected: true, createdAt: '2026-01-01T00:00:00.000Z' },
     ]);
-    expect(mapped['1']).toBe('/api/v1/sandbox-media/b.png');
+    expect(mapped['1']).toBe('/api/v1/media/files/b.png');
 
     const segs = reindexSegments([createNewSegment(1, 6), createNewSegment(3, 10)]);
     expect(segs.map((s) => s.segmentIndex)).toEqual([1, 2]);
@@ -263,5 +264,13 @@ describe('copy duration gauge, download filename parser, and draft storage', () 
     const reconciled = reconcileLiveMenuIds(['stale-fake-id'], DEFAULT_MENU_GROUPS, 'short-drama-restaurant');
     expect(reconciled.length).toBeGreaterThan(0);
     expect(reconciled).not.toContain('stale-fake-id');
+
+    expect(resolveHealthEntries(true, false, undefined).every(([, st]) => st === 'checking')).toBe(true);
+    expect(resolveHealthEntries(false, true, undefined).every(([, st]) => st === 'down')).toBe(true);
+    expect(formatHealthBadge('checking')).toEqual({ tone: 'neutral', label: '检测中' });
+    expect(formatHealthBadge('embedded')).toEqual({ tone: 'success', label: '内置运行' });
+    expect(formatHealthBadge('local')).toEqual({ tone: 'success', label: '本地运行' });
+    expect(formatHealthBadge('up')).toEqual({ tone: 'success', label: '正常' });
+    expect(formatHealthBadge('down')).toEqual({ tone: 'danger', label: '异常' });
   });
 });

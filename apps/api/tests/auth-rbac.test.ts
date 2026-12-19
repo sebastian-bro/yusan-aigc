@@ -102,7 +102,7 @@ describe('AuthService (Login-Only ADMIN/USER + sessionVersion revocation)', () =
       adminPassword: 'AdminPassword123',
       adminDisplayName: '系统管理员',
       siteName: '星辰智造 AI',
-      logoUrl: '/api/v1/sandbox-media/logo',
+      logoUrl: '/api/v1/media/files/branding/logo-11111111-1111-1111-1111-111111111111.png',
     });
     expect(session.user.role).toBe('ADMIN');
     expect(session.user.videoQuotaUnlimited).toBe(true);

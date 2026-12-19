@@ -206,6 +206,17 @@ async function handleGenerateVideo(
 ) {
   const { user } = await requireAuthenticatedUser(services, request);
   const body = parseBody(GenerateVideoInputSchema, request.body);
+  if (!services.env.AI_HUB_MOCK_MODE) {
+    const enabledVideoChannels = await services.prisma.aiChannel.count({
+      where: { capability: 'VIDEO', enabled: true },
+    });
+    if (enabledVideoChannels === 0) {
+      throw new AppError(
+        'CHANNEL_UNAVAILABLE',
+        '当前尚未配置可用的 AI 视频生成渠道，请先在「管理后台 → API 模型配置」接入视频模型后重试。',
+      );
+    }
+  }
   const resolved = await resolveVideoInputs(services, user.id, body);
   const items = [];
   for (let i = 1; i <= body.batchCount; i += 1) {

@@ -1,5 +1,6 @@
-// Zero-config single-command local sandbox launcher for isolated API (13101) and Web (13100).
+// Zero-config single-command launcher for standalone production API (13101) and Web (13100).
 import { execFileSync, spawn } from 'node:child_process';
+import path from 'node:path';
 import process from 'node:process';
 
 function resolvePnpmRunner() {
@@ -21,10 +22,11 @@ function buildIsolatedEnv() {
     HOST: process.env.HOST ?? '127.0.0.1',
     API_PORT: process.env.API_PORT ?? '13101',
     WEB_PORT: process.env.WEB_PORT ?? '13100',
+    DATA_DIR: process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data'),
     REDIS_PREFIX: process.env.REDIS_PREFIX ?? 'yusan:',
     BULL_PREFIX: process.env.BULL_PREFIX ?? 'yusan:bull',
     S3_BUCKET: process.env.S3_BUCKET ?? 'yusan-media',
-    AI_HUB_MOCK_MODE: process.env.AI_HUB_MOCK_MODE ?? 'true',
+    AI_HUB_MOCK_MODE: process.env.AI_HUB_MOCK_MODE ?? 'false',
   };
 }
 
@@ -48,7 +50,7 @@ function main() {
   const runner = resolvePnpmRunner();
   const env = buildIsolatedEnv();
   const children = [
-    spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/api', 'dev:sandbox'], {
+    spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/api', 'dev'], {
       stdio: 'inherit',
       env,
       shell: runner.shell,
@@ -79,7 +81,7 @@ function main() {
       }
     });
   }
-  console.log('[dev:zero] Starting isolated sandbox API (:13101) and Web (:13100)...');
+  console.log('[dev:zero] Starting isolated API (:13101) and Web (:13100) in standalone production mode...');
 }
 
 main();

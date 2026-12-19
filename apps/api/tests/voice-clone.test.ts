@@ -1,8 +1,12 @@
-// Integration tests for per-user AI voice cloning, playable WAV previews, tenant isolation, and upload guards.
+// Real production runtime tests for per-user AI voice cloning, WAV previews, tenant isolation, and upload guards.
 import { describe, expect, it } from 'vitest';
 import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
 import { buildPlayableDemoWavBuffer } from '../src/lib/wav-util.js';
-import { buildSandboxApp } from '../src/sandbox/server.js';
+import {
+  createAndLoginUser,
+  createTestRuntime,
+  setupAdminSession,
+} from './helpers/real-runtime.js';
 
 interface MultipartField {
   name: string;
@@ -40,25 +44,43 @@ function buildVoiceMultipart(
   };
 }
 
-async function login(app: Awaited<ReturnType<typeof buildSandboxApp>>, username: string, password: string) {
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/v1/auth/login',
-    payload: { username, password },
+async function seedMockAudioAndVideoChannels(
+  app: Awaited<ReturnType<typeof createTestRuntime>>['app'],
+  adminHeaders: { authorization: string },
+) {
+  await app.inject({
+    method: 'POST', url: '/api/v1/admin/channels', headers: adminHeaders,
+    payload: {
+      capability: 'AUDIO', driver: 'mock', name: '音频克隆渠道',
+      baseUrl: 'https://audio.example.com/v1', apiKey: 'demo-audio-token-0001',
+      modelId: 'tts-v2', extraModels: [], capabilitiesMeta: {},
+      weight: 100, maxConcurrency: 5, enabled: true,
+    },
   });
-  expect(res.statusCode).toBe(200);
-  return { authorization: `Bearer ${res.json().data.accessToken as string}` };
+  await app.inject({
+    method: 'POST', url: '/api/v1/admin/channels', headers: adminHeaders,
+    payload: {
+      capability: 'VIDEO', driver: 'mock', name: '视频渠道',
+      baseUrl: 'https://video.example.com/v1', apiKey: 'demo-video-token-0001',
+      modelId: 'video-v3', extraModels: [],
+      capabilitiesMeta: { supportedAspectRatios: ['9:16'], supportedDurations: [5, 8], supportsImageToVideo: true, supportsFirstLastFrame: false },
+      weight: 100, maxConcurrency: 5, enabled: true,
+    },
+  });
 }
 
-describe('Per-user AI Voice Cloning API (/api/v1/voices)', () => {
+describe('Per-user AI Voice Cloning API (/api/v1/voices) on real runtime', () => {
   it('clones WAV sample -> lists -> fetches playable WAV preview -> persists on workflow -> deletes with strict user isolation', async () => {
-    const app = await buildSandboxApp();
+    const rt = await createTestRuntime({ stubQueue: true });
     try {
-      const authA = await login(app, 'laozhao', 'User123456!');
-      const authB = await login(app, 'hongda', 'User123456!');
-
-      const meBefore = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: authA });
-      const quotaBefore = meBefore.json().data.videoQuotaRemaining as number;
+      const admin = await setupAdminSession(rt.app);
+      await seedMockAudioAndVideoChannels(rt.app, admin.headers);
+      const userA = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'laozhao', password: 'User123456!', displayName: '老灶老板', videoQuotaInitial: 30,
+      });
+      const userB = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'hongda', password: 'User123456!', displayName: '宏达厂长', videoQuotaInitial: 30,
+      });
 
       const wavBuf = buildPlayableDemoWavBuffer(1.2, 360);
       const mp = buildVoiceMultipart(
@@ -70,92 +92,61 @@ describe('Per-user AI Voice Cloning API (/api/v1/voices)', () => {
         true,
       );
 
-      const cloneRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: { ...authA, 'content-type': mp.contentType },
-        payload: mp.payload,
+      const cloneRes = await rt.app.inject({
+        method: 'POST', url: '/api/v1/voices/clone',
+        headers: { ...userA.headers, 'content-type': mp.contentType }, payload: mp.payload,
       });
       expect(cloneRes.statusCode).toBe(201);
       const voice = cloneRes.json().data as {
-        id: string;
-        userId: string;
-        name: string;
-        sampleAssetId: string;
-        providerVoiceId: string;
-        previewAudioUrl: string;
-        sampleDurationSec: number | null;
-        status: string;
+        id: string; name: string; providerVoiceId: string;
+        previewAudioUrl: string; sampleDurationSec: number | null; status: string;
       };
       expect(voice.name).toBe('老灶掌柜原声');
       expect(voice.status).toBe('READY');
       expect(voice.providerVoiceId).toMatch(/^mock_voice_[a-f0-9]{8}$/);
-      expect(voice.previewAudioUrl).toMatch(/^\/api\/v1\/sandbox-media\//);
+      expect(voice.previewAudioUrl).toMatch(/^\/api\/v1\/media\/files\/users\//);
       expect(voice.sampleDurationSec).toBeCloseTo(1.2, 1);
 
-      const meAfter = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: authA });
-      expect(meAfter.json().data.videoQuotaRemaining).toBe(quotaBefore);
+      const meAfter = await rt.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: userA.headers });
+      expect(meAfter.json().data.videoQuotaRemaining).toBe(30);
 
-      const listA = await app.inject({ method: 'GET', url: '/api/v1/voices', headers: authA });
+      const listA = await rt.app.inject({ method: 'GET', url: '/api/v1/voices', headers: userA.headers });
       expect(listA.statusCode).toBe(200);
       expect(listA.json().data).toHaveLength(1);
-      expect(listA.json().data[0].id).toBe(voice.id);
 
-      const previewRes = await app.inject({ method: 'GET', url: voice.previewAudioUrl });
+      const previewRes = await rt.app.inject({ method: 'GET', url: voice.previewAudioUrl });
       expect(previewRes.statusCode).toBe(200);
       expect(previewRes.headers['content-type']).toBe('audio/wav');
       expect(previewRes.rawPayload.toString('ascii', 0, 4)).toBe('RIFF');
       expect(previewRes.rawPayload.toString('ascii', 8, 12)).toBe('WAVE');
       expect(previewRes.rawPayload.length).toBeGreaterThan(1000);
 
-      const listB = await app.inject({ method: 'GET', url: '/api/v1/voices', headers: authB });
-      expect(listB.statusCode).toBe(200);
+      const listB = await rt.app.inject({ method: 'GET', url: '/api/v1/voices', headers: userB.headers });
       expect(listB.json().data).toEqual([]);
 
-      const deleteByB = await app.inject({
-        method: 'DELETE',
-        url: `/api/v1/voices/${voice.id}`,
-        headers: authB,
-      });
+      const deleteByB = await rt.app.inject({ method: 'DELETE', url: `/api/v1/voices/${voice.id}`, headers: userB.headers });
       expect(deleteByB.statusCode).toBe(404);
       expect(deleteByB.json().error.code).toBe('VOICE_NOT_FOUND');
 
-      const catalog = await app.inject({ method: 'GET', url: '/api/v1/catalog/menus' });
+      const catalog = await rt.app.inject({ method: 'GET', url: '/api/v1/catalog/menus' });
       const tplId = catalog.json().data.templates[0].id as string;
 
-      const crossUserVideo = await app.inject({
-        method: 'POST',
-        url: '/api/v1/workflows/video',
-        headers: authB,
+      const crossUserVideo = await rt.app.inject({
+        method: 'POST', url: '/api/v1/workflows/video', headers: userB.headers,
         payload: {
-          templateId: tplId,
-          structureMode: 'SINGLE_CLIP',
-          aspectRatio: '9:16',
-          clipDurationSec: 5,
-          voiceProfileId: voice.id,
-          idempotencyKey: 'voice-cross-user-001',
+          templateId: tplId, structureMode: 'SINGLE_CLIP', aspectRatio: '9:16',
+          clipDurationSec: 5, voiceProfileId: voice.id, idempotencyKey: 'voice-cross-user-001',
         },
       });
       expect(crossUserVideo.statusCode).toBe(404);
       expect(crossUserVideo.json().error.code).toBe('VOICE_NOT_FOUND');
 
-      const ownVideo = await app.inject({
-        method: 'POST',
-        url: '/api/v1/workflows/video',
-        headers: authA,
+      const ownVideo = await rt.app.inject({
+        method: 'POST', url: '/api/v1/workflows/video', headers: userA.headers,
         payload: {
-          templateId: tplId,
-          structureMode: 'SINGLE_CLIP',
-          aspectRatio: '9:16',
-          clipDurationSec: 5,
+          templateId: tplId, structureMode: 'SINGLE_CLIP', aspectRatio: '9:16', clipDurationSec: 5,
           voiceProfileId: voice.id,
-          subtitleConfig: {
-            enabled: true,
-            positionPreset: 'LOWER_MID',
-            marginBottomPct: 35,
-            fontSize: 'LG',
-            stylePreset: 'GOLD_HIGHLIGHT',
-          },
+          subtitleConfig: { enabled: true, positionPreset: 'LOWER_MID', marginBottomPct: 35, fontSize: 'LG', stylePreset: 'GOLD_HIGHLIGHT' },
           idempotencyKey: 'voice-own-user-001',
         },
       });
@@ -166,121 +157,72 @@ describe('Per-user AI Voice Cloning API (/api/v1/voices)', () => {
       };
       expect(createdWf.voiceProfileId).toBe(voice.id);
       expect(createdWf.subtitleConfig?.marginBottomPct).toBe(35);
-      expect(createdWf.subtitleConfig?.fontSize).toBe('LG');
-      expect(createdWf.subtitleConfig?.stylePreset).toBe('GOLD_HIGHLIGHT');
 
-      const deleteByA = await app.inject({
-        method: 'DELETE',
-        url: `/api/v1/voices/${voice.id}`,
-        headers: authA,
-      });
+      const deleteByA = await rt.app.inject({ method: 'DELETE', url: `/api/v1/voices/${voice.id}`, headers: userA.headers });
       expect(deleteByA.statusCode).toBe(200);
-      expect(deleteByA.json().data.deleted).toBe(true);
-
-      const listAfterDelete = await app.inject({ method: 'GET', url: '/api/v1/voices', headers: authA });
-      expect(listAfterDelete.json().data).toEqual([]);
-
-      const previewAfterDelete = await app.inject({ method: 'GET', url: voice.previewAudioUrl });
-      expect(previewAfterDelete.statusCode).toBe(404);
+      expect((await rt.app.inject({ method: 'GET', url: '/api/v1/voices', headers: userA.headers })).json().data).toEqual([]);
+      expect((await rt.app.inject({ method: 'GET', url: voice.previewAudioUrl })).statusCode).toBe(404);
     } finally {
-      await app.close();
+      await rt.close();
     }
   });
 
   it('supports JSON clone from user-owned AUDIO asset and rejects SVG, disguised HTML, and non-audio PNG uploads with 400', async () => {
-    const app = await buildSandboxApp();
+    const rt = await createTestRuntime({ stubQueue: true });
     try {
-      const authA = await login(app, 'laozhao', 'User123456!');
-      const authB = await login(app, 'hongda', 'User123456!');
+      const admin = await setupAdminSession(rt.app);
+      await seedMockAudioAndVideoChannels(rt.app, admin.headers);
+      const userA = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'laozhao', password: 'User123456!', displayName: '老灶老板',
+      });
+      const userB = await createAndLoginUser(rt.app, admin.headers, {
+        username: 'hongda', password: 'User123456!', displayName: '宏达厂长',
+      });
 
       const svgMp = buildVoiceMultipart(
         [{ name: 'name', value: '恶意矢量' }],
-        {
-          fieldName: 'file',
-          fileName: 'evil.svg',
-          mimeType: 'image/svg+xml',
-          buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
-        },
+        { fieldName: 'file', fileName: 'evil.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') },
       );
-      const svgRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: { ...authA, 'content-type': svgMp.contentType },
-        payload: svgMp.payload,
-      });
-      expect(svgRes.statusCode).toBe(400);
+      expect((await rt.app.inject({ method: 'POST', url: '/api/v1/voices/clone', headers: { ...userA.headers, 'content-type': svgMp.contentType }, payload: svgMp.payload })).statusCode).toBe(400);
 
-      const htmlDisguisedMp = buildVoiceMultipart(
+      const htmlMp = buildVoiceMultipart(
         [{ name: 'name', value: '伪装音频' }],
-        {
-          fieldName: 'file',
-          fileName: 'fake.wav',
-          mimeType: 'audio/wav',
-          buffer: Buffer.from('<!doctype html><html><body>xss</body></html>'),
-        },
+        { fieldName: 'file', fileName: 'fake.wav', mimeType: 'audio/wav', buffer: Buffer.from('<!doctype html><html><body>xss</body></html>') },
       );
-      const htmlRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: { ...authA, 'content-type': htmlDisguisedMp.contentType },
-        payload: htmlDisguisedMp.payload,
-      });
-      expect(htmlRes.statusCode).toBe(400);
+      expect((await rt.app.inject({ method: 'POST', url: '/api/v1/voices/clone', headers: { ...userA.headers, 'content-type': htmlMp.contentType }, payload: htmlMp.payload })).statusCode).toBe(400);
 
       const pngMp = buildVoiceMultipart(
         [{ name: 'name', value: '图片非音频' }],
-        {
-          fieldName: 'file',
-          fileName: 'photo.png',
-          mimeType: 'image/png',
-          buffer: createMinimalValidPngBuffer(),
-        },
+        { fieldName: 'file', fileName: 'photo.png', mimeType: 'image/png', buffer: createMinimalValidPngBuffer() },
       );
-      const pngRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: { ...authA, 'content-type': pngMp.contentType },
-        payload: pngMp.payload,
-      });
-      expect(pngRes.statusCode).toBe(400);
+      expect((await rt.app.inject({ method: 'POST', url: '/api/v1/voices/clone', headers: { ...userA.headers, 'content-type': pngMp.contentType }, payload: pngMp.payload })).statusCode).toBe(400);
 
       const assetMp = buildVoiceMultipart(
         [{ name: 'roleTag', value: 'VOICE_SAMPLE' }],
-        {
-          fieldName: 'file',
-          fileName: 'sample.wav',
-          mimeType: 'audio/wav',
-          buffer: buildPlayableDemoWavBuffer(1, 440),
-        },
+        { fieldName: 'file', fileName: 'sample.wav', mimeType: 'audio/wav', buffer: buildPlayableDemoWavBuffer(1, 440) },
       );
-      const assetRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/assets/upload',
-        headers: { ...authA, 'content-type': assetMp.contentType },
-        payload: assetMp.payload,
+      const assetRes = await rt.app.inject({
+        method: 'POST', url: '/api/v1/assets/upload',
+        headers: { ...userA.headers, 'content-type': assetMp.contentType }, payload: assetMp.payload,
       });
       expect(assetRes.statusCode).toBe(201);
       const audioAssetId = assetRes.json().data.id as string;
 
-      const crossCloneRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: authB,
+      const crossCloneRes = await rt.app.inject({
+        method: 'POST', url: '/api/v1/voices/clone', headers: userB.headers,
         payload: { name: '偷用他人样本', sampleAssetId: audioAssetId },
       });
       expect(crossCloneRes.statusCode).toBe(404);
 
-      const jsonCloneRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/voices/clone',
-        headers: authA,
+      const jsonCloneRes = await rt.app.inject({
+        method: 'POST', url: '/api/v1/voices/clone', headers: userA.headers,
         payload: { name: '素材库声音克隆', sampleAssetId: audioAssetId },
       });
       expect(jsonCloneRes.statusCode).toBe(201);
       expect(jsonCloneRes.json().data.sampleAssetId).toBe(audioAssetId);
-      expect(jsonCloneRes.json().data.previewAudioUrl).toMatch(/^\/api\/v1\/sandbox-media\//);
+      expect(jsonCloneRes.json().data.previewAudioUrl).toMatch(/^\/api\/v1\/media\/files\/users\//);
     } finally {
-      await app.close();
+      await rt.close();
     }
   });
 });

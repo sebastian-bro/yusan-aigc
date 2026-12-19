@@ -164,13 +164,13 @@ describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas',
     ).toBe(2);
     expect(
       RefineImageInputSchema.parse({
-        segmentIndex: 1, sourceImageUrl: '/api/v1/sandbox-media/img_1',
+        segmentIndex: 1, sourceImageUrl: '/api/v1/media/files/users/u1/assets/img_1.png',
         boxes: [{ x: 0.1, y: 0.1, width: 0.25, height: 0.25 }],
       }).segmentIndex,
     ).toBe(1);
     const videoInput = GenerateVideoInputSchema.parse({
       templateId: 'tpl_hotpot', structureMode: 'SINGLE_CLIP', aspectRatio: '16:9',
-      clipDurationSec: 10, selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img_1' },
+      clipDurationSec: 10, selectedSegmentImageUrls: { '1': '/api/v1/media/files/users/u1/assets/img_1.png' },
       bgmUrl: '/api/v1/media/files/users/u1/assets/bgm.mp3', endingCardText: '到店立减 30 元',
       batchCount: 2, idempotencyKey: 'idem_vid_0001',
     });
@@ -213,16 +213,16 @@ describe('Copy-First -> Dynamic VisualPlan -> Images -> Video & Refine schemas',
     expect(
       WorkflowProgressEventSchema.parse({
         workflowId: 'wf_1', status: 'COMPLETED', stage: 'COMPLETED', progress: 100,
-        messageZh: '成片已就绪', outputUrl: '/api/v1/sandbox-media/v1', timestamp: '2026-01-01T00:00:00.000Z',
+        messageZh: '成片已就绪', outputUrl: '/api/v1/media/files/users/u1/outputs/wf_1/final.mp4', timestamp: '2026-01-01T00:00:00.000Z',
       }).outputUrl,
-    ).toBe('/api/v1/sandbox-media/v1');
+    ).toBe('/api/v1/media/files/users/u1/outputs/wf_1/final.mp4');
     expect(
       AssetSchema.parse({
         id: 'a1', userId: 'u1', kind: 'IMAGE', fileName: 'a.png', mimeType: 'image/png',
-        sizeBytes: 1024, storageKey: 'users/u1/a.png', publicUrl: '/api/v1/sandbox-media/a1',
+        sizeBytes: 1024, storageKey: 'users/u1/assets/a.png', publicUrl: '/api/v1/media/files/users/u1/assets/a.png',
         createdAt: '2026-01-01T00:00:00.000Z',
       }).publicUrl,
-    ).toBe('/api/v1/sandbox-media/a1');
+    ).toBe('/api/v1/media/files/users/u1/assets/a.png');
     const defaultBrand = SiteBrandingSchema.parse({ logoUrl: '/media/logo.png' });
     expect(defaultBrand.logoUrl).toBe('/media/logo.png');
     expect(defaultBrand.siteName).toBe(DEFAULT_SITE_NAME);
@@ -280,7 +280,7 @@ describe('purge confirmation and light/dark theme tokens', () => {
       name: '陈老板原声',
       sampleAssetId: 'a_1',
       providerVoiceId: 'mock_voice_1234',
-      previewAudioUrl: '/api/v1/sandbox-media/v_1',
+      previewAudioUrl: '/api/v1/media/files/users/u1/assets/voice_1.wav',
       sampleDurationSec: 15.5,
       createdAt: '2026-12-19T00:00:00.000Z',
       updatedAt: '2026-12-19T00:00:00.000Z',

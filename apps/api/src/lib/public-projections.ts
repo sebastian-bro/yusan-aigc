@@ -6,6 +6,13 @@ import {
   type SiteBranding,
 } from '@yusan/shared';
 
+export interface PublicHealthServices {
+  api: 'up' | 'down';
+  database: 'up' | 'embedded' | 'down';
+  redis: 'up' | 'local' | 'down';
+  storage: 'up' | 'local' | 'down';
+}
+
 export interface PublicHealthDto {
   status: 'ok' | 'degraded';
   service: string;
@@ -16,6 +23,7 @@ export interface PublicHealthDto {
     database: boolean;
     redis: boolean;
   };
+  services: PublicHealthServices;
   timestamp: string;
 }
 
@@ -25,6 +33,7 @@ export function toPublicHealthDto(input: {
   mode?: string;
   database: boolean;
   redis: boolean;
+  services: PublicHealthServices;
   timestamp?: string;
 }): PublicHealthDto {
   return {
@@ -37,6 +46,7 @@ export function toPublicHealthDto(input: {
       database: input.database,
       redis: input.redis,
     },
+    services: input.services,
     timestamp: input.timestamp ?? new Date().toISOString(),
   };
 }

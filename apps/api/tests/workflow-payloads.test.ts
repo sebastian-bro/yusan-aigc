@@ -25,7 +25,7 @@ const SAMPLE_SEGMENT: VisualSegment = {
   cameraHint: '微距缓推平滑拉远',
   imagePrompt: '9:16 高清首帧定妆画面，九宫格红油沸腾与鲜切牛肉',
   boundAssetId: 'ast_1',
-  selectedImageUrl: '/api/v1/sandbox-media/img-1',
+  selectedImageUrl: '/api/v1/media/files/users/usr_1/assets/img-1.png',
 };
 
 const SAMPLE_ASSET = {
@@ -61,7 +61,7 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
       promoHook: '9.9元抢锅底',
       rescueBlurryPhotos: true,
       confirmedSegments: [SAMPLE_SEGMENT],
-      selectedSegmentImageUrls: { '1': '/api/v1/sandbox-media/img-1' },
+      selectedSegmentImageUrls: { '1': '/api/v1/media/files/users/usr_1/assets/img-1.png' },
       enableAudio: true,
       enableSubtitle: true,
       voiceId: 'mock_voice_12345678',
@@ -78,7 +78,7 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
     expect(video.jobType).toBe('video_generate');
     expect(video.structureMode).toBe('SINGLE_CLIP');
     expect(video.clipDurationSec).toBe(8);
-    expect(video.selectedSegmentImageUrls['1']).toBe('/api/v1/sandbox-media/img-1');
+    expect(video.selectedSegmentImageUrls['1']).toBe('/api/v1/media/files/users/usr_1/assets/img-1.png');
     expect(video.template.styleGuideSummary.length).toBeGreaterThan(0);
     expect(video.voiceId).toBe('mock_voice_12345678');
     expect(video.subtitleConfig?.marginBottomPct).toBe(35);
@@ -94,7 +94,7 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
       fixMenuItems: [],
       originalSegment: SAMPLE_SEGMENT,
       allSegments: [SAMPLE_SEGMENT],
-      existingSegmentVideos: ['/api/v1/sandbox-media/vid-1'],
+      existingSegmentVideos: ['/api/v1/media/files/users/usr_1/outputs/wf_1/vid-1.mp4'],
       aspectRatio: '9:16',
       voiceId: 'mock_voice_12345678',
       subtitleConfig: {
@@ -107,7 +107,7 @@ describe('workflow BullMQ payload builders (4-job union)', () => {
     });
     expect(refine.jobType).toBe('shot_refine');
     expect(refine.segmentIndex).toBe(1);
-    expect(refine.existingSegmentVideos).toEqual(['/api/v1/sandbox-media/vid-1']);
+    expect(refine.existingSegmentVideos).toEqual(['/api/v1/media/files/users/usr_1/outputs/wf_1/vid-1.mp4']);
     expect(refine.voiceId).toBe('mock_voice_12345678');
     expect(refine.subtitleConfig?.marginBottomPct).toBe(74);
 

@@ -12,6 +12,11 @@ const BooleanFlagSchema = z
     return ['1', 'true', 'yes', 'on'].includes(val.trim().toLowerCase());
   });
 
+const OptionalTrimmedString = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v),
+  z.string().trim().min(1).optional(),
+);
+
 const OptionalSecretSchema = (minLen: number) =>
   z.preprocess(
     (v) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v),
@@ -28,18 +33,14 @@ export const ApiEnvSchema = z.object({
   BRAND_NAME: z.string().trim().min(1).default(DEFAULT_SITE_NAME),
   DEPLOYMENT_MODE: z.enum(['SAAS', 'PRIVATE_PURE']).default('SAAS'),
   APP_BASE_URL: z.string().trim().default('http://127.0.0.1:13100'),
-  DATABASE_URL: z
-    .string()
-    .trim()
-    .min(1)
-    .default('postgresql://yusan:yusan@127.0.0.1:15432/yusan'),
-  REDIS_URL: z.string().trim().min(1).default('redis://127.0.0.1:16379'),
+  DATABASE_URL: OptionalTrimmedString,
+  REDIS_URL: OptionalTrimmedString,
   REDIS_PREFIX: z.string().trim().min(1).default('yusan:'),
   BULL_PREFIX: z.string().trim().min(1).default('yusan:bull'),
   JWT_SECRET: OptionalSecretSchema(16),
   JWT_EXPIRES_IN: z.string().trim().min(2).default('7d'),
   ENCRYPTION_MASTER_KEY: OptionalSecretSchema(32),
-  S3_ENDPOINT: z.string().trim().default('http://127.0.0.1:19000'),
+  S3_ENDPOINT: OptionalTrimmedString,
   S3_PUBLIC_URL: z.string().trim().default(''),
   S3_REGION: z.string().trim().default('us-east-1'),
   S3_BUCKET: z.string().trim().min(1).default('yusan-media'),
@@ -48,6 +49,10 @@ export const ApiEnvSchema = z.object({
   S3_FORCE_PATH_STYLE: BooleanFlagSchema.default(true),
   UPLOAD_MAX_SIZE_MB: z.coerce.number().int().min(1).max(200).default(20),
   AI_HUB_MOCK_MODE: BooleanFlagSchema.default(false),
+  FFMPEG_PATH: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v),
+    z.string().trim().min(1).default('ffmpeg'),
+  ),
 });
 
 export type ApiEnv = Omit<
@@ -61,6 +66,7 @@ export type ApiEnv = Omit<
   secretFilePath: string | null;
   resolvedPort: number;
   uploadMaxBytes: number;
+  runtimeMode: 'standalone' | 'clustered';
 };
 
 let vitestMemorySecrets: { jwtSecret: string; encryptionMasterKey: string } | null = null;
@@ -115,6 +121,7 @@ export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.
     secretFilePath: secrets.secretFilePath,
     resolvedPort: parsed.PORT ?? parsed.API_PORT,
     uploadMaxBytes: parsed.UPLOAD_MAX_SIZE_MB * 1024 * 1024,
+    runtimeMode: parsed.DATABASE_URL && parsed.REDIS_URL && parsed.S3_ENDPOINT ? 'clustered' : 'standalone',
   };
 }
 

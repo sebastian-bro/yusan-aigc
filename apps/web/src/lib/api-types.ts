@@ -42,6 +42,8 @@ export interface BrandingLogoUploadResponse {
 
 export interface HealthStatusResponse {
   status: string;
+  mode?: 'standalone' | 'clustered';
+  runtimeMode?: 'standalone' | 'clustered';
   version?: string;
   dbSchemaVersion?: number;
   timestamp?: string;
