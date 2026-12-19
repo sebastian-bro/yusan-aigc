@@ -100,8 +100,8 @@ describe('governance, 4-MD whitelist, directive comments, Ad-Law, HTML, and /api
     expect(APP_VERSION).toBe(rootPkg.version);
     expect(DB_SCHEMA_VERSION).toBe(2);
     const sharedPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/shared/package.json'), 'utf8'));
-    expect(rootPkg.version).toBe('0.1.0');
-    expect(sharedPkg.version).toBe('0.1.0');
+    expect(rootPkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(sharedPkg.version).toBe(rootPkg.version);
 
     const res = runNode('scripts/boundary-check.mjs', []);
     expect(res.status, res.stderr).toBe(0);

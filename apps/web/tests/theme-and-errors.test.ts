@@ -141,7 +141,7 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
   });
 
   it('generates distinct CSPRNG strong passwords with all character classes and aligns APP_VERSION', () => {
-    expect(APP_VERSION).toBe('0.1.0');
+    expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
     expect(DEFAULT_SITE_NAME).toBe('御三万象');
     expect(DEFAULT_SITE_SUBTITLE).toBe('多模态 AIGC 商业影像引擎');
     const p1 = generateStrongPassword(16);
