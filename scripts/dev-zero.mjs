@@ -51,12 +51,12 @@ function main() {
   const env = buildIsolatedEnv();
   const children = [
     spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/api', 'dev'], {
-      stdio: 'inherit',
+      stdio: ['ignore', 'inherit', 'inherit'],
       env,
       shell: runner.shell,
     }),
     spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/web', 'dev'], {
-      stdio: 'inherit',
+      stdio: ['ignore', 'inherit', 'inherit'],
       env,
       shell: runner.shell,
     }),
