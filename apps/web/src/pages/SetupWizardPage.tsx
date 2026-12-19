@@ -6,6 +6,7 @@ import { BrandEmblem } from '../components/ui/BrandEmblem';
 import { Button } from '../components/ui/Button';
 import { PaletteSwatches, ThemeModeToggle } from '../components/ui/ThemeControls';
 import { publicApi } from '../lib/api-endpoints';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { resolveFriendlyErrorZh } from '../lib/error-mapper';
 import { useAuthStore } from '../stores/auth.store';
 import { useThemeStore } from '../stores/theme.store';
@@ -90,13 +91,13 @@ function SetupFormFields(props: {
   return (
     <div className="space-y-3.5">
       <div className="grid sm:grid-cols-2 gap-3.5">
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">网站名称（登录页与顶栏实时展示）</span><input type="text" required value={props.form.siteName} onChange={(e) => props.onPatch({ siteName: e.target.value })} placeholder={DEFAULT_SITE_NAME} className={INPUT_CLASS} /></label>
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">网站名称</span><input type="text" required value={props.form.siteName} onChange={(e) => props.onPatch({ siteName: e.target.value })} placeholder={DEFAULT_SITE_NAME} className={INPUT_CLASS} /></label>
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">管理员称呼</span><input type="text" required value={props.form.adminDisplayName} onChange={(e) => props.onPatch({ adminDisplayName: e.target.value })} placeholder="系统管理员" className={INPUT_CLASS} /></label>
       </div>
       <div className="grid sm:grid-cols-2 gap-3.5">
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">管理员登录账号</span><input type="text" required minLength={2} value={props.form.adminUsername} onChange={(e) => props.onPatch({ adminUsername: e.target.value })} placeholder="admin" className={INPUT_CLASS} /></label>
         <label className="block space-y-1">
-          <span className="text-xs font-medium text-text-secondary">管理员强密码（已自动随机生成，可自由修改）</span>
+          <span className="text-xs font-medium text-text-secondary">管理员强密码</span>
           <div className="relative">
             <input type={props.showPassword ? 'text' : 'password'} required minLength={6} value={props.form.adminPassword} onChange={(e) => props.onPatch({ adminPassword: e.target.value })} className={`${INPUT_CLASS} pr-10 font-mono`} />
             <button type="button" onClick={props.onToggleShow} aria-label={props.showPassword ? '隐藏密码' : '显示密码'} className="absolute right-2.5 top-2.5 text-text-muted hover:text-text-primary cursor-pointer">
@@ -124,9 +125,9 @@ export function SetupWizardPage({ onInitialized }: SetupWizardPageProps) {
     adminDisplayName: '系统管理员', adminPassword: generateStrongPassword(16),
   }));
 
-  const copyCredentials = () => {
-    void navigator.clipboard?.writeText(`账号：${form.adminUsername.trim()}\n密码：${form.adminPassword}`);
-    notifyToast('success', '管理员账号密码已复制到剪贴板，请妥善保存');
+  const copyCredentials = async () => {
+    const ok = await copyTextToClipboard(`账号：${form.adminUsername.trim()}\n密码：${form.adminPassword}`);
+    notifyToast(ok ? 'success' : 'error', ok ? '管理员账号密码已复制到剪贴板，请妥善保存' : '复制失败，请手动选中复制');
   };
 
   const handleSubmit = async (e: FormEvent) => {
