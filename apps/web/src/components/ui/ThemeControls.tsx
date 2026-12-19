@@ -28,7 +28,7 @@ export function ThemeModeToggle({ compact = false }: { compact?: boolean }) {
   return (
     <div className="inline-flex items-center p-1 rounded-xl bg-muted border border-border-subtle">
       {MODE_ITEMS.map((item) => (
-        <button key={item.id} type="button" onClick={() => setMode(item.id)} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${mode === item.id ? 'bg-surface text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}>
+        <button key={item.id} type="button" onClick={() => setMode(item.id)} className={`min-h-[34px] px-3.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors cursor-pointer ${mode === item.id ? 'bg-surface text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}>
           {item.label}
         </button>
       ))}
@@ -48,7 +48,7 @@ function CompactSwatches({ palette, onSelect }: { palette: ThemePalette; onSelec
             title={item.labelZh}
             aria-label={`切换主题色：${item.labelZh}`}
             onClick={() => onSelect(item.id)}
-            className={`h-5 w-5 rounded-full flex items-center justify-center transition-transform cursor-pointer ${item.swatchClass} ${active ? 'ring-2 ring-offset-2 ring-ring ring-offset-surface scale-105' : 'opacity-85 hover:opacity-100'}`}
+            className={`h-6 w-6 rounded-full flex items-center justify-center transition-transform cursor-pointer ${item.swatchClass} ${active ? 'ring-2 ring-offset-2 ring-ring ring-offset-surface scale-105' : 'opacity-85 hover:opacity-100'}`}
           >
             {active && <Check className="h-3 w-3 text-primary-fg" />}
           </button>

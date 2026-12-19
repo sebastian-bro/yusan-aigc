@@ -59,14 +59,14 @@ export function AdminSecurityPurgeTab({ onFactoryReset }: { onFactoryReset: () =
           </div>
         }
       >
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           {entries.map(([name, state]) => {
             const badge = formatHealthBadge(state);
             return (
-              <div key={name} className="p-3 rounded-xl bg-elevated border border-border-subtle flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary uppercase">
-                  <Server className="h-3.5 w-3.5 text-primary" />
-                  <span>{name}</span>
+              <div key={name} className="p-3 rounded-xl bg-elevated border border-border-subtle flex items-center justify-between gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary uppercase min-w-0">
+                  <Server className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span className="truncate">{name}</span>
                 </span>
                 <Badge tone={badge.tone}>{badge.label}</Badge>
               </div>

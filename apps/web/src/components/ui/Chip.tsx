@@ -26,7 +26,7 @@ export function Chip({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${DISABLED_CLASS} ${
+      className={`inline-flex items-center gap-1.5 min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-medium border whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${DISABLED_CLASS} ${
         selected
           ? 'bg-primary text-primary-fg border-primary hover:bg-primary-hover shadow-sm'
           : 'bg-muted/70 text-text-secondary border-border-subtle hover:bg-hover hover:border-border-strong hover:text-text-primary'

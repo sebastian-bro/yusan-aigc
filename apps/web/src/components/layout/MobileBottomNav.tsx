@@ -17,7 +17,7 @@ function renderTabIcon(id: NavTab) {
 export function MobileBottomNav({ activeTab, isAdmin, onSelectTab }: MobileBottomNavProps) {
   const tabs = NAV_TABS.filter((item) => !item.adminOnly || isAdmin);
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-border-subtle px-3 py-2">
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-border-subtle px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
       <div className="flex items-center justify-around gap-2">
         {tabs.map((item) => {
           const active = activeTab === item.id;
@@ -25,8 +25,9 @@ export function MobileBottomNav({ activeTab, isAdmin, onSelectTab }: MobileBotto
             <button
               key={item.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(item.id)}
-              className={`flex-1 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`flex-1 min-h-[44px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium whitespace-nowrap cursor-pointer ${
                 active ? 'text-primary bg-primary-soft/60' : 'text-text-muted'
               }`}
             >

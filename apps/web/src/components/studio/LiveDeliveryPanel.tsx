@@ -100,14 +100,14 @@ function DynamicIdlePreviewCard(props: {
     ? props.segments.reduce((sum, s) => sum + s.durationSec, 0)
     : props.clipDurationSec;
   const modeLabel =
-    props.structureMode === 'SINGLE_CLIP' ? '单条一镜直出' : `动态多段（${props.segments.length || '待拆'}段）`;
+    props.structureMode === 'SINGLE_CLIP' ? '单条直出' : `多段(${props.segments.length || '待拆'})`;
 
   return (
     <div className="space-y-3">
       <div className={`${aspectFrameClass(props.aspectRatio)} relative overflow-hidden rounded-2xl bg-stage text-stage-fg p-5 flex flex-col justify-between border border-border-strong`}>
         <div className="flex items-center justify-between gap-2">
           <Badge tone="primary">{props.aspectRatio}</Badge>
-          <span className="text-[11px] font-mono opacity-80">{modeLabel} · {totalSec}s</span>
+          <span className="text-[11px] font-mono opacity-80 whitespace-nowrap shrink-0">{modeLabel} · {totalSec}s</span>
         </div>
         <div className="space-y-2 text-center my-2">
           <Film className="h-8 w-8 text-primary mx-auto" />

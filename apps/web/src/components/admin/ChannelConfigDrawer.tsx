@@ -8,7 +8,8 @@ import type {
   UpdateChannelInput,
 } from '@yusan/shared';
 import { Lock, PlugZap, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Drawer } from '../ui/Drawer';
@@ -121,7 +122,10 @@ function buildCapabilitiesMeta(form: ChannelFormState) {
 }
 
 async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormState): Promise<void> {
-  if (!form.name.trim() || !form.baseUrl.trim() || !form.modelId.trim()) return;
+  if (!form.name.trim()) { notifyToast('warning', '请填写渠道显示名称'); return; }
+  if (!form.baseUrl.trim()) { notifyToast('warning', '请填写 API Base URL'); return; }
+  if (!form.modelId.trim()) { notifyToast('warning', '请填写模型 ID'); return; }
+  if (!props.channel && !form.apiKey.trim()) { notifyToast('warning', '新增渠道必须填写 API 密钥'); return; }
   const capabilitiesMeta = buildCapabilitiesMeta(form);
   if (props.channel) {
     await props.onUpdate(props.channel.id, {
@@ -129,7 +133,7 @@ async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormS
       weight: form.weight, maxConcurrency: form.maxConcurrency, enabled: form.enabled, capabilitiesMeta,
       ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
     });
-  } else if (form.apiKey.trim()) {
+  } else {
     await props.onCreate({
       capability: form.capability, driver: form.driver, name: form.name.trim(),
       baseUrl: form.baseUrl.trim(), apiKey: form.apiKey.trim(), modelId: form.modelId.trim(),
@@ -142,6 +146,7 @@ export function ChannelConfigDrawer(props: ChannelConfigDrawerProps) {
   const [form, setForm] = useState<ChannelFormState>(() => toChannelFormState(props.channel));
   useEffect(() => { setForm(toChannelFormState(props.channel)); }, [props.channel, props.open]);
   const patch = (p: Partial<ChannelFormState>) => setForm((prev) => ({ ...prev, ...p }));
+  const handleFormSubmit = (e: FormEvent) => { e.preventDefault(); void submitChannel(props, form); };
 
   return (
     <Drawer
@@ -154,19 +159,21 @@ export function ChannelConfigDrawer(props: ChannelConfigDrawerProps) {
           {props.channel ? (
             <Button variant="outline" size="sm" loading={props.testing} icon={<PlugZap className="h-3.5 w-3.5" />} onClick={() => props.onTest(props.channel!.id)}>一键测通</Button>
           ) : (<span className="text-xs text-text-muted">保存后即可一键测通</span>)}
-          <Button size="sm" loading={props.saving} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void submitChannel(props, form)}>保存渠道</Button>
+          <Button type="submit" form="channel-config-form" size="sm" loading={props.saving} icon={<Save className="h-3.5 w-3.5" />}>保存渠道</Button>
         </>
       }
     >
-      <ChannelTopFields form={form} isEditing={Boolean(props.channel)} onChange={patch} />
-      {form.capability === 'VIDEO' && <VideoCapabilityChips form={form} onChange={patch} />}
-      {form.capability === 'AUDIO' && <AudioCapabilityFields form={form} onChange={patch} />}
-      <ChannelEndpointFields form={form} maskedKey={props.channel?.apiKeyMask} onChange={patch} />
-      {props.testResult && (
-        <div className={`p-3 rounded-xl text-xs ${props.testResult.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>
-          {props.testResult.messageZh}（延迟 {props.testResult.latencyMs}ms）
-        </div>
-      )}
+      <form id="channel-config-form" onSubmit={handleFormSubmit} className="space-y-4">
+        <ChannelTopFields form={form} isEditing={Boolean(props.channel)} onChange={patch} />
+        {form.capability === 'VIDEO' && <VideoCapabilityChips form={form} onChange={patch} />}
+        {form.capability === 'AUDIO' && <AudioCapabilityFields form={form} onChange={patch} />}
+        <ChannelEndpointFields form={form} maskedKey={props.channel?.apiKeyMask} onChange={patch} />
+        {props.testResult && (
+          <div className={`p-3 rounded-xl text-xs ${props.testResult.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>
+            {props.testResult.messageZh}（延迟 {props.testResult.latencyMs}ms）
+          </div>
+        )}
+      </form>
     </Drawer>
   );
 }

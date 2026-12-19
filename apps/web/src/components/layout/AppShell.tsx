@@ -67,7 +67,7 @@ export function AppShell({ user, activeTab, onSelectTab, onLogout, children }: A
         onOpenPurge={() => setModal('purge')}
         onLogout={onLogout}
       />
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-8">
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-24 md:pb-8">
         {children}
       </main>
       <footer className="hidden md:block text-center text-[11px] text-text-muted py-3 border-t border-border-subtle">

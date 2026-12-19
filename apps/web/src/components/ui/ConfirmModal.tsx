@@ -51,9 +51,11 @@ export function ConfirmModal({
           <span>{description}</span>
         </div>
         {highlightLabel && (
-          <div className="flex items-center gap-2 text-xs text-text-secondary">
-            <span>目标对象：</span>
-            <Badge tone="danger">{highlightLabel}</Badge>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+            <span className="shrink-0">目标对象：</span>
+            <Badge tone="danger" className="max-w-full overflow-hidden">
+              <span className="truncate">{highlightLabel}</span>
+            </Badge>
           </div>
         )}
       </div>

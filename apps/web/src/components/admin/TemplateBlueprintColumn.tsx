@@ -25,7 +25,7 @@ function AddChipInline({ onAdd }: { onAdd: (label: string) => Promise<void> }) {
 
   return (
     <div className="inline-flex items-center gap-1">
-      <input type="text" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void handleAdd()} placeholder="新增芯片..." className="h-7 w-24 px-2 rounded-full bg-surface border border-dashed border-border-strong text-xs text-text-primary focus:outline-none focus:border-primary" />
+      <input type="text" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void handleAdd()} placeholder="新增芯片..." className="h-8 w-24 px-2.5 rounded-full bg-surface border border-dashed border-border-strong text-xs text-text-primary focus:outline-none focus:border-primary" />
       <Button variant="ghost" size="sm" loading={adding} icon={<Plus className="h-3 w-3" />} onClick={() => void handleAdd()}>添加</Button>
     </div>
   );
@@ -50,9 +50,9 @@ function MenuGroupChipRow(props: {
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {items.map((item) => (
-          <span key={item.id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs bg-elevated border border-border-subtle text-text-primary">
+          <span key={item.id} className="inline-flex items-center gap-1 min-h-[32px] pl-3 pr-1 py-1 rounded-full text-xs bg-elevated border border-border-subtle text-text-primary">
             <span>{item.label}</span>
-            <button type="button" onClick={() => props.onDelete(item)} aria-label={`删除芯片 ${item.label}`} className="text-text-muted hover:text-danger cursor-pointer"><X className="h-3 w-3" /></button>
+            <button type="button" onClick={() => props.onDelete(item)} aria-label={`删除芯片 ${item.label}`} className="h-6 w-6 rounded-full inline-flex items-center justify-center text-text-muted hover:text-danger hover:bg-danger-bg cursor-pointer"><X className="h-3 w-3" /></button>
           </span>
         ))}
         <AddChipInline onAdd={props.onAdd} />
@@ -64,7 +64,7 @@ function MenuGroupChipRow(props: {
 export function TemplateBlueprintColumn({ template, groups, onAddMenuItem, onRequestDeleteMenuItem }: TemplateBlueprintColumnProps) {
   return (
     <div className="space-y-4">
-      <Card title={`创作风格定位（不绑定固定画幅与时长 · 消耗 ${template.videoCostCount} 次）`}>
+      <Card title={`创作风格定位（不绑定固定画幅与时长 · 单段基础消耗 ${template.videoCostCount} 次）`}>
         <div className="p-3.5 rounded-xl bg-primary-soft/45 border border-primary-border space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">

@@ -87,7 +87,7 @@ function StudioLeftColumn(props: {
     st.setDraftTrafficPack((p) => (p ? { ...p, viralTitles: p.viralTitles.map((t, i) => (i === idx ? val : t)) } : p));
 
   return (
-    <div className="bg-surface border border-border-subtle rounded-2xl shadow-card p-5 space-y-5">
+    <div className="bg-surface border border-border-subtle rounded-2xl shadow-card p-3.5 sm:p-5 space-y-5">
       <TemplateSelectorGrid templates={st.templates} selectedId={st.template.id} onSelect={st.selectTemplate} />
       <AssetAndBusinessPanel template={st.template} groups={st.groups} selectedMenuIds={st.selectedMenuIds} assets={st.assets} uploading={act.uploading} importingUrls={act.importingUrls} rescueEnabled={st.rescueEnabled} business={st.business} onToggleRescue={st.setRescueEnabled} onFilesSelected={(f) => void act.uploadFiles(f)} onImportUrls={act.importImageUrls} onApplyMultiImagePlan={props.onApplyMultiImagePlan} onChangeRoleTag={act.updateAssetRoleTag} onRemoveAsset={(id) => st.setAssets((p) => p.filter((a) => a.id !== id))} onChangeBusiness={(p) => st.setBusiness((prev) => ({ ...prev, ...p }))} onToggleChip={st.toggleMenuChip} />
       <CopyFirstPanel copyText={st.copyText} copyHook={st.copyHook} targetDurationSec={totalDur} structureMode={st.structureMode} trafficPack={st.draftTrafficPack} hasWorkflow={Boolean(st.activeWorkflow)} copyDirty={st.copyDirty} busyMode={act.copyBusyMode} onChangeCopyText={(v) => { st.setCopyText(v); st.setCopyDirty(true); }} onChangeCopyHook={(v) => { st.setCopyHook(v); st.setCopyDirty(true); }} onGenerateCopy={(m) => void act.generateCopy(m)} onSaveCopy={() => void act.saveCopy()} onUpdateTitle={updateTitle} onUpdatePinnedHook={(v) => st.setDraftTrafficPack((p) => (p ? { ...p, pinnedCommentHook: v } : p))} />

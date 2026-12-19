@@ -57,7 +57,7 @@ function AnnotationCard(props: {
 export function QuickFixChipPanel(props: QuickFixChipPanelProps) {
   const ctaLabel = props.mode === 'IMAGE' ? '执行图片局部微调（不扣视频次数）' : '重修当前镜头并合成（消耗 1 次）';
   return (
-    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-5 flex flex-col gap-4">
+    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 sm:p-5 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-text-primary">{props.mode === 'IMAGE' ? '图片拉框局部改图（点选即改）' : '分镜拉框局部微调（点选即改）'}</h3>
         <Info className="h-4 w-4 text-text-muted shrink-0" />
@@ -65,7 +65,7 @@ export function QuickFixChipPanel(props: QuickFixChipPanelProps) {
       {props.annotations.length === 0 ? (
         <div className="p-5 rounded-xl border border-dashed border-border-strong bg-elevated text-center space-y-1.5">
           <p className="text-xs font-medium text-text-primary">尚未拉出标注框</p>
-          <p className="text-[11px] text-text-muted leading-relaxed">在左侧画面上拖拽拉出 #1 / #2 标注框，即可点选下方快捷微调芯片。</p>
+          <p className="text-[11px] text-text-muted leading-relaxed">在画布区域拖拽拉出 #1 / #2 标注框，即可点选下方快捷微调芯片。</p>
         </div>
       ) : (
         <div className="space-y-3 max-h-[280px] overflow-y-auto pr-1">

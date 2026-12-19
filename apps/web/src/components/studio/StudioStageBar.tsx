@@ -14,10 +14,10 @@ export interface StudioStageBarProps {
 }
 
 const STAGES: readonly { id: StudioStageId; title: string; sub: string }[] = [
-  { id: 'copy', title: '1. 模板与核心文案', sub: '先定文案 · 不扣次数' },
-  { id: 'visual', title: '2. 规格与画面润色', sub: '单条直出 / 动态拆镜' },
-  { id: 'images', title: '3. 首帧定妆图', sub: '完全可选 · 不扣次数' },
-  { id: 'video', title: '4. 生成视频与微调', sub: '按次合成 · 局部精修' },
+  { id: 'copy', title: '1. 模板与文案', sub: '先定文案 · 不扣次数' },
+  { id: 'visual', title: '2. 规格与分镜', sub: '单条直出 / 动态拆镜' },
+  { id: 'images', title: '3. 首帧定妆图', sub: '随时可用 · 不扣次数' },
+  { id: 'video', title: '4. 合成与微调', sub: '按次合成 · 局部精修' },
 ];
 
 function StageIcon({ id }: { id: StudioStageId }) {
@@ -54,9 +54,9 @@ export function StudioStageBar(props: StudioStageBarProps) {
           );
         })}
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetDraft}>重置清空草稿</Button>
-        <Button size="md" loading={props.autoBusy} icon={<Sparkles className="h-4 w-4" />} onClick={props.onOneClickAuto}>
+      <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetDraft} className="whitespace-nowrap">重置草稿</Button>
+        <Button size="md" loading={props.autoBusy} icon={<Sparkles className="h-4 w-4" />} onClick={props.onOneClickAuto} className="whitespace-nowrap">
           一键全自动出成片（消耗 {props.costCount} 次）
         </Button>
       </div>

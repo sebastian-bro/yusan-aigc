@@ -23,15 +23,15 @@ export function Card({
       {...rest}
     >
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-border-subtle">
-          <div className="min-w-0">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 pt-3.5 sm:pt-4 pb-3 border-b border-border-subtle">
+          <div className="min-w-0 flex-1">
             {title && <h3 className="text-sm font-semibold text-text-primary truncate">{title}</h3>}
-            {subtitle && <p className="text-xs text-text-muted mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-text-muted mt-0.5 line-clamp-2">{subtitle}</p>}
           </div>
           {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
-      <div className={padded ? 'p-5' : ''}>{children}</div>
+      <div className={padded ? 'p-4 sm:p-5' : ''}>{children}</div>
     </section>
   );
 }

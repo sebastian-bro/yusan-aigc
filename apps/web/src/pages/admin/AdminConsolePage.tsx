@@ -28,14 +28,16 @@ export function AdminConsolePage({
 }) {
   return (
     <div className="space-y-5">
-      <div className="bg-surface border border-border-subtle rounded-2xl px-5 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="bg-surface border border-border-subtle rounded-2xl px-4 sm:px-5 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-base font-bold text-text-primary">管理员控制台</h1>
           <p className="text-xs text-text-muted mt-0.5">
             全局多模型配置 · 用户开户与次数分配 · 内置模板菜单 · 网站品牌 Logo · 安全销毁
           </p>
         </div>
-        <Tabs items={ADMIN_TABS} activeId={activeTab} onChange={onSelectTab} />
+        <div className="w-full lg:w-auto min-w-0 max-w-full">
+          <Tabs items={ADMIN_TABS} activeId={activeTab} onChange={onSelectTab} />
+        </div>
       </div>
 
       {activeTab === 'channels' && <AdminChannelsTab />}

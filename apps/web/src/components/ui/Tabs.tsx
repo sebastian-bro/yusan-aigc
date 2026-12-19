@@ -26,8 +26,8 @@ export function Tabs<T extends string>({
     <div
       className={
         variant === 'underline'
-          ? 'flex items-center gap-1 border-b border-border-subtle overflow-x-auto'
-          : 'inline-flex items-center gap-1 p-1 bg-muted rounded-xl overflow-x-auto'
+          ? 'flex items-center gap-1 border-b border-border-subtle overflow-x-auto max-w-full min-w-0'
+          : 'inline-flex items-center gap-1 p-1 bg-muted rounded-xl overflow-x-auto max-w-full min-w-0'
       }
       role="tablist"
     >
@@ -49,7 +49,7 @@ export function Tabs<T extends string>({
             disabled={item.disabled}
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm whitespace-nowrap transition-colors cursor-pointer disabled:text-disabled-text disabled:bg-transparent disabled:cursor-not-allowed ${style}`}
+            className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 text-sm whitespace-nowrap transition-colors cursor-pointer disabled:text-disabled-text disabled:bg-transparent disabled:cursor-not-allowed ${style}`}
           >
             {item.icon}
             <span>{item.label}</span>

@@ -1,6 +1,6 @@
 // Login-only authentication page rendering live SiteBranding name/logo with zero public registration.
 import { APP_VERSION, DEFAULT_SITE_SUBTITLE, type AuthSession } from '@yusan/shared';
-import { LogIn, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, LogIn, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { SiteBrandLogo } from '../components/ui/BrandEmblem';
 import { Button } from '../components/ui/Button';
@@ -26,6 +26,7 @@ function LoginFormBox(props: {
   onPassword: (v: string) => void;
   onSubmit: (e: FormEvent) => void;
 }) {
+  const [showPwd, setShowPwd] = useState(false);
   return (
     <form onSubmit={props.onSubmit} className="space-y-4">
       <label className="block space-y-1.5">
@@ -34,7 +35,12 @@ function LoginFormBox(props: {
       </label>
       <label className="block space-y-1.5">
         <span className="text-xs font-medium text-text-secondary">登录密码</span>
-        <input type="password" required autoComplete="current-password" value={props.password} onChange={(e) => props.onPassword(e.target.value)} placeholder="请输入登录密码" className={INPUT_CLASS} />
+        <div className="relative">
+          <input type={showPwd ? 'text' : 'password'} required autoComplete="current-password" value={props.password} onChange={(e) => props.onPassword(e.target.value)} placeholder="请输入登录密码" className={`${INPUT_CLASS} pr-10`} />
+          <button type="button" onClick={() => setShowPwd((v) => !v)} aria-label={showPwd ? '隐藏密码' : '显示密码'} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
+            {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
       </label>
       <Button type="submit" size="lg" loading={props.submitting} icon={<LogIn className="h-4 w-4" />} className="w-full">
         登录进入创作台

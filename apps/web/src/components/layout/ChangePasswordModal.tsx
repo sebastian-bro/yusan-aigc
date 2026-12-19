@@ -1,6 +1,6 @@
 // Modal dialog allowing the logged-in user to update their account login password.
-import { KeyRound } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { authApi } from '../../lib/api-endpoints';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { notifyToast } from '../../stores/toast.store';
@@ -20,7 +20,12 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNew, setShowNew] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setShowNew(false); }
+  }, [open]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -31,7 +36,6 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
     try {
       await authApi.changePassword({ currentPassword, newPassword });
       notifyToast('success', '登录密码已修改成功');
-      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
       onClose();
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setSaving(false); }
   };
@@ -40,7 +44,15 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
     <Modal open={open} title="修改登录密码" subtitle="建议使用 6 位以上字母与数字组合" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">当前密码</span><input type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="请输入当前密码" className={INPUT_CLASS} /></label>
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">新密码（不少于 6 位）</span><input type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="请输入新密码" className={INPUT_CLASS} /></label>
+        <label className="block space-y-1">
+          <span className="text-xs font-medium text-text-secondary">新密码（不少于 6 位）</span>
+          <div className="relative">
+            <input type={showNew ? 'text' : 'password'} required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="请输入新密码" className={`${INPUT_CLASS} pr-10`} />
+            <button type="button" onClick={() => setShowNew((v) => !v)} aria-label={showNew ? '隐藏新密码' : '显示新密码'} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
+              {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </label>
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">确认新密码</span><input type="password" required minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="请再次输入新密码" className={INPUT_CLASS} /></label>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onClose}>取消</Button>

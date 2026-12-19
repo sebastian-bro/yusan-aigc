@@ -54,7 +54,7 @@ function RuleEditorPane(props: {
       </label>
       <div className="space-y-1.5">
         <span className="text-xs font-medium text-text-secondary">建议默认结构（用户可在创作台随时切换）</span>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Chip selected={props.suggestedStructureMode === 'SINGLE_CLIP'} onClick={() => props.onStructure('SINGLE_CLIP')}>单条一镜直出</Chip>
           <Chip selected={props.suggestedStructureMode === 'MULTI_SEGMENT'} onClick={() => props.onStructure('MULTI_SEGMENT')}>长视频多段拆镜</Chip>
         </div>

@@ -77,7 +77,7 @@ function TemplateBrowserHeader(props: {
         <div className="flex items-center gap-2">
           <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">1</span>
           <h2 className="text-sm font-semibold text-text-primary">选风格模板 · 上传参考图 · 专属菜单</h2>
-          <span className="inline-flex items-center gap-1 text-[11px] text-text-muted">
+          <span className="inline-flex items-center gap-1 text-[11px] text-text-muted whitespace-nowrap shrink-0">
             <Flame className="h-3 w-3 text-primary" />
             <span>共 {props.totalEnabled} 套风格</span>
           </span>
@@ -88,7 +88,7 @@ function TemplateBrowserHeader(props: {
             type="text"
             value={props.keyword}
             onChange={(e) => props.onKeyword(e.target.value)}
-            placeholder="搜索模板，如：搞笑、商品、美食、工厂、萌宠..."
+            placeholder="搜索模板：搞笑、商品、美食、工厂..."
             className="w-full h-8 pl-8 pr-7 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring"
           />
           {props.keyword && (

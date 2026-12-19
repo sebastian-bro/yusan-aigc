@@ -110,10 +110,16 @@ export function AdminMenusTemplatesTab() {
 
   return (
     <>
-      <div className="grid xl:grid-cols-[260px_minmax(0,1fr)_340px] gap-4 items-start">
-        <TemplateListColumn templates={templates} selectedId={activeTemplate.id} keyword={keyword} onKeyword={setKeyword} onSelect={setSelectedId} />
-        <TemplateBlueprintColumn template={activeTemplate} groups={groups} onAddMenuItem={mut.addChip} onRequestDeleteMenuItem={setDeleteChipTarget} />
-        <PromptCompilerColumn template={activeTemplate} publishing={mut.publishing} onPublish={mut.publishTemplate} />
+      <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)_340px] gap-4 items-start min-w-0">
+        <div className="min-w-0">
+          <TemplateListColumn templates={templates} selectedId={activeTemplate.id} keyword={keyword} onKeyword={setKeyword} onSelect={setSelectedId} />
+        </div>
+        <div className="min-w-0">
+          <TemplateBlueprintColumn template={activeTemplate} groups={groups} onAddMenuItem={mut.addChip} onRequestDeleteMenuItem={setDeleteChipTarget} />
+        </div>
+        <div className="min-w-0">
+          <PromptCompilerColumn template={activeTemplate} publishing={mut.publishing} onPublish={mut.publishTemplate} />
+        </div>
       </div>
       <ConfirmModal open={Boolean(deleteChipTarget)} title="确认删除菜单芯片" description="删除后该点单芯片将从对应模板或拉框微调面板中移除，全站立即生效。" highlightLabel={deleteChipTarget?.label} confirmText="确认删除芯片" busy={mut.deletingChip} onCancel={() => setDeleteChipTarget(null)} onConfirm={() => deleteChipTarget ? mut.deleteChip(deleteChipTarget.id, () => setDeleteChipTarget(null)) : undefined} />
     </>

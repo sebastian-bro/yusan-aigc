@@ -22,7 +22,7 @@ export function ToastContainer() {
     return null;
   }
   return (
-    <div className="fixed bottom-5 right-5 left-5 sm:left-auto z-[60] flex flex-col gap-2 max-w-sm">
+    <div aria-live="polite" className="fixed bottom-20 md:bottom-5 right-3 left-3 sm:left-auto sm:right-5 z-[60] flex flex-col gap-2 max-w-sm">
       {items.map((item) => (
         <div
           key={item.id}

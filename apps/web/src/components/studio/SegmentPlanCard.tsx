@@ -41,7 +41,7 @@ function FrameBindingSelectors(props: {
         {firstAsset && <img src={firstAsset.publicUrl} alt="首帧参考" className="h-8 w-8 rounded-lg object-contain bg-stage border border-border-subtle shrink-0" />}
         <label className="flex-1 min-w-0 space-y-0.5">
           <span className="text-[11px] text-text-muted block">首帧参考图</span>
-          <select aria-label="首帧参考图" value={props.seg.boundAssetId ?? ''} onChange={(e) => selectFirst(e.target.value)} className="w-full h-7 px-2 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
+          <select aria-label="首帧参考图" value={props.seg.boundAssetId ?? ''} onChange={(e) => selectFirst(e.target.value)} className="w-full h-8 px-2 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
             <option value="">自动分配参考图</option>
             {props.assets.map((a, idx) => (<option key={a.id} value={a.id}>#{idx + 1} {a.roleTag} · {a.fileName}</option>))}
           </select>
@@ -51,7 +51,7 @@ function FrameBindingSelectors(props: {
         {lastAsset && <img src={lastAsset.publicUrl} alt="尾帧衔接" className="h-8 w-8 rounded-lg object-contain bg-stage border border-border-subtle shrink-0" />}
         <label className="flex-1 min-w-0 space-y-0.5">
           <span className="text-[11px] text-text-muted block">尾帧衔接图（可选）</span>
-          <select aria-label="尾帧衔接图" value={props.seg.endImageUrl ?? ''} onChange={(e) => props.onPatch({ endImageUrl: e.target.value || null })} className="w-full h-7 px-2 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
+          <select aria-label="尾帧衔接图" value={props.seg.endImageUrl ?? ''} onChange={(e) => props.onPatch({ endImageUrl: e.target.value || null })} className="w-full h-8 px-2 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
             <option value="">不指定尾帧</option>
             {props.assets.map((a, idx) => (<option key={a.id} value={a.publicUrl}>#{idx + 1} {a.roleTag} · {a.fileName}</option>))}
           </select>
@@ -66,12 +66,12 @@ export function SegmentPlanCard(props: SegmentPlanCardProps) {
   return (
     <div className="p-3.5 rounded-2xl bg-elevated border border-border-subtle space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <Badge tone="primary">{props.isMulti ? `第 ${seg.segmentIndex} 段` : '完整画面指令'}</Badge>
-          <input value={seg.title} onChange={(e) => props.onPatch({ title: e.target.value })} className="h-7 px-2.5 rounded-lg bg-surface border border-border-subtle text-xs font-semibold text-text-primary" />
+          <input value={seg.title} onChange={(e) => props.onPatch({ title: e.target.value })} className="h-8 px-2.5 rounded-lg bg-surface border border-border-subtle text-xs font-semibold text-text-primary min-w-0 flex-1 sm:flex-initial" />
         </div>
-        <div className="flex items-center gap-2">
-          <select aria-label="段落时长" value={seg.durationSec} onChange={(e) => props.onPatch({ durationSec: Number(e.target.value) })} className="h-7 px-2 rounded-lg bg-surface border border-border-subtle text-xs font-mono text-text-primary">
+        <div className="flex items-center gap-2 shrink-0">
+          <select aria-label="段落时长" value={seg.durationSec} onChange={(e) => props.onPatch({ durationSec: Number(e.target.value) })} className="h-8 px-2 rounded-lg bg-surface border border-border-subtle text-xs font-mono text-text-primary">
             {props.durations.map((d) => (<option key={d} value={d}>{d}s</option>))}
           </select>
           {props.isMulti && props.canDelete && (

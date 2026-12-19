@@ -40,6 +40,7 @@
   --ys-sub-gold: #ffd438;
   --ys-sub-stroke: rgba(16, 16, 16, 0.92);
   --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
+  --ys-switch-thumb: #ffffff;
   --ys-scrollbar-track: transparent;
   --ys-scrollbar-thumb: rgba(15, 23, 42, 0.16);
   --ys-scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
@@ -87,6 +88,7 @@
   --ys-sub-gold: #ffd438;
   --ys-sub-stroke: rgba(16, 16, 16, 0.92);
   --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
+  --ys-switch-thumb: #ffffff;
   --ys-scrollbar-track: transparent;
   --ys-scrollbar-thumb: rgba(148, 163, 184, 0.24);
   --ys-scrollbar-thumb-hover: rgba(148, 163, 184, 0.44);

@@ -1,4 +1,5 @@
-// Interactive 9:16 stage supporting both Image and Video HTML5 Canvas multi-box annotation drawing.
+// Aspect-adaptive interactive stage supporting Image and Video HTML5 Canvas multi-box annotation drawing.
+import type { AspectRatio } from '@yusan/shared';
 import { Pause, Play, RotateCcw, SquareDashedMousePointer } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { readAnnotationCssColor } from '../../lib/theme-engine';
@@ -7,6 +8,7 @@ import { clampNormalizedBox, type StageAnnotation } from './types';
 
 export interface AnnotationCanvasStageProps {
   mode: 'IMAGE' | 'VIDEO';
+  aspectRatio?: AspectRatio;
   imageUrl?: string | null;
   videoUrl?: string | null;
   coverUrl?: string | null;
@@ -20,6 +22,12 @@ export interface AnnotationCanvasStageProps {
 }
 
 interface DragRect { x0: number; y0: number; x1: number; y1: number; }
+
+function resolveStageGeometry(ratio: AspectRatio = '9:16'): { frameCls: string; width: number; height: number } {
+  if (ratio === '16:9' || ratio === '4:3') return { frameCls: 'aspect-video w-full max-w-[440px]', width: 480, height: 270 };
+  if (ratio === '1:1') return { frameCls: 'aspect-square h-[260px] sm:h-[320px]', width: 360, height: 360 };
+  return { frameCls: 'aspect-[9/16] h-[260px] sm:h-[360px]', width: 270, height: 480 };
+}
 
 function drawAnnotationBoxes(
   ctx: CanvasRenderingContext2D, width: number, height: number,
@@ -54,17 +62,17 @@ function StageControlBar(props: {
   const rangeStyle = { '--ys-range-pct': rangePct } as CSSProperties;
 
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-surface border-t border-border-subtle">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-4 py-2.5 bg-surface border-t border-border-subtle">
       {props.mode === 'VIDEO' ? (
         <>
-          <button type="button" onClick={props.onTogglePlay} aria-label={props.playing ? '暂停画面' : '播放画面'} className="h-8 w-8 rounded-lg bg-muted text-text-primary hover:bg-hover inline-flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={props.onTogglePlay} aria-label={props.playing ? '暂停画面' : '播放画面'} className="h-8 w-8 rounded-lg bg-muted text-text-primary hover:bg-hover inline-flex items-center justify-center cursor-pointer shrink-0">
             {props.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
-          <input type="range" min={0} max={maxSec} step={0.1} value={props.currentTimeSec} onChange={(e) => props.onSeek(Number(e.target.value))} aria-label="镜头时间进度" style={rangeStyle} className="ys-range flex-1" />
+          <input type="range" min={0} max={maxSec} step={0.1} value={props.currentTimeSec} onChange={(e) => props.onSeek(Number(e.target.value))} aria-label="镜头时间进度" style={rangeStyle} className="ys-range flex-1 min-w-[120px]" />
           <span className="text-xs font-mono text-text-secondary shrink-0">{props.currentTimeSec.toFixed(1)}s / {props.durationSec.toFixed(1)}s</span>
         </>
       ) : (
-        <span className="text-xs text-text-muted">在画面上拖拽拉出 #1 / #2 标注框即可指定局部改图区域</span>
+        <span className="text-xs text-text-muted">在画布区域拖拽拉出 #1 / #2 标注框即可指定局部改图区域</span>
       )}
       <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onClear}>清空框选</Button>
     </div>
@@ -76,19 +84,19 @@ function StageMediaBackdrop(props: {
   shotTitle: string; videoRef: RefObject<HTMLVideoElement | null>; onTime: (t: number) => void;
 }) {
   if (props.mode === 'IMAGE' && props.imageUrl) {
-    return <img src={props.imageUrl} alt={props.shotTitle} className="w-full h-full object-cover" />;
+    return <img src={props.imageUrl} alt={props.shotTitle} className="w-full h-full object-contain bg-stage" />;
   }
   if (props.videoUrl) {
-    return <video ref={props.videoRef} src={props.videoUrl} poster={props.coverUrl ?? undefined} onTimeUpdate={(e) => props.onTime(e.currentTarget.currentTime)} className="w-full h-full object-cover" />;
+    return <video ref={props.videoRef} src={props.videoUrl} poster={props.coverUrl ?? undefined} onTimeUpdate={(e) => props.onTime(e.currentTarget.currentTime)} className="w-full h-full object-contain bg-stage" />;
   }
   if (props.coverUrl) {
-    return <img src={props.coverUrl} alt={props.shotTitle} className="w-full h-full object-cover" />;
+    return <img src={props.coverUrl} alt={props.shotTitle} className="w-full h-full object-contain bg-stage" />;
   }
   return (
     <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-stage-fg/80 gap-2">
       <SquareDashedMousePointer className="h-8 w-8 text-primary" />
       <p className="text-xs font-semibold">{props.shotTitle}</p>
-      <p className="text-[11px] opacity-75">拖拽鼠标在画面拉出 #1 / #2 标注框即可局部精修</p>
+      <p className="text-[11px] opacity-75">在画布区域拖拽拉出 #1 / #2 标注框即可局部精修</p>
     </div>
   );
 }
@@ -112,11 +120,12 @@ export function AnnotationCanvasStage(props: AnnotationCanvasStageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const draw = useCanvasDrawHandlers(props.currentTimeSec, props.onAddAnnotation);
+  const geom = resolveStageGeometry(props.aspectRatio);
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx && canvasRef.current) drawAnnotationBoxes(ctx, canvasRef.current.width, canvasRef.current.height, props.annotations, draw.draft);
-  }, [props.annotations, draw.draft]);
+  }, [props.annotations, draw.draft, geom.width, geom.height]);
 
   const handleTogglePlay = () => {
     const video = videoRef.current;
@@ -126,10 +135,10 @@ export function AnnotationCanvasStage(props: AnnotationCanvasStageProps) {
 
   return (
     <div className="rounded-2xl border border-border-subtle bg-stage overflow-hidden shadow-card flex flex-col">
-      <div className="relative flex-1 min-h-[360px] flex items-center justify-center p-4">
-        <div className="relative aspect-[9/16] h-[360px] rounded-xl overflow-hidden bg-elevated border border-border-strong">
+      <div className="relative flex-1 min-h-[280px] sm:min-h-[360px] flex items-center justify-center p-3 sm:p-4">
+        <div className={`relative ${geom.frameCls} rounded-xl overflow-hidden bg-stage border border-border-strong`}>
           <StageMediaBackdrop mode={props.mode} imageUrl={props.imageUrl} videoUrl={props.videoUrl} coverUrl={props.coverUrl} shotTitle={props.shotTitle} videoRef={videoRef} onTime={props.onSeekTime} />
-          <canvas ref={canvasRef} width={270} height={480} onPointerDown={draw.onPointerDown} onPointerMove={draw.onPointerMove} onPointerUp={draw.onPointerUp} className="absolute inset-0 w-full h-full cursor-crosshair touch-none" />
+          <canvas ref={canvasRef} width={geom.width} height={geom.height} onPointerDown={draw.onPointerDown} onPointerMove={draw.onPointerMove} onPointerUp={draw.onPointerUp} className="absolute inset-0 w-full h-full cursor-crosshair touch-none" />
         </div>
       </div>
       <StageControlBar mode={props.mode} playing={playing} currentTimeSec={props.currentTimeSec} durationSec={props.durationSec} onTogglePlay={handleTogglePlay} onSeek={(v) => { props.onSeekTime(v); if (videoRef.current) videoRef.current.currentTime = v; }} onClear={props.onClearAnnotations} />

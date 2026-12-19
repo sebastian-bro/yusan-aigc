@@ -115,8 +115,8 @@ function VoiceCloneFormFields(props: {
         <input value={props.name} onChange={(e) => props.onName(e.target.value)} maxLength={40} placeholder="例：陈老板原声、门店热情女声" className="w-full h-9 px-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant={props.mode === 'UPLOAD' ? 'secondary' : 'outline'} size="sm" icon={<Upload className="h-3.5 w-3.5" />} onClick={() => { props.mic.cancel(); props.onMode('UPLOAD'); }}>上传 MP3/WAV</Button>
-        <Button variant={props.mode === 'RECORD' ? 'secondary' : 'outline'} size="sm" icon={<Mic className="h-3.5 w-3.5" />} onClick={() => props.onMode('RECORD')}>麦克风直录 10~20 秒</Button>
+        <Button variant={props.mode === 'UPLOAD' ? 'secondary' : 'outline'} size="sm" icon={<Upload className="h-3.5 w-3.5" />} onClick={() => { props.mic.cancel(); props.onMode('UPLOAD'); }} className="whitespace-nowrap">上传 MP3/WAV</Button>
+        <Button variant={props.mode === 'RECORD' ? 'secondary' : 'outline'} size="sm" icon={<Mic className="h-3.5 w-3.5" />} onClick={() => props.onMode('RECORD')} className="whitespace-nowrap">麦克风直录</Button>
       </div>
       {props.mode === 'UPLOAD' ? (
         <UploadVoiceSection file={props.audioFile} onSelectFile={props.onAudioFile} />

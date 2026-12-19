@@ -9,6 +9,7 @@ import type {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
+import { AdminUserMobileList } from '../../components/admin/AdminUserMobileList';
 import {
   AdjustVideoQuotaModal,
   CreateUserModal,
@@ -36,22 +37,22 @@ function UserRow(props: {
   const expiry = u.expiresAt ? new Date(u.expiresAt).toLocaleDateString('zh-CN') : '长期有效';
   return (
     <tr className="hover:bg-elevated">
-      <td className="py-3 px-4">
+      <td className="py-3 px-4 whitespace-nowrap">
         <div className="font-semibold text-text-primary flex items-center gap-1.5">
           <span>{u.displayName}</span>
           {u.role === 'ADMIN' && <Badge tone="primary">管理员</Badge>}
         </div>
         <div className="text-[11px] text-text-muted">@{u.username}</div>
       </td>
-      <td className="py-3 px-4 font-medium text-text-primary">
+      <td className="py-3 px-4 font-medium text-text-primary whitespace-nowrap">
         {u.videoQuotaUnlimited ? '不限次数' : `剩余 ${u.videoQuotaRemaining} 次`}
         <div className="text-[11px] text-text-muted">已用 {u.videoQuotaUsed} · 冻结 {u.videoQuotaFrozen}</div>
       </td>
-      <td className="py-3 px-4 text-text-secondary">
+      <td className="py-3 px-4 text-text-secondary whitespace-nowrap">
         <Badge tone={u.status === 'ACTIVE' ? 'success' : 'danger'}>{u.status === 'ACTIVE' ? '正常' : '已停用'}</Badge>
         <div className="text-[11px] text-text-muted mt-0.5">{expiry}</div>
       </td>
-      <td className="py-3 px-4 text-right space-x-1">
+      <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
         <Button variant="outline" size="sm" onClick={props.onAdjust}>设置次数</Button>
         <Button variant="ghost" size="sm" onClick={props.onEdit}>编辑/改密</Button>
         {u.role !== 'ADMIN' && (
@@ -180,14 +181,17 @@ function UserTableCard(props: UserTableCardProps) {
   }
   return (
     <Card title={`用户账号与次数管理（共 ${props.users.length} 人）`} padded={false}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <div className="md:hidden">
+        <AdminUserMobileList users={props.users} onAdjust={props.onAdjust} onEdit={props.onEdit} onToggleStatus={props.onToggleStatus} onDelete={props.onDelete} />
+      </div>
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full min-w-[680px] text-left text-xs">
           <thead className="border-b border-border-subtle text-text-muted bg-elevated">
             <tr>
-              <th className="py-3 px-4 font-medium">账号与称呼</th>
-              <th className="py-3 px-4 font-medium">可用视频次数</th>
-              <th className="py-3 px-4 font-medium">状态与有效期</th>
-              <th className="py-3 px-4 font-medium text-right">操作</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">账号与称呼</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">可用视频次数</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">状态与有效期</th>
+              <th className="py-3 px-4 font-medium text-right whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -219,9 +223,9 @@ export function AdminUsersTab() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-2.5" />
-          <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索登录账号或用户称呼" className="h-9 w-64 pl-8 pr-3 rounded-xl bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
+          <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索登录账号或用户称呼" className="h-9 w-full sm:w-64 pl-8 pr-3 rounded-xl bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
         <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>开通新用户</Button>
       </div>

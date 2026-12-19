@@ -48,7 +48,7 @@ export function ImageUrlImportBox(props: ImageUrlImportBoxProps) {
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
-          <select aria-label="导入图片默认角色标签" value={roleTag} onChange={(e) => setRoleTag(e.target.value)} className="h-7 px-2 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
+          <select aria-label="导入图片默认角色标签" value={roleTag} onChange={(e) => setRoleTag(e.target.value)} className="h-8 px-2.5 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary">
             {props.roleTags.map((tag) => (<option key={tag} value={tag}>{tag}</option>))}
           </select>
           <span>已识别 {cappedValid.length} 条有效链接{parsed.invalid.length > 0 ? `（忽略 ${parsed.invalid.length} 条无效格式）` : ''}</span>

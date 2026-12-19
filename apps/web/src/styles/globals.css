@@ -36,6 +36,7 @@
   --color-info-bg: var(--ys-status-info-bg);
   --color-stage: var(--ys-stage-bg);
   --color-stage-fg: var(--ys-stage-fg);
+  --color-switch-thumb: var(--ys-switch-thumb);
   --shadow-card: var(--ys-shadow-card);
 }
 

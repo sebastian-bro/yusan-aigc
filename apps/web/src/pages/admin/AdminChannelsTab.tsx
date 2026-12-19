@@ -3,6 +3,7 @@ import type { Channel, ChannelCapability, CreateChannelInput, TestChannelConnect
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Cpu, PlugZap, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { AdminChannelMobileList } from '../../components/admin/AdminChannelMobileList';
 import { ChannelConfigDrawer } from '../../components/admin/ChannelConfigDrawer';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -55,15 +56,15 @@ function ChannelRow(props: { ch: Channel; testing: boolean; onEdit: () => void; 
   const { ch } = props;
   return (
     <tr className="hover:bg-elevated">
-      <td className="py-3 px-4">
+      <td className="py-3 px-4 whitespace-nowrap">
         <button type="button" onClick={props.onEdit} className="font-semibold text-text-primary hover:text-primary cursor-pointer text-left">{ch.name}</button>
         <div className="text-[11px] text-text-muted">{CAPABILITY_LABELS_ZH[ch.capability]} · {ch.modelId} · {ch.apiKeyMask}</div>
       </td>
-      <td className="py-3 px-4"><Badge tone="neutral">{ch.driver}</Badge></td>
-      <td className="py-3 px-4 text-text-secondary">权重 {ch.weight} · 并发 {ch.maxConcurrency}</td>
-      <td className="py-3 px-4"><Badge tone={ch.healthStatus === 'HEALTHY' ? 'success' : ch.healthStatus === 'DEGRADED' ? 'warning' : 'danger'}>{ch.healthStatus}{ch.lastLatencyMs ? ` · ${ch.lastLatencyMs}ms` : ''}</Badge></td>
-      <td className="py-3 px-4"><Switch checked={ch.enabled} onChange={props.onToggle} /></td>
-      <td className="py-3 px-4 text-right space-x-1.5">
+      <td className="py-3 px-4 whitespace-nowrap"><Badge tone="neutral">{ch.driver}</Badge></td>
+      <td className="py-3 px-4 text-text-secondary whitespace-nowrap">权重 {ch.weight} · 并发 {ch.maxConcurrency}</td>
+      <td className="py-3 px-4 whitespace-nowrap"><Badge tone={ch.healthStatus === 'HEALTHY' ? 'success' : ch.healthStatus === 'DEGRADED' ? 'warning' : 'danger'}>{ch.healthStatus}{ch.lastLatencyMs ? ` · ${ch.lastLatencyMs}ms` : ''}</Badge></td>
+      <td className="py-3 px-4 whitespace-nowrap"><Switch checked={ch.enabled} onChange={props.onToggle} ariaLabel={`启用或停用渠道 ${ch.name}`} /></td>
+      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
         <Button variant="outline" size="sm" loading={props.testing} icon={<PlugZap className="h-3 w-3" />} onClick={props.onTest}>测通</Button>
         <Button variant="ghost" size="sm" onClick={props.onEdit}>配置</Button>
         <Button variant="ghost" size="sm" aria-label={`删除渠道 ${ch.name}`} icon={<Trash2 className="h-3.5 w-3.5 text-danger" />} onClick={props.onDelete} />
@@ -133,16 +134,19 @@ function ChannelTableSection(props: {
   }
   return (
     <Card padded={false}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      <div className="md:hidden">
+        <AdminChannelMobileList channels={props.channels} testingId={props.testingId} onEdit={props.onEdit} onToggle={props.onToggle} onTest={props.onTest} onDelete={props.onDelete} />
+      </div>
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left text-xs">
           <thead className="border-b border-border-subtle text-text-muted bg-elevated">
             <tr>
-              <th className="py-3 px-4 font-medium">渠道名称 / 模型</th>
-              <th className="py-3 px-4 font-medium">驱动协议</th>
-              <th className="py-3 px-4 font-medium">权重 / 并发</th>
-              <th className="py-3 px-4 font-medium">健康状态</th>
-              <th className="py-3 px-4 font-medium">启用</th>
-              <th className="py-3 px-4 font-medium text-right">操作</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">渠道名称 / 模型</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">驱动协议</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">权重 / 并发</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">健康状态</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">启用</th>
+              <th className="py-3 px-4 font-medium text-right whitespace-nowrap">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
@@ -169,8 +173,10 @@ export function AdminChannelsTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs items={CAP_TABS} activeId={cap} onChange={setCap} />
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate}>添加模型渠道</Button>
+        <div className="min-w-0 max-w-full flex-1">
+          <Tabs items={CAP_TABS} activeId={cap} onChange={setCap} />
+        </div>
+        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={openCreate} className="shrink-0">添加模型渠道</Button>
       </div>
       <RoutingTopologyStrip channels={filtered} />
       <ChannelTableSection

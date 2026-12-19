@@ -1,4 +1,4 @@
-// Unit tests verifying live multi-segment billing, multi-image URL parsing, and per-segment binding.
+// Unit tests verifying live multi-segment billing, multi-image URL parsing, binding, and dialog scroll lock.
 import { describe, expect, it } from 'vitest';
 import {
   buildMultiImageSegments,
@@ -6,6 +6,11 @@ import {
   extractSelectedSegmentImageMap,
   parseImageUrlList,
 } from '../src/components/studio/studio-helpers';
+import {
+  acquireBodyScrollLock,
+  getOpenDialogCount,
+  releaseBodyScrollLock,
+} from '../src/components/ui/dialog-hooks';
 
 describe('studio dynamic billing & multi-image helpers', () => {
   it('computes exact single-clip and multi-segment billing across draft, hint, and batch counts', () => {
@@ -112,5 +117,45 @@ describe('studio dynamic billing & multi-image helpers', () => {
       },
     ]);
     expect(pickedMap).toEqual({ '1': '/api/v1/media/files/users/u1/outputs/kf2.png' });
+  });
+});
+
+describe('dialog ref-counted body scroll lock', () => {
+  it('locks overflow across nested dialogs and restores original value on final release', () => {
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const style = { overflow: 'auto' };
+    Object.defineProperty(globalThis, 'document', {
+      value: { body: { style } },
+      configurable: true,
+      writable: true,
+    });
+    try {
+      expect(getOpenDialogCount()).toBe(0);
+      acquireBodyScrollLock();
+      expect(getOpenDialogCount()).toBe(1);
+      expect(style.overflow).toBe('hidden');
+
+      acquireBodyScrollLock();
+      expect(getOpenDialogCount()).toBe(2);
+      expect(style.overflow).toBe('hidden');
+
+      releaseBodyScrollLock();
+      expect(getOpenDialogCount()).toBe(1);
+      expect(style.overflow).toBe('hidden');
+
+      releaseBodyScrollLock();
+      expect(getOpenDialogCount()).toBe(0);
+      expect(style.overflow).toBe('auto');
+
+      releaseBodyScrollLock();
+      expect(getOpenDialogCount()).toBe(0);
+      expect(style.overflow).toBe('auto');
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'document', prevDescriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>)['document'];
+      }
+    }
   });
 });
