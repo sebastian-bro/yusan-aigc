@@ -21,7 +21,7 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
         VITE_BRAND_NAME: ${BRAND_NAME:-御三万象}
-    image: yusan_ai/api:0.1.0
+    image: yusan_ai/api:${APP_VERSION:-0.1.1}
     container_name: yusan_api
     restart: unless-stopped
     environment:

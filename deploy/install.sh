@@ -264,7 +264,7 @@ deploy_stack() {
 
 print_summary() {
   printf '\n========================================================\n'
-  printf ' %s v0.1.0 部署完成\n' "${BRAND_NAME}"
+  printf ' %s v0.1.1 部署完成\n' "${BRAND_NAME}"
   printf ' 访问地址   : %s（本机 http://localhost:%s）\n' "${APP_BASE_URL}" "${PORT}"
   printf ' 接口健康   : http://localhost:%s/api/health\n' "${PORT}"
   printf ' 首次初始化 : 首次访问首页自动进入一次性初始化向导（启用后自动关闭）\n'

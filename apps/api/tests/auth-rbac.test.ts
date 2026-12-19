@@ -109,7 +109,7 @@ describe('AuthService (Login-Only ADMIN/USER + sessionVersion revocation)', () =
 
     const after = await auth.getBootstrapConfig();
     expect(after.initialized).toBe(true);
-    expect(after.version).toBe('0.1.0');
+    expect(after.version).toBe(APP_VERSION);
     expect(after.branding.siteName).toBe('星辰智造 AI');
 
     await expect(

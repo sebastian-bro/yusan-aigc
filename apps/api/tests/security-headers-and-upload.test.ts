@@ -49,7 +49,7 @@ describe('Real app security headers, sanitized v0.1.0 public routes, and no-SVG/
       const bData = bootstrap.json().data as Record<string, unknown>;
       expect(Object.keys(bData).sort()).toEqual(['branding', 'initialized', 'version']);
       expect(bData.initialized).toBe(false);
-      expect(bData.version).toBe('0.1.0');
+      expect(bData.version).toBe(APP_VERSION);
       expect(Object.keys(bData.branding as Record<string, unknown>).sort()).toEqual([
         'defaultThemeMode',
         'defaultThemePalette',
