@@ -1,38 +1,45 @@
-// Standalone default-3000 auto-shift port prober and atomic data/ports.json permanent lock.
+// Dual-stack localhost listener, 127.0.0.1/::1 conflict prober, 100-attempt shift, and post-bind data/port.lock.
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
 import {
-  DEFAULT_WEB_PORT,
-  LockedPortsSchema,
-  MAX_AUTO_PORT,
-  PORTS_LOCK_FILENAME,
-  type LockedPorts,
+  DEFAULT_APP_PORT,
+  LockedPortSchema,
+  MAX_PORT_SHIFT_ATTEMPTS,
+  PORT_LOCK_FILENAME,
+  type LockedPortRecord,
 } from '@yusan/shared';
 
-export interface ResolvePortLockOptions {
+export interface StartAppWithPortLockOptions {
   dataDir: string;
-  envWebPort?: number;
-  envApiPort?: number;
-  startWebPort?: number;
-  maxPort?: number;
-  checkWebPortFree?: boolean;
+  host: string;
+  explicitPort: number | null;
+  startPort?: number;
+  maxAttempts?: number;
 }
 
-export interface ResolvedPortLock {
-  webPort: number;
-  apiPort: number;
-  locked: boolean;
-  freshlyLocked: boolean;
-  portsFile: string;
+export interface StartedAppPortResult {
+  port: number;
+  lockFile: string;
+  mode: 'explicit' | 'locked_existing' | 'locked_new';
+  dualStack: boolean;
 }
 
-function probeInterface(port: number, host: string): Promise<boolean> {
+const IPV6_UNSUPPORTED_CODES = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EINVAL']);
+
+function getErrorCode(err: unknown): string | undefined {
+  return err && typeof err === 'object' && 'code' in err
+    ? String((err as NodeJS.ErrnoException).code)
+    : undefined;
+}
+
+function probeInterface(port: number, host: string, ignoreUnsupported: boolean): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const server = net.createServer();
     server.unref();
     server.once('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRNOTAVAIL' || err.code === 'EAFNOSUPPORT') {
+      if (ignoreUnsupported && err.code && IPV6_UNSUPPORTED_CODES.has(err.code)) {
         resolve(true);
         return;
       }
@@ -45,119 +52,134 @@ function probeInterface(port: number, host: string): Promise<boolean> {
   });
 }
 
-export async function isPortAvailable(port: number): Promise<boolean> {
-  for (const host of ['127.0.0.1', '0.0.0.0', '::1']) {
-    if (!(await probeInterface(port, host))) {
-      return false;
-    }
-  }
+export async function isPortAvailableDualStack(port: number): Promise<boolean> {
+  if (!(await probeInterface(port, '127.0.0.1', false))) return false;
+  if (!(await probeInterface(port, '::1', true))) return false;
+  if (!(await probeInterface(port, '0.0.0.0', false))) return false;
   return true;
 }
 
-export async function findNextFreePort(
-  startPort: number,
-  maxPort = MAX_AUTO_PORT,
-  excluded = new Set<number>(),
-): Promise<number> {
-  for (let port = startPort; port <= maxPort; port += 1) {
-    if (excluded.has(port)) continue;
-    if (await isPortAvailable(port)) return port;
+export async function listenDualStack(
+  app: FastifyInstance,
+  options: { host: string; port: number },
+): Promise<{ dualStack: boolean }> {
+  const listenTextResolver = () => `Server listening at http://localhost:${options.port}`;
+  if (options.host === '0.0.0.0' || options.host === '::') {
+    try {
+      await app.listen({
+        host: '::',
+        port: options.port,
+        ipv6Only: false,
+        listenTextResolver,
+      });
+      return { dualStack: true };
+    } catch (err) {
+      const code = getErrorCode(err);
+      if (code && IPV6_UNSUPPORTED_CODES.has(code)) {
+        await app.listen({ host: '0.0.0.0', port: options.port, listenTextResolver });
+        return { dualStack: false };
+      }
+      throw err;
+    }
   }
-  throw new Error(`未在端口段 ${startPort}-${maxPort} 内找到空闲端口，请释放端口或显式配置端口环境变量。`);
+  await app.listen({ host: options.host, port: options.port, listenTextResolver });
+  return { dualStack: false };
 }
 
-function readLockedPorts(portsFile: string): LockedPorts | null {
-  if (!fs.existsSync(portsFile)) return null;
+function readLockedPort(lockFile: string): LockedPortRecord | null {
+  if (!fs.existsSync(lockFile)) return null;
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(fs.readFileSync(portsFile, 'utf8'));
+    parsedJson = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
   } catch {
-    throw new Error(`端口锁文件 ${portsFile} 已损坏，请检查或删除后重启。`);
+    throw new Error(`端口锁文件 ${lockFile} 已损坏，请检查或删除后重启。`);
   }
-  const parsed = LockedPortsSchema.safeParse(parsedJson);
+  const parsed = LockedPortSchema.safeParse(parsedJson);
   if (!parsed.success) {
-    throw new Error(`端口锁文件 ${portsFile} 格式无效，请检查或删除后重启。`);
+    throw new Error(`端口锁文件 ${lockFile} 格式无效，请检查或删除后重启。`);
   }
   return parsed.data;
 }
 
-function writeLockedPortsAtomically(portsFile: string, payload: LockedPorts): void {
-  fs.mkdirSync(path.dirname(portsFile), { recursive: true });
-  const tmpFile = `${portsFile}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpFile, `${JSON.stringify(payload, null, 2)}\n`, {
+function writeLockedPortAtomically(lockFile: string, record: LockedPortRecord): void {
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  const tmpFile = `${lockFile}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, `${JSON.stringify(record, null, 2)}\n`, {
     encoding: 'utf8',
     mode: 0o600,
   });
-  fs.renameSync(tmpFile, portsFile);
+  fs.renameSync(tmpFile, lockFile);
 }
 
-async function assertPortFreeOrThrow(port: number, portsFile?: string): Promise<void> {
-  if (await isPortAvailable(port)) return;
-  if (portsFile) {
-    throw new Error(
-      `端口 ${port} 已被其他程序占用（已永久锁定于 ${portsFile}），请先释放该端口，或删除 ${portsFile} 后重启以重新分配空闲端口。`,
-    );
+async function bindStrictPort(
+  app: FastifyInstance,
+  host: string,
+  port: number,
+  busyMessage: string,
+): Promise<{ dualStack: boolean }> {
+  if (!(await isPortAvailableDualStack(port))) {
+    throw new Error(busyMessage);
   }
-  throw new Error(`端口 ${port} 已被其他程序占用，请先释放该端口或调整端口环境变量。`);
-}
-
-async function resolveExplicitPorts(
-  webPort: number,
-  apiPort: number,
-  checkWeb: boolean,
-  portsFile: string,
-): Promise<ResolvedPortLock> {
-  if (webPort === apiPort) throw new Error('前端与后端端口不能相同。');
-  if (checkWeb) await assertPortFreeOrThrow(webPort);
-  await assertPortFreeOrThrow(apiPort);
-  return { webPort, apiPort, locked: false, freshlyLocked: false, portsFile };
-}
-
-async function resolveFromExistingLock(
-  existing: LockedPorts,
-  options: ResolvePortLockOptions,
-  portsFile: string,
-): Promise<ResolvedPortLock> {
-  const webPort = options.envWebPort ?? existing.webPort;
-  const apiPort = options.envApiPort ?? existing.apiPort;
-  if (webPort === apiPort) throw new Error('前端与后端端口不能相同。');
-  if (options.checkWebPortFree ?? true) await assertPortFreeOrThrow(webPort, portsFile);
-  await assertPortFreeOrThrow(apiPort, portsFile);
-  return { webPort, apiPort, locked: true, freshlyLocked: false, portsFile };
-}
-
-async function allocateAndLockFreshPorts(
-  options: ResolvePortLockOptions,
-  portsFile: string,
-): Promise<ResolvedPortLock> {
-  const startWebPort = options.startWebPort ?? DEFAULT_WEB_PORT;
-  const maxPort = options.maxPort ?? MAX_AUTO_PORT;
-  const checkWeb = options.checkWebPortFree ?? true;
-  const webPort = options.envWebPort ?? (await findNextFreePort(startWebPort, maxPort));
-  if (options.envWebPort !== undefined && checkWeb) await assertPortFreeOrThrow(webPort);
-  const apiPort =
-    options.envApiPort ?? (await findNextFreePort(webPort + 1, maxPort, new Set([webPort])));
-  if (apiPort === webPort) throw new Error('前端与后端端口不能相同。');
-  if (options.envApiPort !== undefined) await assertPortFreeOrThrow(apiPort);
-  writeLockedPortsAtomically(portsFile, { webPort, apiPort, lockedAt: new Date().toISOString() });
-  return { webPort, apiPort, locked: true, freshlyLocked: true, portsFile };
-}
-
-export async function resolveOrLockPorts(
-  options: ResolvePortLockOptions,
-): Promise<ResolvedPortLock> {
-  const portsFile = path.join(path.resolve(options.dataDir), PORTS_LOCK_FILENAME);
-  if (options.envWebPort !== undefined && options.envApiPort !== undefined) {
-    return resolveExplicitPorts(
-      options.envWebPort,
-      options.envApiPort,
-      options.checkWebPortFree ?? true,
-      portsFile,
-    );
+  try {
+    return await listenDualStack(app, { host, port });
+  } catch (err) {
+    if (getErrorCode(err) === 'EADDRINUSE') {
+      throw new Error(busyMessage);
+    }
+    throw err;
   }
-  const existing = readLockedPorts(portsFile);
+}
+
+async function bindFirstFreeAndLock(
+  app: FastifyInstance,
+  host: string,
+  lockFile: string,
+  startPort: number,
+  maxAttempts: number,
+): Promise<StartedAppPortResult> {
+  const upperPort = Math.min(65535, startPort + maxAttempts - 1);
+  for (let offset = 0; offset < maxAttempts; offset += 1) {
+    const candidate = startPort + offset;
+    if (candidate > 65535) break;
+    if (!(await isPortAvailableDualStack(candidate))) continue;
+    try {
+      const { dualStack } = await listenDualStack(app, { host, port: candidate });
+      writeLockedPortAtomically(lockFile, {
+        port: candidate,
+        lockedAt: new Date().toISOString(),
+      });
+      return { port: candidate, lockFile, mode: 'locked_new', dualStack };
+    } catch (err) {
+      if (getErrorCode(err) === 'EADDRINUSE') continue;
+      throw err;
+    }
+  }
+  throw new Error(
+    `已连续尝试 ${maxAttempts} 个端口（${startPort}-${upperPort}）均被占用，服务启动失败。请释放空闲端口或使用 PORT=新端口 指定可用端口。`,
+  );
+}
+
+export async function startAppWithPortLock(
+  app: FastifyInstance,
+  options: StartAppWithPortLockOptions,
+): Promise<StartedAppPortResult> {
+  const lockFile = path.join(path.resolve(options.dataDir), PORT_LOCK_FILENAME);
+  if (options.explicitPort !== null) {
+    const busyMsg = `显式指定的端口 ${options.explicitPort} 已被占用，服务启动失败（不触发自动顺延）。`;
+    const { dualStack } = await bindStrictPort(app, options.host, options.explicitPort, busyMsg);
+    return { port: options.explicitPort, lockFile, mode: 'explicit', dualStack };
+  }
+  const existing = readLockedPort(lockFile);
   if (existing) {
-    return resolveFromExistingLock(existing, options, portsFile);
+    const busyMsg = `端口 ${existing.port} 已被其他进程占用（已永久锁定于 ${lockFile}）。请先释放该端口，或使用 PORT=新端口 临时覆盖（禁止自动漂移）。`;
+    const { dualStack } = await bindStrictPort(app, options.host, existing.port, busyMsg);
+    return { port: existing.port, lockFile, mode: 'locked_existing', dualStack };
   }
-  return allocateAndLockFreshPorts(options, portsFile);
+  return bindFirstFreeAndLock(
+    app,
+    options.host,
+    lockFile,
+    options.startPort ?? DEFAULT_APP_PORT,
+    options.maxAttempts ?? MAX_PORT_SHIFT_ATTEMPTS,
+  );
 }

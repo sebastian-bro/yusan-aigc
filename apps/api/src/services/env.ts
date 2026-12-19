@@ -1,7 +1,7 @@
 // Zod-validated zero-config environment loader with persistent data/.secret fallback and isolated defaults.
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { DEFAULT_API_PORT, DEFAULT_SITE_NAME, DEFAULT_WEB_PORT } from '@yusan/shared';
+import { DEFAULT_APP_PORT, DEFAULT_SITE_NAME, DEFAULT_WEB_PORT } from '@yusan/shared';
 import { z } from 'zod';
 import { loadOrCreatePersistedSecrets } from './secret-store.js';
 
@@ -30,7 +30,7 @@ const OptionalSecretSchema = (minLen: number) =>
 
 export const ApiEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  HOST: z.string().trim().min(1).default('127.0.0.1'),
+  HOST: z.string().trim().min(1).default('0.0.0.0'),
   PORT: OptionalPortSchema,
   WEB_PORT: OptionalPortSchema,
   API_PORT: OptionalPortSchema,
@@ -68,6 +68,10 @@ export type ApiEnv = Omit<
   DATA_DIR: string;
   WEB_PORT: number;
   API_PORT: number;
+  explicitPort: number | null;
+  explicitWebPort: number | null;
+  explicitApiPort: number | null;
+  explicitAppBaseUrl: string | null;
   APP_BASE_URL: string;
   JWT_SECRET: string;
   ENCRYPTION_MASTER_KEY: string;
@@ -115,8 +119,13 @@ function resolveSecrets(
 export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.env): ApiEnv {
   const parsed = ApiEnvSchema.parse(rawEnv);
   const resolvedDataDir = path.resolve(parsed.DATA_DIR ?? 'data');
-  const webPort = parsed.WEB_PORT ?? DEFAULT_WEB_PORT;
-  const apiPort = parsed.API_PORT ?? DEFAULT_API_PORT;
+  const explicitPort = parsed.PORT ?? null;
+  const explicitWebPort = parsed.WEB_PORT ?? null;
+  const explicitApiPort = parsed.API_PORT ?? null;
+  const explicitAppBaseUrl = parsed.APP_BASE_URL ?? null;
+  const resolvedPort = explicitPort ?? explicitApiPort ?? DEFAULT_APP_PORT;
+  const webPort = explicitWebPort ?? explicitPort ?? DEFAULT_WEB_PORT;
+  const apiPort = explicitApiPort ?? resolvedPort;
   const secrets = resolveSecrets(
     parsed.DATA_DIR,
     resolvedDataDir,
@@ -128,12 +137,16 @@ export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.
     DATA_DIR: resolvedDataDir,
     WEB_PORT: webPort,
     API_PORT: apiPort,
-    APP_BASE_URL: parsed.APP_BASE_URL ?? `http://localhost:${webPort}`,
+    explicitPort,
+    explicitWebPort,
+    explicitApiPort,
+    explicitAppBaseUrl,
+    APP_BASE_URL: explicitAppBaseUrl ?? `http://localhost:${explicitWebPort ?? resolvedPort}`,
     JWT_SECRET: secrets.jwtSecret,
     ENCRYPTION_MASTER_KEY: secrets.masterKey,
     ephemeralSecrets: secrets.ephemeralSecrets,
     secretFilePath: secrets.secretFilePath,
-    resolvedPort: parsed.PORT ?? apiPort,
+    resolvedPort,
     uploadMaxBytes: parsed.UPLOAD_MAX_SIZE_MB * 1024 * 1024,
     runtimeMode: parsed.REDIS_URL && parsed.S3_ENDPOINT ? 'clustered' : 'standalone',
   };

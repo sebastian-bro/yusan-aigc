@@ -193,7 +193,7 @@ describe('Worker config, S3 media persister, and progress bus', () => {
     });
     for (const sourceUrl of [
       'http://169.254.169.254/latest/meta-data/',
-      'http://127.0.0.1:13101/api/v1/health',
+      'http://127.0.0.1:3000/api/v1/health',
       'http://localhost:19000/yusan-media/private.mp4',
       'http://[::1]/secret.mp4',
       'file:///etc/passwd',

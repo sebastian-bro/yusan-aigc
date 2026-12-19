@@ -1,30 +1,16 @@
 // Real SQLite WAL engine, VACUUM INTO upgrade snapshot, and concurrent write serialization tests.
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DB_SCHEMA_VERSION } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
 import { createPrismaClient } from '../src/lib/prisma.js';
-import { findNextFreePort, resolveOrLockPorts } from '../src/standalone/port-lock.js';
 import {
   initializeSqliteDatabase,
   resolveSqliteDbPath,
   toSqliteFileUrl,
 } from '../src/standalone/sqlite-database.js';
 import { createAndLoginUser, createTestRuntime, setupAdminSession } from './helpers/real-runtime.js';
-
-function occupyPort(port: number): Promise<net.Server> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen({ port, host: '127.0.0.1', exclusive: true }, () => resolve(server));
-  });
-}
-
-function releaseServer(server: net.Server): Promise<void> {
-  return new Promise((resolve) => server.close(() => resolve()));
-}
 
 describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () => {
   it('rejects non-file DATABASE_URL schemes with an actionable Chinese error while accepting file: URLs', () => {
@@ -131,50 +117,6 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
       expect(afterCancel?.videoQuotaFrozen).toBe(4);
     } finally {
       await rt.close();
-    }
-  });
-
-  it('auto-shifts occupied ports on first boot, permanently locks data/ports.json, and fails fast if locked port is busy', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-port-lock-'));
-    let blocker: net.Server | null = null;
-    let lockedBlocker: net.Server | null = null;
-    try {
-      const basePort = await findNextFreePort(35100, 35900);
-      blocker = await occupyPort(basePort);
-      const first = await resolveOrLockPorts({
-        dataDir: tmpDir,
-        startWebPort: basePort,
-        maxPort: basePort + 30,
-      });
-      expect(first.freshlyLocked).toBe(true);
-      expect(first.webPort).toBeGreaterThan(basePort);
-      expect(first.apiPort).toBeGreaterThan(first.webPort);
-      expect(fs.existsSync(first.portsFile)).toBe(true);
-
-      await releaseServer(blocker);
-      blocker = null;
-
-      const second = await resolveOrLockPorts({
-        dataDir: tmpDir,
-        startWebPort: basePort,
-        maxPort: basePort + 30,
-      });
-      expect(second.freshlyLocked).toBe(false);
-      expect(second.webPort).toBe(first.webPort);
-      expect(second.apiPort).toBe(first.apiPort);
-
-      lockedBlocker = await occupyPort(first.apiPort);
-      await expect(
-        resolveOrLockPorts({
-          dataDir: tmpDir,
-          startWebPort: basePort,
-          maxPort: basePort + 30,
-        }),
-      ).rejects.toThrow(/已永久锁定/);
-    } finally {
-      if (blocker) await releaseServer(blocker);
-      if (lockedBlocker) await releaseServer(lockedBlocker);
-      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

@@ -53,7 +53,13 @@
   - 统一使用 `pnpm version:bump <patch|minor|major|X.Y.Z> [--bump-schema] [--note "..."]` 同步更新根与全部 5 个 Workspace `package.json`、`packages/shared/src/version.ts`、`README.md` 与 `CHANGELOG.md`。
   - 发版脚本禁止命令行覆盖版本号，并强校验待发版本必须严格大于 Git 仓库已有最高 `v*` 标签，严禁版本倒退或覆盖既有标签。
 - **零配置启动与无损跨版本升级**：
-  - 程序与运行期 `data/` 物理隔离；缺省 `.env` 启动时直接运行统一生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地媒体目录 `data/media/` 或可选外部 S3/OSS/COS/R2、进程内真实 `@yusan/worker`、默认 `AI_HUB_MOCK_MODE=false`），首次启动默认探测 `3000`（Web）/ `3001`（API）并在端口被占用时自动顺延空闲端口后永久锁定写入 `data/ports.json`（后续重启与升级严禁漂移），同时生成 CSPRNG 高强度主密钥原子持久化至独立 `data/.secret`（`0600`），绝不将大媒体文件或密钥塞入数据库；全新空库首次访问首页自动进入一次性初始化向导，客户端 CSPRNG 生成高强度随机初始密码并支持一键复制或修改，启用后初始化接口自动关闭。
+  - 程序与运行期 `data/` 物理隔离；缺省 `.env` 启动时直接运行统一生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地媒体目录 `data/media/` 或可选外部 S3/OSS/COS/R2、进程内真实 `@yusan/worker`、默认 `AI_HUB_MOCK_MODE=false`），同时生成 CSPRNG 高强度主密钥原子持久化至独立 `data/.secret`（`0600`），绝不将大媒体文件或密钥塞入数据库；全新空库首次访问首页自动进入一次性初始化向导，客户端 CSPRNG 生成高强度随机初始密码并支持一键复制或修改，启用后初始化接口自动关闭。
+  - **服务端口、双栈 `localhost` 与永久锁定硬约束**：
+    - **默认 `3000` 单端口生产服务与统一 `localhost` 入口**：生产启动（`pnpm start` / Docker `api` 单容器 / 1Panel / 宝塔）直接由单一进程在端口 `3000` 同时提供前端 SPA 静态资源与 `/api/*` 接口，所有日志与文档默认访问入口统一为 `http://localhost:3000`（不推荐 `127.0.0.1`）；全仓严禁任何遗留高位开发端口字面量残留。
+    - **双栈监听（IPv4 + IPv6）**：默认 `HOST=0.0.0.0` 时监听 `::` 且设置 `ipv6Only: false`（若宿主机不支持 IPv6 则自动降级监听 `0.0.0.0`），确保 Windows/macOS/Linux 上 `http://localhost:<port>` 与 `http://127.0.0.1:<port>` 均直连无延迟。
+    - **双回环冲突探测与 100 端口上限**：首次启动未显式指定 `PORT` 且不存在 `data/port.lock` 时，从 `3000` 起依次同时探测 `127.0.0.1`、`::1`（`exclusive: true`）与 `0.0.0.0`，任一接口被占用即自动顺延（连续尝试上限 `100` 个：`3000..3099`），**待服务实际绑定监听成功后**原子写入 `data/port.lock` 永久锁定。
+    - **永久锁定禁止漂移**：存在 `data/port.lock` 且未显式传 `PORT` 时，后续所有重启与跨版本升级必须严格沿用锁定端口；若该锁定端口被外部程序占用，必须立即失败退出并给出清晰中文提示（要求释放端口或使用 `PORT=新端口` 临时覆盖），严禁静默漂移或改写 `data/port.lock`。
+    - **显式 `PORT` 最高优先级**：显式传入 `PORT` 环境变量时严格尝试绑定该端口，被占即报错退出，不顺延且不读写 `data/port.lock`；`.env.example` 中保持 `# PORT=3000` 注释状态。开发态 `pnpm dev:zero` 在 Vite HMR 场景下仍以 `http://localhost:<port>` 为唯一入口并遵守同一套 `data/port.lock` 锁定与显式 `PORT` 优先级契约。
   - 启动增量升级与容器 `deploy/upgrade.sh` 升级前均强制通过 SQLite `VACUUM INTO` 执行一致性在线快照备份至 `data/backups/`（`chmod 600` 并校验非空），完整保留 `./data/` 目录与历史数据，严禁 `down -v`、`--volumes`、`migrate reset`、`--force-reset`、`--accept-data-loss` 或 `DROP DATABASE`。
   - 全站统一健康检查路径为 `GET /api/health`（返回 `version` 与 `dbSchemaVersion`），严禁保留遗留探针别名。
 

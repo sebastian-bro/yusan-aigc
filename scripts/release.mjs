@@ -25,7 +25,7 @@ const SOURCE_EXCLUDED_DIRS = new Set([...COMMON_EXCLUDED_DIRS, 'dist', 'build', 
 const DEPLOY_ROOT_FILES = [
   'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'turbo.json',
   'tsconfig.base.json', '.npmrc', '.env.example',
-  'scripts/privacy-scan.mjs', 'scripts/dev-zero.mjs', 'scripts/port-lock.mjs', 'scripts/ops-purge.mjs',
+  'scripts/privacy-scan.mjs', 'scripts/dev-zero.mjs', 'scripts/start-prod.mjs', 'scripts/port-lock.mjs', 'scripts/ops-purge.mjs',
 ];
 
 const SOURCE_ROOT_FILES = [
@@ -116,7 +116,7 @@ function shouldSkipFile(name, kind) {
   if (name === 'AGENTS.md' || name === 'CLAUDE.md' || name === 'GEMINI.md' || name === '.DS_Store' || name === 'Thumbs.db') {
     return true;
   }
-  if ((name.startsWith('.env') && name !== '.env.example') || name === '.secret' || name.startsWith('.secret.')) {
+  if ((name.startsWith('.env') && name !== '.env.example') || name === '.secret' || name.startsWith('.secret.') || name === 'port.lock' || name === 'ports.json') {
     return true;
   }
   if (name.endsWith('.audit.md') || name.endsWith('.plan.md') || name.endsWith('.map') || name.endsWith('.log') || name.endsWith('.zip') || name.endsWith('.tar.gz') || name.endsWith('.tgz') || name.endsWith('.db') || name.endsWith('.db-wal') || name.endsWith('.db-shm') || name.endsWith('.db-journal') || name.endsWith('.sqlite') || name.endsWith('.sqlite3')) {

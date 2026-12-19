@@ -6,37 +6,36 @@
 
 ```text
 +------------------+       HTTPS / HTTP        +------------------------------+
-|  Browser / Web   | ------------------------> | Caddy / Nginx Reverse Proxy  |
-|  React 19 + Vite |                           | - Security Headers + 404     |
-+------------------+                           | - /api/ (SSE buffering off)  |
+|  Browser / Web   | ------------------------> | Direct :3000 / Caddy / Nginx |
+|  React 19 + Vite |                           | - Dual-Stack :: (ipv6Only=0) |
++------------------+                           | - Security Headers + 404     |
                                                +--------------+---------------+
                                                               |
-                                      +-----------------------+-----------------------+
-                                      |                                               |
-                                      v                                               v
-                       +-----------------------------+                 +-----------------------------+
-                       |   @yusan/api (Fastify 5)    |                 |   @yusan/web (Static SPA)   |
-                       | - Auth + sessionVersion     |                 | - Semantic Theme Tokens     |
-                       | - Same-Origin CSRF + Limit  |                 | - Studio / Works / Admin    |
-                       | - Quota Tx + SSE + Purge    |                 +-----------------------------+
-                       +------+------+-------+-------+
-                              |      |       |
-              +---------------+      |       +------------------+
-              v                      v                          v
-   +--------------------+  +-------------------+     +-----------------------+
-   | SQLite (WAL Mode)  |  | Local Event Bus   |     | data/media/ Local Disk|
-   | data/yusan.db      |  | & Serialized      |     | (or Optional S3/OSS/  |
-   | (Prisma 6, 11 tbl) |  | In-Process Queue  |     |  COS/R2 via S3_*)     |
-   +--------------------+  +---------+---------+     +-----------+-----------+
-                                     |                           ^
-                                     v                           |
-                       +-----------------------------+           |
-                       | @yusan/worker (In-Process)  |-----------+
-                       | - Prisma Channel/Tx/State   |
-                       | - VLM/LLM/IMG/VID/AUD DAG   |
-                       | - FFmpeg + Noto CJK ASS     |
-                       | - @yusan/ai-hub (SSRF Guard)|
-                       +-----------------------------+
+                                                              v
+                                               +-----------------------------+
+                                               | @yusan/api (Fastify 5 :3000)|
+                                               | - Static Web SPA + /api/*   |
+                                               | - Auth + sessionVersion     |
+                                               | - Same-Origin CSRF + Limit  |
+                                               | - Quota Tx + SSE + Purge    |
+                                               +------+------+-------+-------+
+                                                      |      |       |
+                                      +---------------+      |       +------------------+
+                                      v                      v                          v
+                           +--------------------+  +-------------------+     +-----------------------+
+                           | SQLite (WAL Mode)  |  | Local Event Bus   |     | data/media/ Local Disk|
+                           | data/yusan.db      |  | & Serialized      |     | (or Optional S3/OSS/  |
+                           | (Prisma 6, 11 tbl) |  | In-Process Queue  |     |  COS/R2 via S3_*)     |
+                           +--------------------+  +---------+---------+     +-----------+-----------+
+                                                             |                           ^
+                                                             v                           |
+                                               +-----------------------------+           |
+                                               | @yusan/worker (In-Process)  |-----------+
+                                               | - Prisma Channel/Tx/State   |
+                                               | - VLM/LLM/IMG/VID/AUD DAG   |
+                                               | - FFmpeg + Noto CJK ASS     |
+                                               | - @yusan/ai-hub (SSRF Guard)|
+                                               +-----------------------------+
 ```
 
 ## 2. Monorepo 目录与单向分层
@@ -50,7 +49,7 @@
 ├── packages/
 │   ├── shared/         # 单一事实源：APP_VERSION、DB_SCHEMA_VERSION、port-lock、runSerializedDbWrite、Zod 契约、错误码、主题与编译器
 │   └── ai-hub/         # 厂商隔离 SDK：5 类驱动、AES-256-GCM、熔断降级、safeFetch SSRF 防护
-├── deploy/             # 轻量 Docker Compose（api + web + 可选 caddy）、Dockerfile、Nginx/Caddy 与安装/升级/发版脚本
+├── deploy/             # 单容器 Docker Compose（api + 可选 caddy）、Dockerfile、Nginx/Caddy 反代模板与安装/升级/发版脚本
 ├── scripts/            # dev-zero、port-lock、ops-purge、bump-version、boundary-check、privacy-scan、release
 ├── tests/              # 全仓边界、隐私、零配置与发版归档回归测试
 └── .github/workflows/  # CI 自动门禁流水线
@@ -67,9 +66,9 @@
 | 组件 / 资源 | 标识 / 默认值 | 说明 |
 | --- | --- | --- |
 | Docker 项目 / 网络 | `yusan_ai` / `yusan_net` | 独立 Bridge 网络，与宿主机其他容器零关联 |
-| 独立数据目录 | `./data`（容器内 `/app/data`） | 物理分目录：`yusan.db`（SQLite WAL）、`media/`（大文件）、`.secret`（密钥）、`ports.json`（端口锁）、`backups/`（在线快照） |
+| 独立数据目录 | `./data`（容器内 `/app/data`） | 物理分目录：`yusan.db`（SQLite WAL）、`media/`（大文件）、`.secret`（密钥）、`port.lock`（端口锁）、`backups/`（在线快照） |
 | 持久化卷 | `yusan_caddy_data`、`yusan_caddy_config`（HTTPS 可选） | 业务数据全部挂载至 `./data:/app/data`，跨版本升级完整保留 |
-| 默认端口与自动锁定 | Web `3000` / API `3001`（顺延上限 `3999`） | 首次启动默认 `http://localhost:3000`，占用自动顺延并永久锁定至 `data/ports.json`，后续重启/升级永不漂移 |
+| 默认端口与双栈锁定 | 单端口 `3000`（顺延上限 `100` 个：`3000..3099`） | 默认 `http://localhost:3000`，`::`（`ipv6Only: false`）双栈监听，首次绑定成功后永久锁定至 `data/port.lock`，显式 `PORT` 最高优先级 |
 | 可选外部存储 | `S3_ENDPOINT` / `S3_BUCKET`（默认 `yusan-media`） | 缺省使用本地 `data/media/`，可无缝接入 OSS / COS / R2 |
 | 健康检查与引导接口 | `GET /api/health`、`GET /api/v1/bootstrap` | 白名单脱敏投影，返回 `version`、`dbSchemaVersion` 与真实 `services` 状态 |
 
@@ -98,4 +97,4 @@
 - **传输与出站隔离**：写接口执行 Same-Origin CSRF 钩子与显式 CORS 白名单；登录与初始化路由配置更严格限流；`@yusan/ai-hub` 的 `safeFetch` 覆盖所有模型驱动及媒体下载，阻断私有/回环/云元数据网段并强制流式响应体字节上限；上传严格魔数校验并禁止 SVG/HTML。
 - **同源媒体流代理与附件下载**：默认本地 `data/media/` 存储（或未配置外部 `S3_PUBLIC_URL` 的私有 S3）统一输出同源相对路径 `/api/v1/media/files/<storageKey>`，由 `apps/api/src/routes/media.routes.ts` 严格校验路径白名单（禁止 `.meta.json` 与目录穿越）后通过流式读取支持 RFC 7233 `206 Partial Content` 拖动播放并附带 `Content-Security-Policy: default-src 'none'; sandbox`；`GET /api/v1/workflows/:id/download`（支持 `?type=cover`）执行鉴权与归属权校验后以 `Content-Disposition: attachment`（含 UTF-8 文件名）直接输出无水印成片 MP4 或高清封面图。
 - **异步视频、克隆配音与 ASS 字幕管道**：上传实拍图自动尽力执行 VLM 识图打标；用户上传/录制 10~30 秒 MP3/WAV 人声后经 `aiHub.cloneVoice` 生成个人隔离音色（不扣视频次数）；AI 首帧图外部链接经 `safeFetch` 转存至自有存储；API 校验可用渠道并冻结次数后提交进程内 `InProcessQueueService`（透传 `voiceId`、`subtitleConfig`、`bgmUrl`、`endingCardText`）；Worker 适配器经 `prisma-adapters.ts` 与 `runSerializedDbWrite` 读取 SQLite 启用的多模型渠道、按 `CANCELLED` 保护写回进度并幂等结算/退还次数；合成阶段优先采用用户所选克隆音色、按画幅动态分行生成自定义高度（`MarginV`）与商业样式的 `.ass` 字幕，支持背景乐 BGM 闪避与片尾福利卡，最终落盘并经事件总线推送 SSE 实时进度。
-- **轻量容器与反代构建**：`deploy/Dockerfile.api`（内置 `sqlite`、`ffmpeg`、`font-noto-cjk`、`fontconfig` 与 `tini`）以非 root `node` 用户运行并挂载 `./data:/app/data`；`deploy/Dockerfile.web` 使用多阶段 Vite 构建（强制禁用 Sourcemap）配合 `nginxinc/nginx-unprivileged`；Nginx 与 Caddy 均隐藏框架头、注入完整安全响应头及 `X-Robots-Tag: noindex, nofollow, noarchive`，并对敏感路径（`^/(_dev|\.git|tests)` 与 `\.(md|sql|env|secret|bak|dump)$`）直接返回 `404`。
+- **单容器与反代构建**：`deploy/Dockerfile.api` 多阶段构建前端 SPA 与后端产物，以非 root `node` 用户在单一端口 `3000`（内置 `sqlite`、`ffmpeg`、`font-noto-cjk`、`fontconfig` 与 `tini`，挂载 `./data:/app/data`）直接提供完整 Web + API 服务；`deploy/Caddyfile` 与 `deploy/nginx.web.conf` 提供可选 HTTPS / 宝塔 / 1Panel 反代模板，均隐藏框架头、注入完整安全响应头及 `X-Robots-Tag: noindex, nofollow, noarchive`，并对敏感路径（`^/(_dev|\.git|tests)` 与 `\.(md|sql|env|secret|bak|dump)$`）直接返回 `404`。

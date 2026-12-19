@@ -2,6 +2,7 @@
 import { APP_VERSION, DB_SCHEMA_VERSION, DEFAULT_SITE_NAME } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
 import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
+import { setActiveRuntimePort } from '../src/plugins/csrf-guard.js';
 import { createTestRuntime, setupAdminSession } from './helpers/real-runtime.js';
 
 function buildMultipart(fieldName: string, fileName: string, mime: string, body: Buffer) {
@@ -175,6 +176,33 @@ describe('Real app security headers, sanitized v0.1.0 public routes, and no-SVG/
       expect(blockedOtherPort.json().error.code).toBe('CSRF_ORIGIN_FORBIDDEN');
       expect(blockedOtherPort.headers['access-control-allow-origin']).toBeUndefined();
     } finally {
+      await rt.close();
+    }
+  });
+
+  it('drops stale default port 3000 from CORS/CSRF once single-port mode shifts to another runtime port', async () => {
+    const rt = await createTestRuntime();
+    try {
+      await setupAdminSession(rt.app);
+      setActiveRuntimePort(3002);
+      const okShifted = await rt.app.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        headers: { origin: 'http://localhost:3002' },
+        payload: { username: 'admin', password: 'StrongInit#2026!' },
+      });
+      expect(okShifted.statusCode).toBe(200);
+      expect(okShifted.headers['access-control-allow-origin']).toBe('http://localhost:3002');
+
+      const blockedStale3000 = await rt.app.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        headers: { origin: 'http://localhost:3000' },
+        payload: { username: 'admin', password: 'StrongInit#2026!' },
+      });
+      expect(blockedStale3000.statusCode).toBe(403);
+      expect(blockedStale3000.json().error.code).toBe('CSRF_ORIGIN_FORBIDDEN');
+      expect(blockedStale3000.headers['access-control-allow-origin']).toBeUndefined();
+    } finally {
+      setActiveRuntimePort(null);
       await rt.close();
     }
   });

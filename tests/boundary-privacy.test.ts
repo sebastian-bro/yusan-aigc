@@ -199,10 +199,11 @@ describe('zero-config environment defaults', () => {
     const tmpData = makeTempDir('ys-data-');
     try {
       const apiEnvMod = (await import('../apps/api/src/services/env.js')) as {
-        loadApiEnv: (raw?: NodeJS.ProcessEnv) => { API_PORT: number; REDIS_PREFIX: string; BULL_PREFIX: string; S3_BUCKET: string; ENCRYPTION_MASTER_KEY: string };
+        loadApiEnv: (raw?: NodeJS.ProcessEnv) => { HOST: string; resolvedPort: number; REDIS_PREFIX: string; BULL_PREFIX: string; S3_BUCKET: string; ENCRYPTION_MASTER_KEY: string };
       };
       const apiDev = apiEnvMod.loadApiEnv({ DATA_DIR: tmpData });
-      expect(apiDev.API_PORT).toBe(3001);
+      expect(apiDev.HOST).toBe('0.0.0.0');
+      expect(apiDev.resolvedPort).toBe(3000);
       expect(apiDev.REDIS_PREFIX).toBe('yusan:');
       expect(apiDev.BULL_PREFIX).toBe('yusan:bull');
       expect(apiDev.S3_BUCKET).toBe('yusan-media');

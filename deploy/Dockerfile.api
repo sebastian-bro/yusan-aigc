@@ -1,4 +1,4 @@
-# 御三万象单容器 API 构建文件（内置 SQLite、FFmpeg、Noto CJK 字体与非 root node 运行）
+# 御三万象单容器全栈生产构建文件（内置 Web SPA、API、SQLite、FFmpeg 与 Noto CJK，监听 3000）
 
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -20,12 +20,20 @@ COPY packages/shared ./packages/shared
 COPY packages/ai-hub ./packages/ai-hub
 COPY apps/worker ./apps/worker
 COPY apps/api ./apps/api
+COPY apps/web ./apps/web
+
+ARG VITE_API_BASE_URL=/api
+ARG VITE_BRAND_NAME=御三万象
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_BRAND_NAME=${VITE_BRAND_NAME}
 
 RUN if [ -f apps/api/prisma/schema.prisma ]; then \
       pnpm --filter ./apps/api exec prisma generate \
       && node -e "const fs=require('fs'),path=require('path');const apiNm=path.resolve(path.dirname(require.resolve('@prisma/client/package.json',{paths:['/app/apps/api']})),'..','..');const workerNm=path.resolve(path.dirname(require.resolve('@prisma/client/package.json',{paths:['/app/apps/worker']})),'..','..');if(apiNm!==workerNm&&fs.existsSync(path.join(apiNm,'.prisma'))){fs.cpSync(path.join(apiNm,'.prisma'),path.join(workerNm,'.prisma'),{recursive:true,force:true});}"; \
     fi \
     && pnpm --filter ./apps/api... build \
+    && pnpm --filter ./apps/web build \
+    && test -z "$(find /app/apps/web/dist -type f -name '*.map')" \
     && mkdir -p packages/shared/node_modules packages/ai-hub/node_modules apps/worker/node_modules apps/api/node_modules apps/api/prisma
 
 FROM node:22-alpine AS runtime
@@ -38,9 +46,10 @@ RUN apk add --no-cache tini openssl libc6-compat ffmpeg font-noto-cjk fontconfig
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
-ENV PORT=3001
+ENV PORT=3000
 ENV DATA_DIR=/app/data
 ENV DATABASE_URL=file:/app/data/yusan.db
+ENV WEB_DIST_DIR=/app/apps/web/dist
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
 ENV FFPROBE_PATH=/usr/bin/ffprobe
 
@@ -55,6 +64,7 @@ COPY --from=builder --chown=node:node /app/packages/ai-hub/node_modules ./packag
 COPY --from=builder --chown=node:node /app/apps/worker/package.json ./apps/worker/
 COPY --from=builder --chown=node:node /app/apps/worker/dist ./apps/worker/dist
 COPY --from=builder --chown=node:node /app/apps/worker/node_modules ./apps/worker/node_modules
+COPY --from=builder --chown=node:node /app/apps/web/dist ./apps/web/dist
 COPY --from=builder --chown=node:node /app/apps/api/package.json /app/apps/api/tsconfig.json ./apps/api/
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --from=builder --chown=node:node /app/apps/api/src ./apps/api/src
@@ -64,7 +74,7 @@ RUN mkdir -p /app/data/media /app/data/backups && chown -R node:node /app/data
 
 VOLUME ["/app/data"]
 USER node
-EXPOSE 3001
+EXPOSE 3000
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["pnpm", "--filter", "./apps/api", "start"]

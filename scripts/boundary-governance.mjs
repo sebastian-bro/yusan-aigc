@@ -2,6 +2,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { auditLegacyPorts, auditPortHardConstraints } from './boundary-port-governance.mjs';
+
+export { auditLegacyPorts };
 
 const DESTRUCTIVE_DEPLOY_PATTERNS = [
   { id: 'DESTRUCTIVE_DOWN_V', regex: /\bdown\b[^\n]*(?:-v\b|--volumes\b)/i },
@@ -273,13 +276,5 @@ export function auditDeployAndGovernance(rootDir, violations) {
     }
   }
   auditDeployScripts(rootDir, violations);
-  const composePath = path.join(rootDir, 'deploy/docker-compose.yml');
-  if (fs.existsSync(composePath)) {
-    const compose = fs.readFileSync(composePath, 'utf8');
-    for (const token of ['yusan_net', '/app/data', '3000', '3001']) {
-      if (!compose.includes(token)) {
-        violations.push({ file: 'deploy/docker-compose.yml', line: 0, rule: 'COMPOSE_ISOLATION', detail: `Missing ${token}` });
-      }
-    }
-  }
+  auditPortHardConstraints(rootDir, violations);
 }

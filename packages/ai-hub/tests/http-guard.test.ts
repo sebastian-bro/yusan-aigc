@@ -70,14 +70,14 @@ describe('assertSafeOutboundUrl', () => {
       'ftp://example.com/file.bin',
       'gopher://127.0.0.1:6379/_INFO',
       'data:text/plain;base64,SGVsbG8=',
-      'http://localhost:13101/healthz',
+      'http://localhost:3000/healthz',
       'http://localhost./healthz',
       'http://api.localhost/v1/models',
       'http://service.local/api',
       'http://metadata.google.internal/computeMetadata/v1/',
       'http://169.254.169.254/latest/meta-data/',
       'http://127.0.0.1:6379/',
-      'http://[::1]:13101/',
+      'http://[::1]:3000/',
       'http://[::ffff:127.0.0.1]/',
       'http://[::ffff:169.254.169.254]/',
     ];
@@ -100,7 +100,7 @@ describe('assertSafeOutboundUrl', () => {
   });
 
   it('allows private hosts only when allowPrivateHosts is true while still blocking bad protocols', async () => {
-    const okUrl = await assertSafeOutboundUrl('http://127.0.0.1:13101/healthz', { allowPrivateHosts: true });
+    const okUrl = await assertSafeOutboundUrl('http://127.0.0.1:3000/healthz', { allowPrivateHosts: true });
     expect(okUrl.hostname).toBe('127.0.0.1');
     await expect(
       assertSafeOutboundUrl('file:///etc/hosts', { allowPrivateHosts: true }),
@@ -112,7 +112,7 @@ describe('safeFetch redirect and response size protections', () => {
   it('blocks redirects targeting loopback/metadata and strips auth headers across origins', async () => {
     const seenAuth: Array<string | null> = [];
     const redirectToLoopback: typeof fetch = async () =>
-      new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:13101/secret' } });
+      new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:3000/secret' } });
 
     await expect(
       safeFetch('https://api.example.test/start', { fetchImpl: redirectToLoopback, dnsLookup: publicDns }),

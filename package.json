@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "turbo run dev",
     "dev:zero": "node scripts/dev-zero.mjs",
+    "start": "node scripts/start-prod.mjs",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "eslint .",

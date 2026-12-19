@@ -1,4 +1,4 @@
-// Regression tests for TCP port probing, auto-shift on collision, and permanent data/ports.json lock.
+// Socket regression tests for dual-loopback port probe, 100-cap auto-shift, explicit PORT, and data/port.lock.
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -6,7 +6,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   findNextFreePort,
-  readLockedPorts,
+  isPortAvailable,
+  readLockedPort,
   resolveOrLockPorts,
 } from '../scripts/port-lock.mjs';
 
@@ -22,18 +23,28 @@ function listenOnPort(port: number, host = '127.0.0.1'): Promise<net.Server> {
   });
 }
 
-function closeServer(server: net.Server): Promise<void> {
+function tryListenIpv6Loopback(port: number): Promise<net.Server | null> {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(null));
+    server.listen({ port, host: '::1', exclusive: true }, () => resolve(server));
+  });
+}
+
+function closeServer(server: net.Server | null): Promise<void> {
+  if (!server) {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => server.close(() => resolve()));
 }
 
 async function pickFreeBlock(count: number): Promise<number> {
   let cursor = 34000;
   while (cursor < 39000) {
-    const first = await findNextFreePort(cursor, 39500);
+    const first = await findNextFreePort(cursor, 100);
     let ok = true;
     for (let offset = 1; offset < count; offset += 1) {
-      const probed = await findNextFreePort(first + offset, first + offset).catch(() => -1);
-      if (probed !== first + offset) {
+      if (!(await isPortAvailable(first + offset))) {
         ok = false;
         cursor = first + offset + 1;
         break;
@@ -43,56 +54,100 @@ async function pickFreeBlock(count: number): Promise<number> {
       return first;
     }
   }
-  throw new Error('No free contiguous port block available for test');
+  throw new Error('No free contiguous port block available');
 }
 
-describe('scripts/port-lock.mjs default auto-shift and permanent data/ports.json lock', () => {
-  it('locks startWebPort and startWebPort+1 into data/ports.json on first boot', async () => {
-    const tmp = makeTempDir('ys-port-first-');
+describe('scripts/port-lock.mjs hard constraints', () => {
+  it('auto-shifts past occupied 127.0.0.1 and ::1 ports, enforces attempt cap, and writes data/port.lock', async () => {
+    const tmp = makeTempDir('ys-pl-shift-');
+    const base = await pickFreeBlock(5);
+    const v4Blocker = await listenOnPort(base, '127.0.0.1');
+    const v6Blocker = await tryListenIpv6Loopback(base + 1);
+    const expectedPort = v6Blocker ? base + 2 : base + 1;
     try {
-      const base = await pickFreeBlock(2);
-      const res = await resolveOrLockPorts({ dataDir: tmp, startWebPort: base, maxPort: base + 20 });
-      expect(res.webPort).toBe(base);
-      expect(res.apiPort).toBe(base + 1);
-      expect(res.locked).toBe(true);
-      expect(res.freshlyLocked).toBe(true);
+      await expect(
+        findNextFreePort(base, v6Blocker ? 2 : 1),
+      ).rejects.toThrow(/已连续顺延尝试/);
 
-      const persisted = readLockedPorts(path.join(tmp, 'ports.json'));
-      expect(persisted?.webPort).toBe(base);
-      expect(persisted?.apiPort).toBe(base + 1);
+      const res = await resolveOrLockPorts({ dataDir: tmp, startPort: base, maxAttempts: 100 });
+      expect(res.port).toBe(expectedPort);
+      expect(res.apiPort).toBe(expectedPort + 1);
+      expect(res.mode).toBe('locked_new');
+
+      const lockFile = path.join(tmp, 'port.lock');
+      expect(fs.existsSync(lockFile)).toBe(true);
+      const persisted = readLockedPort(lockFile);
+      expect(persisted?.port).toBe(expectedPort);
+      expect(persisted?.apiPort).toBe(expectedPort + 1);
+    } finally {
+      await closeServer(v6Blocker);
+      await closeServer(v4Blocker);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('reuses permanently locked data/port.lock on restart without drifting back', async () => {
+    const tmp = makeTempDir('ys-pl-reuse-');
+    const base = await pickFreeBlock(4);
+    const blocker = await listenOnPort(base, '127.0.0.1');
+    try {
+      const first = await resolveOrLockPorts({ dataDir: tmp, startPort: base, maxAttempts: 100 });
+      expect(first.port).toBe(base + 1);
+      await closeServer(blocker);
+
+      const second = await resolveOrLockPorts({ dataDir: tmp, startPort: base, maxAttempts: 100 });
+      expect(second.port).toBe(base + 1);
+      expect(second.apiPort).toBe(base + 2);
+      expect(second.mode).toBe('locked_existing');
+    } finally {
+      await closeServer(blocker).catch(() => undefined);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('fails fast with PORT= override hint when locked port is occupied and never drifts', async () => {
+    const tmp = makeTempDir('ys-pl-locked-busy-');
+    const base = await pickFreeBlock(3);
+    try {
+      const first = await resolveOrLockPorts({ dataDir: tmp, startPort: base, maxAttempts: 100 });
+      const lockFile = path.join(tmp, 'port.lock');
+      const beforeContent = fs.readFileSync(lockFile, 'utf8');
+      const blocker = await listenOnPort(first.port, '127.0.0.1');
+      try {
+        await expect(
+          resolveOrLockPorts({ dataDir: tmp, startPort: base, maxAttempts: 100 }),
+        ).rejects.toThrow(/PORT=新端口/);
+        expect(fs.readFileSync(lockFile, 'utf8')).toBe(beforeContent);
+      } finally {
+        await closeServer(blocker);
+      }
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  it('auto-shifts past occupied start port, stays permanently locked after blocker exits, and fails fast if locked port is busy', async () => {
-    const tmp = makeTempDir('ys-port-shift-');
-    const base = await pickFreeBlock(4);
-    const blocker = await listenOnPort(base);
+  it('gives explicit PORT highest priority, fails fast when occupied, and never touches data/port.lock', async () => {
+    const tmp = makeTempDir('ys-pl-explicit-');
+    const base = await pickFreeBlock(3);
+    const lockFile = path.join(tmp, 'port.lock');
+    const blocker = await listenOnPort(base, '127.0.0.1');
     try {
-      const first = await resolveOrLockPorts({ dataDir: tmp, startWebPort: base, maxPort: base + 20 });
-      expect(first.webPort).toBe(base + 1);
-      expect(first.apiPort).toBe(base + 2);
-      expect(first.freshlyLocked).toBe(true);
+      await expect(
+        resolveOrLockPorts({ dataDir: tmp, envPort: String(base), startPort: base, maxAttempts: 100 }),
+      ).rejects.toThrow(/显式指定的端口/);
+      expect(fs.existsSync(lockFile)).toBe(false);
 
-      await closeServer(blocker);
-
-      const second = await resolveOrLockPorts({ dataDir: tmp, startWebPort: base, maxPort: base + 20 });
-      expect(second.webPort).toBe(base + 1);
-      expect(second.apiPort).toBe(base + 2);
-      expect(second.locked).toBe(true);
-      expect(second.freshlyLocked).toBe(false);
-
-      const lockedBlocker = await listenOnPort(base + 1);
-      try {
-        await expect(
-          resolveOrLockPorts({ dataDir: tmp, startWebPort: base, maxPort: base + 20 }),
-        ).rejects.toThrow(/已永久锁定/);
-      } finally {
-        await closeServer(lockedBlocker);
-      }
+      const ok = await resolveOrLockPorts({
+        dataDir: tmp,
+        envPort: String(base + 1),
+        startPort: base,
+        maxAttempts: 100,
+      });
+      expect(ok.port).toBe(base + 1);
+      expect(ok.mode).toBe('explicit_env');
+      expect(fs.existsSync(lockFile)).toBe(false);
     } finally {
-      await closeServer(blocker).catch(() => undefined);
+      await closeServer(blocker);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });

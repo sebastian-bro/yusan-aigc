@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.yml"
 ENV_FILE="${PROJECT_ROOT}/.env"
+CALLER_EXPLICIT_PORT="${PORT:-}"
 DATA_DIR=""
 BACKUP_DIR=""
 BACKUP_FILE=""
@@ -35,21 +36,25 @@ resolve_data_dir() {
   BACKUP_DIR="${DATA_DIR}/backups"
 }
 
-read_locked_port() {
-  local ports_file="$1" key="$2"
-  grep -Eo "\"${key}\"[[:space:]]*:[[:space:]]*[0-9]+" "${ports_file}" 2>/dev/null | head -n 1 | grep -Eo '[0-9]+$' || true
+read_port_lock() {
+  local lock_file="$1"
+  grep -Eo '"port"[[:space:]]*:[[:space:]]*[0-9]+' "${lock_file}" 2>/dev/null | head -n 1 | grep -Eo '[0-9]+$' || true
 }
 
-load_locked_ports() {
-  local ports_file="${DATA_DIR}/ports.json" locked_web="" locked_api=""
-  if [ -f "${ports_file}" ]; then
-    locked_web="$(read_locked_port "${ports_file}" webPort)"
-    locked_api="$(read_locked_port "${ports_file}" apiPort)"
-    [ -z "${WEB_PORT:-}" ] && [ -n "${locked_web}" ] && WEB_PORT="${locked_web}"
-    [ -z "${API_PORT:-}" ] && [ -n "${locked_api}" ] && API_PORT="${locked_api}"
+load_locked_port() {
+  local lock_file="${DATA_DIR}/port.lock" locked_port=""
+  if [ -n "${CALLER_EXPLICIT_PORT}" ]; then
+    export PORT="${CALLER_EXPLICIT_PORT}"
+    return 0
   fi
-  export WEB_PORT="${WEB_PORT:-3000}"
-  export API_PORT="${API_PORT:-3001}"
+  if [ -f "${lock_file}" ]; then
+    locked_port="$(read_port_lock "${lock_file}")"
+    if [ -n "${locked_port}" ]; then
+      export PORT="${locked_port}"
+      return 0
+    fi
+  fi
+  export PORT="${PORT:-3000}"
 }
 
 ensure_data_permissions() {
@@ -76,7 +81,7 @@ check_prerequisites() {
     set +a
   fi
   resolve_data_dir
-  load_locked_ports
+  load_locked_port
   ensure_data_permissions
 }
 
@@ -162,20 +167,18 @@ wait_for_http() {
 }
 
 rebuild_and_restart() {
-  log_info "完整保留 ${DATA_DIR} 目录（yusan.db / media / .secret / ports.json / backups），重建并平滑重启容器（Web=${WEB_PORT}, API=${API_PORT}）..."
+  log_info "完整保留 ${DATA_DIR} 目录（yusan.db / media / .secret / port.lock / backups），重建并平滑重启容器（http://localhost:${PORT}）..."
   dc up -d --build --remove-orphans
   wait_for_container_healthy yusan_api 90
-  wait_for_container_healthy yusan_web 60
-  wait_for_http "http://127.0.0.1:${API_PORT:-3001}/api/health" 30
-  wait_for_http "http://127.0.0.1:${WEB_PORT:-3000}/api/health" 30
-  log_info "升级后 API 与 Web 健康检查全部通过。"
+  wait_for_http "http://localhost:${PORT}/api/health" 30
+  log_info "升级后服务健康检查已通过。"
 }
 
 main() {
   check_prerequisites
   backup_sqlite_database
   rebuild_and_restart
-  printf '\n[DONE] 跨版本平滑升级完成，data 目录与锁定端口（Web=%s / API=%s）已完整保留。\n' "${WEB_PORT}" "${API_PORT}"
+  printf '\n[DONE] 跨版本平滑升级完成，data 目录与锁定端口（http://localhost:%s）已完整保留。\n' "${PORT}"
   if [ -n "${BACKUP_FILE}" ]; then
     printf '[DONE] 升级前一致性快照路径：%s\n' "${BACKUP_FILE}"
   fi

@@ -26,7 +26,7 @@ const CLOUD_CI_HOSTNAME_REGEX = /^(?:fv-az|runnervm|pkrvm|github-|actions-)/i;
 
 const FORBIDDEN_RELEASE_COMMON = new Set([
   '.git', '.agents', '.agent', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md',
-  '.env', 'data', 'releases', 'dist-release', 'backups', 'logs', 'node_modules',
+  '.env', 'data', 'port.lock', 'ports.json', 'releases', 'dist-release', 'backups', 'logs', 'node_modules',
   '_dev', 'docs', 'runtime', 'vendor', 'venv', 'target',
 ]);
 

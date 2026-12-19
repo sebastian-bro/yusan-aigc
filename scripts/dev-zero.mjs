@@ -1,4 +1,4 @@
-// Zero-config launcher with default-3000 auto-shift and permanent data/ports.json port locking.
+// Zero-config dev launcher with default-3000 dual-stack localhost and permanent data/port.lock.
 import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
@@ -16,16 +16,28 @@ function resolvePnpmRunner() {
   }
 }
 
-function buildIsolatedEnv(dataDir, ports) {
+function buildApiEnv(dataDir, ports) {
   return {
     ...process.env,
     NODE_ENV: process.env.NODE_ENV ?? 'development',
-    HOST: process.env.HOST ?? '127.0.0.1',
-    WEB_PORT: String(ports.webPort),
+    HOST: '0.0.0.0',
+    PORT: '',
+    WEB_PORT: String(ports.port),
     API_PORT: String(ports.apiPort),
-    APP_BASE_URL: process.env.APP_BASE_URL || `http://localhost:${ports.webPort}`,
+    APP_BASE_URL: process.env.APP_BASE_URL || `http://localhost:${ports.port}`,
     DATA_DIR: dataDir,
+    SERVE_WEB_DIST: 'false',
     AI_HUB_MOCK_MODE: process.env.AI_HUB_MOCK_MODE ?? 'false',
+  };
+}
+
+function buildWebEnv(ports) {
+  return {
+    ...process.env,
+    NODE_ENV: process.env.NODE_ENV ?? 'development',
+    PORT: String(ports.port),
+    WEB_PORT: String(ports.port),
+    API_PORT: String(ports.apiPort),
   };
 }
 
@@ -46,12 +58,13 @@ function terminateChild(child) {
 }
 
 function formatStartupBanner(ports) {
-  const modeLabel = ports.freshlyLocked
-    ? `首次自动锁定端口（已写入 ${ports.portsFile}）`
-    : ports.locked
-      ? `已沿用永久锁定端口（${ports.portsFile}）`
-      : '使用环境变量显式端口';
-  return `[dev:zero] ${modeLabel} -> 前端 http://localhost:${ports.webPort} | 后端 http://127.0.0.1:${ports.apiPort}`;
+  const label =
+    ports.mode === 'explicit_env'
+      ? '显式 PORT 覆盖模式（未改动 port.lock）'
+      : ports.mode === 'locked_new'
+        ? `首次自动锁定端口（已写入 ${ports.lockFile}）`
+        : `已沿用永久锁定端口（${ports.lockFile}）`;
+  return `[dev:zero] ${label} -> 访问入口 http://localhost:${ports.port}（开发 API 代理 :${ports.apiPort}）`;
 }
 
 async function main() {
@@ -60,20 +73,19 @@ async function main() {
     : path.resolve(process.cwd(), 'data');
   const ports = await resolveOrLockPorts({
     dataDir,
-    envWebPort: process.env.WEB_PORT,
+    envPort: process.env.PORT,
     envApiPort: process.env.API_PORT,
   });
   const runner = resolvePnpmRunner();
-  const env = buildIsolatedEnv(dataDir, ports);
   const children = [
     spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/api', 'dev'], {
       stdio: ['ignore', 'inherit', 'inherit'],
-      env,
+      env: buildApiEnv(dataDir, ports),
       shell: runner.shell,
     }),
     spawn(runner.cmd, [...runner.prefix, '--filter', '@yusan/web', 'dev'], {
       stdio: ['ignore', 'inherit', 'inherit'],
-      env,
+      env: buildWebEnv(ports),
       shell: runner.shell,
     }),
   ];

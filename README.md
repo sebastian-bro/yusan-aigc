@@ -7,7 +7,7 @@
 ## 运行环境要求
 
 - **本地开发**：`Node.js >= 20.0.0`、`pnpm >= 10.0.0`（推荐安装本机 `FFmpeg` 用于真实视频合成与 ASS 字幕烧录）
-- **生产部署**：`Docker >= 24` 与 `Docker Compose v2`（单机轻量编排：`api` 容器内置 `SQLite`、`FFmpeg` 与 Noto CJK 字体 + 非 root `web` Nginx + 可选 `caddy` HTTPS；默认使用独立 `data/media/` 本地磁盘，亦支持接入阿里云 OSS / 腾讯云 COS / Cloudflare R2）
+- **生产部署**：`Docker >= 24` 与 `Docker Compose v2`（极简单容器 `api` 内置前端静态产物、`SQLite`、`FFmpeg` 与 Noto CJK 字体，单端口 `3000` 对外服务 + 可选 `caddy` HTTPS；默认使用独立 `data/media/` 本地磁盘，亦支持接入阿里云 OSS / 腾讯云 COS / Cloudflare R2）
 
 ## 目录与核心文件用途表
 
@@ -26,14 +26,14 @@
 
 ## 常用开发、运维与发版命令
 
-### 1. 本地零配置开发与自动化测试
+### 1. 本地零配置开发、单端口生产启动与自动化测试
 
 ```bash
 pnpm install
 pnpm dev:zero
 ```
 
-无需 `.env` 或 Docker，直接启动 100% 真实生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地大文件目录 `data/media/`、独立密钥文件 `data/.secret`、在线备份目录 `data/backups/` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导）。默认访问入口为 **`http://localhost:3000`**（前端 `3000` / 后端 `3001`，健康检查 `GET /api/health`）；首次启动若 `3000` 或 `3001` 被本机其他服务占用将自动探测顺延空闲端口，并永久锁定写入 **`data/ports.json`**，后续每次重启与跨版本升级均严格沿用该锁定端口（若锁定端口被外部占用将明确报错提示，绝不漂移）；如需外部对象存储，可选配置 `S3_ENDPOINT` 接入 OSS / COS / R2。
+无需 `.env` 或 Docker，直接启动真实后端（SQLite WAL `data/yusan.db`、独立媒体目录 `data/media/`、独立密钥 `data/.secret`、备份目录 `data/backups/`、进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`）与 Vite 热重载前端。默认访问入口为 **`http://localhost:3000`**（健康检查 `GET /api/health`）；若 `3000` 被占用将自动顺延空闲端口（最多连续尝试 `100` 个）并永久锁定写入 **`data/port.lock`**，后续重启与升级严格沿用且不漂移（显式传 `PORT=新端口` 拥有最高优先级，规则详见 [CONTRIBUTING.md](./CONTRIBUTING.md)）。生产单端口启动可执行 `pnpm build && pnpm start`（单一进程在 `http://localhost:3000` 同时提供前端 SPA 与 `/api/*`）。
 
 ```bash
 pnpm typecheck

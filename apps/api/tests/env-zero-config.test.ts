@@ -14,14 +14,16 @@ describe('loadApiEnv zero-config defaults and persistent data/.secret store', ()
       const first = loadApiEnv({
         DATA_DIR: tmpDir,
         NODE_ENV: 'production',
+        PORT: '',
         WEB_PORT: '',
         API_PORT: '',
         APP_BASE_URL: '',
       });
-      expect(first.HOST).toBe('127.0.0.1');
+      expect(first.HOST).toBe('0.0.0.0');
+      expect(first.explicitPort).toBeNull();
+      expect(first.explicitApiPort).toBeNull();
       expect(first.WEB_PORT).toBe(3000);
-      expect(first.API_PORT).toBe(3001);
-      expect(first.resolvedPort).toBe(3001);
+      expect(first.resolvedPort).toBe(3000);
       expect(first.APP_BASE_URL).toBe('http://localhost:3000');
       expect(first.REDIS_PREFIX).toBe('yusan:');
       expect(first.BULL_PREFIX).toBe('yusan:bull');
@@ -50,13 +52,14 @@ describe('loadApiEnv zero-config defaults and persistent data/.secret store', ()
     try {
       const explicit = loadApiEnv({
         DATA_DIR: tmpDir,
-        WEB_PORT: '3004',
+        PORT: '4050',
         FFMPEG_PATH: '/opt/bin/ffmpeg',
         JWT_SECRET: 'explicit-strong-jwt-secret-value-0001',
         ENCRYPTION_MASTER_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       });
-      expect(explicit.WEB_PORT).toBe(3004);
-      expect(explicit.APP_BASE_URL).toBe('http://localhost:3004');
+      expect(explicit.explicitPort).toBe(4050);
+      expect(explicit.resolvedPort).toBe(4050);
+      expect(explicit.APP_BASE_URL).toBe('http://localhost:4050');
       expect(explicit.FFMPEG_PATH).toBe('/opt/bin/ffmpeg');
       expect(explicit.ephemeralSecrets).toBe(false);
       expect(explicit.secretFilePath).toBeNull();

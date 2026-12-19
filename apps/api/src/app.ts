@@ -7,6 +7,7 @@ import type { AppServices } from './app-context.js';
 import { createCorsDelegator, registerCsrfGuard } from './plugins/csrf-guard.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerSecurityHeaders } from './plugins/security-headers.js';
+import { registerStaticWebPlugin } from './plugins/static-web.js';
 import { registerAdminRoutes } from './routes/admin.routes.js';
 import { registerAssetRoutes } from './routes/asset.routes.js';
 import { registerAuthRoutes } from './routes/auth.routes.js';
@@ -20,7 +21,14 @@ import { registerVoiceRoutes } from './routes/voice.routes.js';
 import { registerWorkflowRoutes } from './routes/workflow.routes.js';
 import { createLoggerOptions } from './services/logger.js';
 
-export async function buildApp(services: AppServices): Promise<FastifyInstance> {
+export interface BuildAppOptions {
+  webDistDir?: string;
+}
+
+export async function buildApp(
+  services: AppServices,
+  options?: BuildAppOptions,
+): Promise<FastifyInstance> {
   const app = Fastify({
     logger: createLoggerOptions(services.env.LOG_LEVEL),
     trustProxy: true,
@@ -28,9 +36,10 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   });
 
   const originConfig = {
+    explicitWebPort: services.env.explicitWebPort,
     webPort: services.env.WEB_PORT,
     apiPort: services.env.resolvedPort,
-    appBaseUrl: services.env.APP_BASE_URL,
+    explicitAppBaseUrl: services.env.explicitAppBaseUrl,
   };
   await app.register(cors, { delegator: createCorsDelegator(originConfig) });
   await app.register(rateLimit, { max: 180, timeWindow: '1 minute' });
@@ -50,6 +59,7 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
   registerChannelRoutes(app, services);
   registerAdminRoutes(app, services);
   registerPurgeRoutes(app, services);
+  registerStaticWebPlugin(app, options?.webDistDir);
 
   return app;
 }

@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite",
     "build": "vite build --no-sourcemap",
-    "preview": "vite preview --host",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run"
   },

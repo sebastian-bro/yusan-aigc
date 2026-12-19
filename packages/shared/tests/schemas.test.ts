@@ -13,6 +13,7 @@ import {
   createSuccessResponse,
   DB_SCHEMA_VERSION,
   DEFAULT_API_PORT,
+  DEFAULT_APP_PORT,
   DEFAULT_SITE_FOOTER,
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
@@ -27,12 +28,12 @@ import {
   getAnnotationFixMenuItems,
   InitSetupInputSchema,
   isValidPurgePhrase,
-  LockedPortsSchema,
+  LockedPortSchema,
   LoginInputSchema,
-  MAX_AUTO_PORT,
+  MAX_PORT_SHIFT_ATTEMPTS,
   MediaUrlSchema,
   MenuCatalogResponseSchema,
-  PORTS_LOCK_FILENAME,
+  PORT_LOCK_FILENAME,
   PURGE_CONFIRM_PHRASES,
   PurgeRequestInputSchema,
   RefineImageInputSchema,
@@ -258,7 +259,7 @@ describe('purge confirmation and light/dark theme tokens', () => {
     }
   });
 
-  it('validates VoiceProfile, SubtitleConfig, LockedPortsSchema, and DB_SCHEMA_VERSION=2', () => {
+  it('validates VoiceProfile, SubtitleConfig, LockedPortSchema, and DB_SCHEMA_VERSION=2', () => {
     expect(DB_SCHEMA_VERSION).toBe(2);
     expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({ BOTTOM_SAFE: 22, LOWER_MID: 35, CENTER: 50, TOP_SAFE: 74 });
     expect(SubtitleConfigSchema.parse({})).toEqual(DEFAULT_SUBTITLE_CONFIG);
@@ -281,8 +282,9 @@ describe('purge confirmation and light/dark theme tokens', () => {
     expect(ERROR_MESSAGES_ZH.VOICE_CLONE_FAILED).toContain('声音克隆失败');
     expect(ERROR_MESSAGES_ZH.VOICE_NOT_FOUND).toContain('克隆音色');
 
-    expect([DEFAULT_WEB_PORT, DEFAULT_API_PORT, MAX_AUTO_PORT, PORTS_LOCK_FILENAME]).toEqual([3000, 3001, 3999, 'ports.json']);
-    expect(LockedPortsSchema.parse({ webPort: 3000, apiPort: 3001, lockedAt: '2026-12-20T00:00:00.000Z' }).webPort).toBe(3000);
-    expect(LockedPortsSchema.safeParse({ webPort: 3000, apiPort: 3000, lockedAt: '2026-12-20T00:00:00.000Z' }).success).toBe(false);
+    expect([DEFAULT_APP_PORT, DEFAULT_WEB_PORT, DEFAULT_API_PORT, MAX_PORT_SHIFT_ATTEMPTS, PORT_LOCK_FILENAME]).toEqual([3000, 3000, 3001, 100, 'port.lock']);
+    expect(LockedPortSchema.parse({ port: 3000, lockedAt: '2026-12-20T00:00:00.000Z' }).port).toBe(3000);
+    expect(LockedPortSchema.parse({ port: 3000, apiPort: 3001, lockedAt: '2026-12-20T00:00:00.000Z' }).apiPort).toBe(3001);
+    expect(LockedPortSchema.safeParse({ port: 3000, apiPort: 3000, lockedAt: '2026-12-20T00:00:00.000Z' }).success).toBe(false);
   });
 });

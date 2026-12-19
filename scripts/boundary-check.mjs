@@ -5,6 +5,7 @@ import process from 'node:process';
 import {
   auditDeployAndGovernance,
   auditHealthEndpointStandard,
+  auditLegacyPorts,
   auditMarkdownWhitelist,
   auditSeoAndRobots,
   auditTsconfigAndSourcemap,
@@ -113,6 +114,7 @@ function main() {
       auditVersionParity(rootDir, state.violations);
       auditSeoAndRobots(rootDir, state.violations);
       auditHealthEndpointStandard(rootDir, state.violations);
+      auditLegacyPorts(rootDir, state.violations);
     }
   }
   if (state.violations.length > 0) {

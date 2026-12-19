@@ -1,15 +1,21 @@
 // Same-origin CSRF write-route guard and dynamic locked-port CORS origin delegator for Fastify.
 import type { FastifyCorsOptions } from '@fastify/cors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createErrorResponse, DEFAULT_API_PORT, DEFAULT_WEB_PORT } from '@yusan/shared';
+import { createErrorResponse, DEFAULT_APP_PORT, DEFAULT_WEB_PORT } from '@yusan/shared';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+let activeRuntimePort: number | null = null;
 
 export interface OriginGuardConfig {
+  explicitWebPort?: number | null;
   webPort?: number;
   apiPort?: number;
-  appBaseUrl?: string;
+  explicitAppBaseUrl?: string | null;
   appOriginEnv?: string;
+}
+
+export function setActiveRuntimePort(port: number | null): void {
+  activeRuntimePort = port;
 }
 
 function parsePortValue(raw: string | undefined): number | undefined {
@@ -18,19 +24,34 @@ function parsePortValue(raw: string | undefined): number | undefined {
   return Number.isInteger(num) && num >= 1 && num <= 65535 ? num : undefined;
 }
 
+function addLoopbackPortOrigins(target: Set<string>, port: number): void {
+  target.add(`http://localhost:${port}`);
+  target.add(`http://127.0.0.1:${port}`);
+  target.add(`http://[::1]:${port}`);
+}
+
 export function buildLoopbackOrigins(config?: OriginGuardConfig): Set<string> {
+  const origins = new Set<string>();
+  const hasExplicitWebPort =
+    config?.explicitWebPort !== undefined
+      ? config.explicitWebPort !== null
+      : parsePortValue(process.env.WEB_PORT) !== undefined;
+  if (!hasExplicitWebPort && activeRuntimePort !== null) {
+    addLoopbackPortOrigins(origins, activeRuntimePort);
+    return origins;
+  }
   const webPort = config?.webPort ?? parsePortValue(process.env.WEB_PORT) ?? DEFAULT_WEB_PORT;
   const apiPort =
     config?.apiPort ??
     parsePortValue(process.env.API_PORT) ??
     parsePortValue(process.env.PORT) ??
-    DEFAULT_API_PORT;
-  return new Set([
-    `http://127.0.0.1:${webPort}`,
-    `http://localhost:${webPort}`,
-    `http://127.0.0.1:${apiPort}`,
-    `http://localhost:${apiPort}`,
-  ]);
+    DEFAULT_APP_PORT;
+  addLoopbackPortOrigins(origins, webPort);
+  addLoopbackPortOrigins(origins, apiPort);
+  if (activeRuntimePort !== null) {
+    addLoopbackPortOrigins(origins, activeRuntimePort);
+  }
+  return origins;
 }
 
 function addValidOrigin(target: Set<string>, raw: string): void {
@@ -52,7 +73,11 @@ function parseConfiguredOrigins(config?: OriginGuardConfig): Set<string> {
   for (const part of originList.split(',')) {
     addValidOrigin(result, part);
   }
-  addValidOrigin(result, config?.appBaseUrl ?? process.env.APP_BASE_URL ?? '');
+  const appBaseUrl =
+    config?.explicitAppBaseUrl !== undefined
+      ? (config.explicitAppBaseUrl ?? '')
+      : (process.env.APP_BASE_URL ?? '');
+  addValidOrigin(result, appBaseUrl);
   return result;
 }
 

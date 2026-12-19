@@ -1,4 +1,4 @@
-# 御三万象轻量级独立隔离 Docker Compose 编排（SQLite / 本地媒体 data 挂载 / 可选 HTTPS）
+# 御三万象单容器统一端口 3000 Docker Compose 编排（SQLite / 独立 data 挂载 / 可选 HTTPS）
 
 name: yusan_ai
 
@@ -18,17 +18,19 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.api
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_BRAND_NAME: ${BRAND_NAME:-御三万象}
     image: yusan_ai/api:0.1.0
     container_name: yusan_api
     restart: unless-stopped
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: 3001
-      API_PORT: 3001
-      WEB_PORT: ${WEB_PORT:-3000}
+      PORT: 3000
       DATA_DIR: /app/data
       DATABASE_URL: file:/app/data/yusan.db
+      WEB_DIST_DIR: /app/apps/web/dist
       TZ: ${TZ:-Asia/Shanghai}
       BRAND_NAME: ${BRAND_NAME:-御三万象}
       APP_DOMAIN: ${APP_DOMAIN:-}
@@ -50,37 +52,13 @@ services:
     volumes:
       - "${DATA_HOST_DIR:-../data}:/app/data"
     ports:
-      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-3001}:3001"
+      - "${PORT_BIND_HOST:-0.0.0.0}:${PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 20s
-    networks:
-      - yusan_net
-
-  web:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.web
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_BRAND_NAME: ${BRAND_NAME:-御三万象}
-    image: yusan_ai/web:0.1.0
-    container_name: yusan_web
-    restart: unless-stopped
-    depends_on:
-      api:
-        condition: service_healthy
-    ports:
-      - "${WEB_BIND_HOST:-0.0.0.0}:${WEB_PORT:-3000}:8080"
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
     networks:
       - yusan_net
 
@@ -90,8 +68,6 @@ services:
     profiles: ["https"]
     restart: unless-stopped
     depends_on:
-      web:
-        condition: service_healthy
       api:
         condition: service_healthy
     environment:

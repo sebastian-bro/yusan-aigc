@@ -6,6 +6,7 @@ import { buildApp } from './app.js';
 import type { AppServices } from './app-context.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { IoRedisStore, type RedisStore } from './lib/redis.js';
+import { setActiveRuntimePort } from './plugins/csrf-guard.js';
 import { PrismaAuthRepository, RedisRevocationStore } from './repositories/auth.repository.js';
 import {
   PrismaPurgeDatabaseAdapter,
@@ -15,7 +16,7 @@ import { PrismaQuotaRepository } from './repositories/quota.repository.js';
 import { InProcessQueueService } from './standalone/in-process-queue.js';
 import { LocalEventRedisStore } from './standalone/local-redis.js';
 import { LocalDiskStorageService } from './standalone/local-storage.js';
-import { resolveOrLockPorts } from './standalone/port-lock.js';
+import { listenDualStack, startAppWithPortLock } from './standalone/port-lock.js';
 import {
   initializeSqliteDatabase,
   resolveSqliteDbPath,
@@ -130,25 +131,7 @@ export async function createRuntimeServices(
   }
 }
 
-async function applyStandalonePortLockIfUnset(): Promise<void> {
-  if (process.env.PORT?.trim() || process.env.API_PORT?.trim()) return;
-  const dataDir = path.resolve(process.env.DATA_DIR?.trim() || 'data');
-  const rawWeb = process.env.WEB_PORT?.trim();
-  const envWebPort = rawWeb && /^\d+$/.test(rawWeb) ? Number(rawWeb) : undefined;
-  const locked = await resolveOrLockPorts({
-    dataDir,
-    envWebPort,
-    checkWebPortFree: false,
-  });
-  process.env.WEB_PORT = String(locked.webPort);
-  process.env.API_PORT = String(locked.apiPort);
-  if (!process.env.APP_BASE_URL?.trim()) {
-    process.env.APP_BASE_URL = `http://localhost:${locked.webPort}`;
-  }
-}
-
 async function startServer(): Promise<void> {
-  await applyStandalonePortLockIfUnset();
   const { services, close } = await createRuntimeServices();
   const app = await buildApp(services);
   if (services.env.ephemeralSecrets) {
@@ -159,13 +142,33 @@ async function startServer(): Promise<void> {
   }
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Shutting down yusan-api');
+    setActiveRuntimePort(null);
     await app.close();
     await close();
     process.exit(0);
   };
   process.once('SIGINT', () => void shutdown('SIGINT'));
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
-  await app.listen({ host: services.env.HOST, port: services.env.resolvedPort });
+
+  if (services.env.explicitApiPort !== null && services.env.explicitPort === null) {
+    await listenDualStack(app, {
+      host: services.env.HOST,
+      port: services.env.explicitApiPort,
+    });
+    setActiveRuntimePort(services.env.explicitApiPort);
+    app.log.info(`API listening at http://localhost:${services.env.explicitApiPort}`);
+    return;
+  }
+  const bound = await startAppWithPortLock(app, {
+    dataDir: services.env.DATA_DIR,
+    host: services.env.HOST,
+    explicitPort: services.env.explicitPort,
+  });
+  setActiveRuntimePort(bound.port);
+  app.log.info(
+    { port: bound.port, mode: bound.mode, dualStack: bound.dualStack, lockFile: bound.lockFile },
+    `Service listening at http://localhost:${bound.port}`,
+  );
 }
 
 const isEntry =
