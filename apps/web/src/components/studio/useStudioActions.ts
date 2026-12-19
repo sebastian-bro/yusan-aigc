@@ -53,7 +53,7 @@ function useCopyActions(state: StudioState) {
       });
       state.setActiveWorkflow(wf); state.setCopyText(wf.copyText ?? '');
       state.setCopyHook(wf.copyHook ?? ''); state.setDraftTrafficPack(wf.trafficPack ?? null);
-      state.setCopyDirty(false); state.setActiveStage('copy');
+      state.setCopyDirty(false); state.navigateStep('copy');
       notifyToast('success', mode === 'GENERATE' ? '完整文案与流量包已生成（不扣次数）' : mode === 'POLISH' ? '已完成 AI 文案润色' : '已换一版全新改写');
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setCopyBusyMode(null); }
   };
@@ -93,7 +93,7 @@ function useVisualPlanActions(state: StudioState) {
       });
       state.setActiveWorkflow(wf);
       state.setDraftSegments(wf.visualPlan?.segments ?? []);
-      state.setActiveStage('visual');
+      state.navigateStep('visual');
       notifyToast('success', state.structureMode === 'SINGLE_CLIP' ? '单条画面指令已结合文案润色完成（不扣次数）' : `已动态拆分为 ${wf.visualPlan?.segments.length ?? 0} 段画面指令（不扣次数）`);
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setVisualBusy(false); }
   };
@@ -104,7 +104,7 @@ function useVisualPlanActions(state: StudioState) {
     state.setStructureMode('MULTI_SEGMENT');
     state.setSegmentCountHint(segments.length);
     state.setDraftSegments(segments);
-    state.setActiveStage('visual');
+    state.navigateStep('visual');
     notifyToast('success', `已按 ${segments.length} 张参考图顺序生成串联分镜（每段独立绑定参考图）`);
   };
 
@@ -142,7 +142,7 @@ function useImageActions(state: StudioState) {
       });
       state.setActiveWorkflow(wf);
       state.setDraftSegments(wf.visualPlan?.segments.length ? wf.visualPlan.segments : targetSegments);
-      state.setActiveStage('images');
+      state.navigateStep('visual');
       notifyToast('success', '首帧定妆图已生成（不扣次数），可直接选首尾帧或拉框改图');
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setImageBusy(false); }
   };
@@ -190,7 +190,7 @@ function useVideoDeliveryActions(state: StudioState) {
     try {
       const list = await workflowApi.generateVideo(buildVideoPayload(state, overrideBatchCount ?? state.batchCount));
       const first: WorkflowDetail | undefined = list[0];
-      if (first) { state.setActiveWorkflow(first); state.setActiveStage('video'); }
+      if (first) { state.setActiveWorkflow(first); state.navigateStep('render'); }
       await syncAll();
       notifyToast('success', `已提交 ${list.length} 条视频合成任务，右侧实时展示进度`);
     } catch (err) { notifyToast('error', resolveFriendlyErrorZh(err)); } finally { setVideoBusy(false); }

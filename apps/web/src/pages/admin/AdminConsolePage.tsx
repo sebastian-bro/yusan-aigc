@@ -1,6 +1,7 @@
-// Admin Console shell (ADMIN role ONLY) with URL-controlled 5-module sub-tab navigation.
+// Admin Console shell (ADMIN role ONLY) with minimalist PC module header and mobile-only sub-tabs.
+import { Cpu, Palette, ShieldAlert, SlidersHorizontal, Users } from 'lucide-react';
+import { ADMIN_MODULE_META, type AdminTabId } from '../../components/layout/nav-types';
 import { Tabs, type TabOption } from '../../components/ui/Tabs';
-import type { AdminTabId } from '../../lib/url-nav';
 import { AdminBrandingTab } from './AdminBrandingTab';
 import { AdminChannelsTab } from './AdminChannelsTab';
 import { AdminMenusTemplatesTab } from './AdminMenusTemplatesTab';
@@ -9,13 +10,18 @@ import { AdminUsersTab } from './AdminUsersTab';
 
 export type { AdminTabId };
 
-const ADMIN_TABS: readonly TabOption<AdminTabId>[] = [
-  { id: 'channels', label: 'API 模型配置' },
-  { id: 'users', label: '用户与次数管理' },
-  { id: 'menus', label: '内置模板与菜单' },
-  { id: 'branding', label: '网站与品牌配置' },
-  { id: 'security', label: '安全与一键销毁' },
-];
+const ADMIN_TABS: readonly TabOption<AdminTabId>[] = ADMIN_MODULE_META.map((m) => ({
+  id: m.id,
+  label: m.label,
+}));
+
+function ModuleHeaderIcon({ id }: { id: AdminTabId }) {
+  if (id === 'channels') return <Cpu className="h-5 w-5 text-primary" />;
+  if (id === 'users') return <Users className="h-5 w-5 text-primary" />;
+  if (id === 'menus') return <SlidersHorizontal className="h-5 w-5 text-primary" />;
+  if (id === 'branding') return <Palette className="h-5 w-5 text-primary" />;
+  return <ShieldAlert className="h-5 w-5 text-primary" />;
+}
 
 export function AdminConsolePage({
   activeTab,
@@ -26,16 +32,21 @@ export function AdminConsolePage({
   onSelectTab: (tab: AdminTabId) => void;
   onFactoryReset: () => void;
 }) {
+  const current = ADMIN_MODULE_META.find((m) => m.id === activeTab) ?? ADMIN_MODULE_META[0]!;
+
   return (
     <div className="space-y-5">
-      <div className="bg-surface border border-border-subtle rounded-2xl px-4 sm:px-5 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-text-primary">管理员控制台</h1>
-          <p className="text-xs text-text-muted mt-0.5">
-            全局多模型配置 · 用户开户与次数分配 · 内置模板菜单 · 网站品牌 Logo · 安全销毁
-          </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <span className="h-10 w-10 rounded-xl bg-primary-soft border border-primary-border inline-flex items-center justify-center shrink-0">
+            <ModuleHeaderIcon id={current.id} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold text-text-primary leading-tight">{current.label}</h1>
+            <p className="text-xs text-text-muted mt-1 leading-relaxed">{current.subtitle}</p>
+          </div>
         </div>
-        <div className="w-full lg:w-auto min-w-0 max-w-full">
+        <div className="md:hidden w-full min-w-0 max-w-full">
           <Tabs items={ADMIN_TABS} activeId={activeTab} onChange={onSelectTab} />
         </div>
       </div>

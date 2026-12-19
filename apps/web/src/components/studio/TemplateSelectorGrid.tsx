@@ -1,4 +1,4 @@
-// Step 1 10-category template browser with inline keyword search and sleek 9-card expand/collapse view.
+// Step 1 10-category template browser with inline keyword search and 12-card 4-column desktop grid.
 import type { VideoTemplate } from '@yusan/shared';
 import { ChevronDown, ChevronUp, Flame, Search, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
@@ -13,7 +13,7 @@ import {
   type TemplateFilterKey,
 } from './studio-helpers';
 
-const INITIAL_COLLAPSED_COUNT = 9;
+const INITIAL_COLLAPSED_COUNT = 12;
 
 export interface TemplateSelectorGridProps {
   templates: readonly VideoTemplate[];
@@ -75,8 +75,7 @@ function TemplateBrowserHeader(props: {
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">1</span>
-          <h2 className="text-sm font-semibold text-text-primary">选风格模板 · 上传参考图 · 专属菜单</h2>
+          <h2 className="text-sm font-semibold text-text-primary">选择视频风格模板</h2>
           <span className="inline-flex items-center gap-1 text-[11px] text-text-muted whitespace-nowrap shrink-0">
             <Flame className="h-3 w-3 text-primary" />
             <span>共 {props.totalEnabled} 套风格</span>
@@ -130,7 +129,7 @@ export function TemplateSelectorGrid({ templates, selectedId, onSelect }: Templa
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {displayed.map((tpl) => (
               <TemplateCard key={tpl.id} tpl={tpl} active={tpl.id === selectedId} onSelect={() => onSelect(tpl)} />
             ))}

@@ -15,9 +15,10 @@ import {
   type WorkflowVideoCostResult,
 } from '@yusan/shared';
 import type { UploadedAssetView } from '../../lib/api-types';
+import { STUDIO_STEP_META, type StudioStepId, type StudioStepMeta } from '../layout/nav-types';
 
+export type { StudioStepId };
 export type TemplateFilterKey = 'ALL' | TemplateCategory;
-export type StudioStageId = 'copy' | 'visual' | 'images' | 'video';
 
 export interface TemplateCategoryTab {
   id: TemplateFilterKey;
@@ -245,15 +246,40 @@ export function reconcileLiveMenuIds(
   return kept.length > 0 ? kept : buildDefaultSelectedChipIds(liveGroups, templateSlug);
 }
 
-export function inferCompletedStages(
-  copyText: string,
-  segments: readonly VisualSegment[],
-  workflow: WorkflowDetail | null,
-): Record<StudioStageId, boolean> {
+export function inferCompletedStages(params: {
+  assetsCount: number;
+  businessName: string;
+  productHighlights: string;
+  copyText: string;
+  segments: readonly VisualSegment[];
+  workflow: WorkflowDetail | null;
+}): Record<StudioStepId, boolean> {
   return {
-    copy: copyText.trim().length > 0,
-    visual: segments.length > 0,
-    images: Boolean(workflow?.generatedImages.length),
-    video: workflow?.status === 'COMPLETED' && Boolean(workflow.finalVideoUrl),
+    template: true,
+    materials:
+      params.assetsCount > 0 ||
+      params.businessName.trim().length > 0 ||
+      params.productHighlights.trim().length > 0,
+    copy: params.copyText.trim().length > 0,
+    visual: params.segments.length > 0 || Boolean(params.workflow?.generatedImages.length),
+    render: params.workflow?.status === 'COMPLETED' && Boolean(params.workflow.finalVideoUrl),
+  };
+}
+
+export function getAdjacentStudioSteps(step: StudioStepId): {
+  current: StudioStepMeta;
+  prev: StudioStepMeta | null;
+  next: StudioStepMeta | null;
+  index: number;
+  total: number;
+} {
+  const rawIdx = STUDIO_STEP_META.findIndex((s) => s.id === step);
+  const index = rawIdx >= 0 ? rawIdx : 0;
+  return {
+    current: STUDIO_STEP_META[index]!,
+    prev: index > 0 ? STUDIO_STEP_META[index - 1]! : null,
+    next: index < STUDIO_STEP_META.length - 1 ? STUDIO_STEP_META[index + 1]! : null,
+    index,
+    total: STUDIO_STEP_META.length,
   };
 }

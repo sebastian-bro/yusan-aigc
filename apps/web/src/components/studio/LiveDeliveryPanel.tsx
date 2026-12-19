@@ -130,7 +130,7 @@ function DynamicIdlePreviewCard(props: {
         </div>
       ) : (
         <div className="p-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-muted leading-relaxed">
-          先在左侧完成「写/生成文案」与「选择模型画幅时长」，AI 将按你的真实文案润色画面指令，不再强拆固定镜头。
+          按左侧 5 步向导依次完成素材、文案与规格配置，右侧实时同步画面比例、字幕安全区与成片进度。
         </div>
       )}
     </div>
@@ -211,7 +211,7 @@ export function LiveDeliveryPanel(props: LiveDeliveryPanelProps) {
   const isCompleted = wf?.status === 'COMPLETED' && Boolean(wf.finalVideoUrl);
 
   return (
-    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 space-y-3 xl:sticky xl:top-20">
+    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 space-y-3 xl:sticky xl:top-5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-text-primary">实时预览与成片交付</h3>
         <Badge tone={isRunning ? 'warning' : isCompleted ? 'success' : 'neutral'}>{isRunning ? '生成中' : isCompleted ? '已出片' : '动态规格'}</Badge>

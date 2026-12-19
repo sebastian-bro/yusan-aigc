@@ -17,6 +17,7 @@ import {
   writeAppLocation,
   type AdminTabId,
   type AppLocationState,
+  type StudioStepId,
   type WorkFilter,
 } from './lib/url-nav';
 import { AuthPage } from './pages/AuthPage';
@@ -104,18 +105,24 @@ function useUrlSyncedNavigation(isAdmin: boolean) {
     writeAppLocation(loc, 'replace');
   }, [loc, isAdmin]);
 
-  const navigate = (next: AppLocationState) => {
-    const safe: AppLocationState = next.tab === 'admin' && !isAdmin ? { ...next, tab: 'studio' } : next;
-    setLoc(safe);
-    writeAppLocation(safe, 'push');
-  };
+  const updateLocation = useCallback(
+    (updater: (prev: AppLocationState) => AppLocationState) => {
+      setLoc((prev) => {
+        const raw = updater(prev);
+        const safe: AppLocationState = raw.tab === 'admin' && !isAdmin ? { ...raw, tab: 'studio' } : raw;
+        writeAppLocation(safe, 'push');
+        return safe;
+      });
+    },
+    [isAdmin],
+  );
 
-  return {
-    loc,
-    selectTab: (tab: NavTab) => navigate({ ...loc, tab }),
-    selectAdminTab: (adminTab: AdminTabId) => navigate({ ...loc, tab: 'admin', adminTab }),
-    selectWorksFilter: (worksFilter: WorkFilter) => navigate({ ...loc, tab: 'works', worksFilter }),
-  };
+  const selectTab = useCallback((tab: NavTab) => updateLocation((prev) => ({ ...prev, tab })), [updateLocation]);
+  const selectStudioStep = useCallback((studioStep: StudioStepId) => updateLocation((prev) => ({ ...prev, tab: 'studio', studioStep })), [updateLocation]);
+  const selectAdminTab = useCallback((adminTab: AdminTabId) => updateLocation((prev) => ({ ...prev, tab: 'admin', adminTab })), [updateLocation]);
+  const selectWorksFilter = useCallback((worksFilter: WorkFilter) => updateLocation((prev) => ({ ...prev, tab: 'works', worksFilter })), [updateLocation]);
+
+  return { loc, selectTab, selectStudioStep, selectAdminTab, selectWorksFilter };
 }
 
 function AuthenticatedWorkspace(props: {
@@ -129,9 +136,20 @@ function AuthenticatedWorkspace(props: {
   const safeTab: NavTab = nav.loc.tab === 'admin' && !isAdmin ? 'studio' : nav.loc.tab;
 
   return (
-    <AppShell user={props.user} activeTab={safeTab} onSelectTab={nav.selectTab} onLogout={props.onLogout}>
+    <AppShell
+      user={props.user}
+      activeTab={safeTab}
+      activeStudioStep={nav.loc.studioStep}
+      activeAdminTab={nav.loc.adminTab}
+      onSelectTab={nav.selectTab}
+      onSelectStudioStep={nav.selectStudioStep}
+      onSelectAdminTab={nav.selectAdminTab}
+      onLogout={props.onLogout}
+    >
       {safeTab === 'studio' && (
         <StudioPage
+          activeStep={nav.loc.studioStep}
+          onSelectStep={nav.selectStudioStep}
           prefill={prefill}
           onConsumePrefill={() => setPrefill(null)}
           onOpenChannels={isAdmin ? () => nav.selectAdminTab('channels') : undefined}
@@ -141,7 +159,7 @@ function AuthenticatedWorkspace(props: {
         <MyWorksPage
           filter={nav.loc.worksFilter}
           onChangeFilter={nav.selectWorksFilter}
-          onGoCreate={(draft) => { if (draft) setPrefill(draft); nav.selectTab('studio'); }}
+          onGoCreate={(draft) => { if (draft) setPrefill(draft); nav.selectStudioStep(draft ? 'materials' : 'template'); }}
         />
       )}
       {safeTab === 'admin' && isAdmin && (

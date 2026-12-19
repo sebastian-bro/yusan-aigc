@@ -1,23 +1,35 @@
-// Pure URL pathname/query parser and History API sync helpers for refresh-safe SPA routing.
-import type { NavTab } from '../components/layout/nav-types';
+// Pure URL pathname/query parser and History API sync helpers for refresh-safe 5-step SPA routing.
+import {
+  STUDIO_STEP_META,
+  type AdminTabId,
+  type NavTab,
+  type StudioStepId,
+} from '../components/layout/nav-types';
 
-export type AdminTabId = 'channels' | 'users' | 'menus' | 'branding' | 'security';
+export type { AdminTabId, StudioStepId };
 export type WorkFilter = 'ALL' | 'UNSEEN' | 'PROCESSING' | 'STARRED';
 
 export interface AppLocationState {
   tab: NavTab;
+  studioStep: StudioStepId;
   adminTab: AdminTabId;
   worksFilter: WorkFilter;
 }
 
+const VALID_STUDIO_STEPS: readonly StudioStepId[] = STUDIO_STEP_META.map((s) => s.id);
 const VALID_ADMIN_TABS: readonly AdminTabId[] = ['channels', 'users', 'menus', 'branding', 'security'];
 const VALID_WORK_FILTERS: readonly WorkFilter[] = ['ALL', 'UNSEEN', 'PROCESSING', 'STARRED'];
 
 const DEFAULT_LOCATION: AppLocationState = {
   tab: 'studio',
+  studioStep: 'template',
   adminTab: 'channels',
   worksFilter: 'ALL',
 };
+
+function isStudioStep(value: string): value is StudioStepId {
+  return (VALID_STUDIO_STEPS as readonly string[]).includes(value);
+}
 
 function isAdminTab(value: string): value is AdminTabId {
   return (VALID_ADMIN_TABS as readonly string[]).includes(value);
@@ -35,12 +47,17 @@ export function parseAppLocation(pathname: string, search = ''): AppLocationStat
   if (head === 'works') {
     const rawFilter = new URLSearchParams(search).get('filter')?.toUpperCase() ?? 'ALL';
     const worksFilter: WorkFilter = isWorkFilter(rawFilter) ? rawFilter : 'ALL';
-    return { tab: 'works', adminTab: 'channels', worksFilter };
+    return { tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter };
   }
   if (head === 'admin') {
     const sub = (segments[1] ?? '').toLowerCase();
     const adminTab: AdminTabId = isAdminTab(sub) ? sub : 'channels';
-    return { tab: 'admin', adminTab, worksFilter: 'ALL' };
+    return { tab: 'admin', studioStep: 'template', adminTab, worksFilter: 'ALL' };
+  }
+  if (head === 'studio') {
+    const sub = (segments[1] ?? '').toLowerCase();
+    const studioStep: StudioStepId = isStudioStep(sub) ? sub : 'template';
+    return { tab: 'studio', studioStep, adminTab: 'channels', worksFilter: 'ALL' };
   }
   return { ...DEFAULT_LOCATION };
 }
@@ -52,7 +69,7 @@ export function buildAppPath(state: AppLocationState): string {
   if (state.tab === 'admin') {
     return `/admin/${state.adminTab}`;
   }
-  return '/studio';
+  return state.studioStep === 'template' ? '/studio' : `/studio/${state.studioStep}`;
 }
 
 export function readAppLocation(): AppLocationState {

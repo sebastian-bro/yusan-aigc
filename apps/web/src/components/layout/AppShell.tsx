@@ -1,4 +1,4 @@
-// Responsive application shell composing TopNavBar, MobileBottomNav, QuotaDetail, Password, and SelfPurge modals.
+// Responsive PC left-sidebar + mobile header/bottom-nav application shell with account modals.
 import { APP_VERSION, type UserProfile } from '@yusan/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -11,14 +11,19 @@ import { UserSelfPurgeModal } from '../account/UserSelfPurgeModal';
 import { clearStudioDraft } from '../studio/studio-draft-storage';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { MobileBottomNav } from './MobileBottomNav';
+import { MobileHeaderBar } from './MobileHeaderBar';
 import { QuotaDetailModal } from './QuotaDetailModal';
-import { TopNavBar } from './TopNavBar';
-import type { NavTab } from './nav-types';
+import { SidebarNav } from './SidebarNav';
+import type { AdminTabId, NavTab, StudioStepId } from './nav-types';
 
 export interface AppShellProps {
   user: UserProfile;
   activeTab: NavTab;
+  activeStudioStep: StudioStepId;
+  activeAdminTab: AdminTabId;
   onSelectTab: (tab: NavTab) => void;
+  onSelectStudioStep: (step: StudioStepId) => void;
+  onSelectAdminTab: (tab: AdminTabId) => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -49,31 +54,44 @@ function useSelfPurgeHandler(userId: string, onClosed: () => void) {
   return { purging, runSelfPurge };
 }
 
-export function AppShell({ user, activeTab, onSelectTab, onLogout, children }: AppShellProps) {
+export function AppShell(props: AppShellProps) {
   const branding = useThemeStore((s) => s.branding);
   const version = useAuthStore((s) => s.bootstrap?.version ?? APP_VERSION);
   const [modal, setModal] = useState<'quota' | 'password' | 'purge' | null>(null);
-  const purge = useSelfPurgeHandler(user.id, () => setModal(null));
+  const purge = useSelfPurgeHandler(props.user.id, () => setModal(null));
 
   return (
-    <div className="min-h-screen bg-canvas text-text-primary flex flex-col">
-      <TopNavBar
+    <div className="min-h-screen bg-canvas text-text-primary flex flex-col md:flex-row">
+      <SidebarNav
         branding={branding}
-        user={user}
-        activeTab={activeTab}
-        onSelectTab={onSelectTab}
+        user={props.user}
+        version={version}
+        activeTab={props.activeTab}
+        activeStudioStep={props.activeStudioStep}
+        activeAdminTab={props.activeAdminTab}
+        onSelectTab={props.onSelectTab}
+        onSelectStudioStep={props.onSelectStudioStep}
+        onSelectAdminTab={props.onSelectAdminTab}
         onOpenQuota={() => setModal('quota')}
         onOpenPassword={() => setModal('password')}
         onOpenPurge={() => setModal('purge')}
-        onLogout={onLogout}
+        onLogout={props.onLogout}
       />
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-24 md:pb-8">
-        {children}
-      </main>
-      <footer className="hidden md:block text-center text-[11px] text-text-muted py-3 border-t border-border-subtle">
-        {branding.siteName} · v{version}
-      </footer>
-      <MobileBottomNav activeTab={activeTab} isAdmin={user.role === 'ADMIN'} onSelectTab={onSelectTab} />
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        <MobileHeaderBar
+          branding={branding}
+          user={props.user}
+          onGoStudio={() => props.onSelectTab('studio')}
+          onOpenQuota={() => setModal('quota')}
+          onOpenPassword={() => setModal('password')}
+          onOpenPurge={() => setModal('purge')}
+          onLogout={props.onLogout}
+        />
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 md:pb-8">
+          {props.children}
+        </main>
+      </div>
+      <MobileBottomNav activeTab={props.activeTab} isAdmin={props.user.role === 'ADMIN'} onSelectTab={props.onSelectTab} />
       <QuotaDetailModal open={modal === 'quota'} onClose={() => setModal(null)} />
       <ChangePasswordModal open={modal === 'password'} onClose={() => setModal(null)} />
       <UserSelfPurgeModal open={modal === 'purge'} purging={purge.purging} onClose={() => setModal(null)} onConfirm={purge.runSelfPurge} />

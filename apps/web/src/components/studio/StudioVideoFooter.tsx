@@ -1,4 +1,4 @@
-// Step 4 video generation controls with exact multi-segment cost, keyframe toggle, voice clone, subtitles, and BGM.
+// Step 5 video generation controls with exact multi-segment cost, keyframe toggle, voice clone, subtitles, and BGM.
 import type { AspectRatio, SubtitleConfig, VideoStructureMode } from '@yusan/shared';
 import { Clapperboard, Sparkles } from 'lucide-react';
 import { Badge } from '../ui/Badge';
@@ -50,11 +50,10 @@ export function StudioVideoFooter(props: StudioVideoFooterProps) {
     : `单条一镜直出 · ${props.aspectRatio} · ${props.clipDurationSec}s`;
 
   return (
-    <section className="pt-4 border-t border-border-subtle space-y-3.5">
+    <section className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">4</span>
-          <h2 className="text-sm font-semibold text-text-primary">合成视频成片</h2>
+          <h2 className="text-sm font-semibold text-text-primary">配音字幕与视频合成</h2>
           <Badge tone="primary">{specBadge}</Badge>
           {isMulti && (
             <Badge tone="warning">{props.effectiveSegments} 段 × {props.batchCount} 条 = 共消耗 {props.totalCost} 次</Badge>

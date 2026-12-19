@@ -158,26 +158,36 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
 });
 
 describe('url-nav SPA pathname & query routing', () => {
-  it('parses root, studio, works filters, and admin sub-tabs with safe fallbacks', () => {
-    expect(parseAppLocation('/')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/studio')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/unknown/path')).toEqual({ tab: 'studio', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/works')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/works', '?filter=STARRED')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'STARRED' });
-    expect(parseAppLocation('/works/', '?filter=unseen')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'UNSEEN' });
-    expect(parseAppLocation('/works', '?filter=INVALID')).toEqual({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/admin')).toEqual({ tab: 'admin', adminTab: 'channels', worksFilter: 'ALL' });
-    expect(parseAppLocation('/admin/users')).toEqual({ tab: 'admin', adminTab: 'users', worksFilter: 'ALL' });
-    expect(parseAppLocation('/admin/security/')).toEqual({ tab: 'admin', adminTab: 'security', worksFilter: 'ALL' });
-    expect(parseAppLocation('/admin/unknown')).toEqual({ tab: 'admin', adminTab: 'channels', worksFilter: 'ALL' });
+  it('parses root, 5-step studio routes, works filters, and admin sub-tabs with safe fallbacks', () => {
+    expect(parseAppLocation('/')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/template')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/materials')).toEqual({ tab: 'studio', studioStep: 'materials', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/copy')).toEqual({ tab: 'studio', studioStep: 'copy', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/visual')).toEqual({ tab: 'studio', studioStep: 'visual', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/render/')).toEqual({ tab: 'studio', studioStep: 'render', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/studio/unknown')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/unknown/path')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/works')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/works', '?filter=STARRED')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'STARRED' });
+    expect(parseAppLocation('/works/', '?filter=unseen')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'UNSEEN' });
+    expect(parseAppLocation('/works', '?filter=INVALID')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin')).toEqual({ tab: 'admin', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/users')).toEqual({ tab: 'admin', studioStep: 'template', adminTab: 'users', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/security/')).toEqual({ tab: 'admin', studioStep: 'template', adminTab: 'security', worksFilter: 'ALL' });
+    expect(parseAppLocation('/admin/unknown')).toEqual({ tab: 'admin', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
   });
 
-  it('builds canonical paths round-tripping all tabs and filters cleanly', () => {
-    expect(buildAppPath({ tab: 'studio', adminTab: 'users', worksFilter: 'STARRED' })).toBe('/studio');
-    expect(buildAppPath({ tab: 'works', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/works');
-    expect(buildAppPath({ tab: 'works', adminTab: 'channels', worksFilter: 'PROCESSING' })).toBe('/works?filter=PROCESSING');
-    expect(buildAppPath({ tab: 'admin', adminTab: 'branding', worksFilter: 'ALL' })).toBe('/admin/branding');
-    expect(buildAppPath({ tab: 'admin', adminTab: 'menus', worksFilter: 'ALL' })).toBe('/admin/menus');
+  it('builds canonical paths round-tripping all 5 studio steps, tabs, and filters cleanly', () => {
+    expect(buildAppPath({ tab: 'studio', studioStep: 'template', adminTab: 'users', worksFilter: 'STARRED' })).toBe('/studio');
+    expect(buildAppPath({ tab: 'studio', studioStep: 'materials', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/materials');
+    expect(buildAppPath({ tab: 'studio', studioStep: 'copy', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/copy');
+    expect(buildAppPath({ tab: 'studio', studioStep: 'visual', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/visual');
+    expect(buildAppPath({ tab: 'studio', studioStep: 'render', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/render');
+    expect(buildAppPath({ tab: 'works', studioStep: 'copy', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/works');
+    expect(buildAppPath({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'PROCESSING' })).toBe('/works?filter=PROCESSING');
+    expect(buildAppPath({ tab: 'admin', studioStep: 'render', adminTab: 'branding', worksFilter: 'ALL' })).toBe('/admin/branding');
+    expect(buildAppPath({ tab: 'admin', studioStep: 'template', adminTab: 'menus', worksFilter: 'ALL' })).toBe('/admin/menus');
   });
 });
 

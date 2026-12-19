@@ -1,4 +1,4 @@
-// Step 2 dynamic model-driven Output Specs selector (SINGLE_CLIP vs MULTI_SEGMENT) with live segment billing.
+// Step 4 dynamic model-driven Output Specs selector (SINGLE_CLIP vs MULTI_SEGMENT) with live segment billing.
 import type {
   AspectRatio,
   VideoModelCapabilitiesSummary,
@@ -122,10 +122,9 @@ function OutputSpecsSelector(props: {
 export function VisualPlanPanel(props: VisualPlanPanelProps) {
   const isMulti = props.structureMode === 'MULTI_SEGMENT';
   return (
-    <section className="space-y-3.5 pt-4 border-t border-border-subtle">
+    <section className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-6 w-6 rounded-full bg-primary-soft text-primary text-xs font-bold inline-flex items-center justify-center">2</span>
           <h2 className="text-sm font-semibold text-text-primary">选模型规格 · AI 结合文案润色画面/分镜</h2>
           <Badge tone="success">不扣视频次数</Badge>
         </div>
@@ -146,7 +145,7 @@ export function VisualPlanPanel(props: VisualPlanPanelProps) {
       {props.segments.length === 0 ? (
         <div className="p-4 rounded-2xl bg-elevated border border-dashed border-border-strong text-xs text-text-muted flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary shrink-0" />
-          <span>{props.hasCopy ? '点击上方「AI 结合文案润色画面指令」生成可编辑画面指令，或直接前往步骤 3 生首帧图 / 步骤 4 一键出片。' : '写好文案后可润色分镜；已有实拍参考图也可直接在步骤 3 绑首尾帧或步骤 4 一键生成。'}</span>
+          <span>{props.hasCopy ? '点击上方「AI 结合文案润色画面指令」生成可编辑分镜，或切换上方「AI 首帧定妆图」预览画面 / 直接进入下一步合成。' : '写好文案后可润色分镜；已有实拍图也可直接切换上方「AI 首帧定妆图」绑首尾帧，或进入下一步一键生成。'}</span>
         </div>
       ) : (
         <div className="space-y-2.5">

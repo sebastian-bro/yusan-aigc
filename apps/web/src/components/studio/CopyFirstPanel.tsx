@@ -1,4 +1,4 @@
-// Step 1 Copy-First editor with live spoken-duration gauge and FREE AI generate/polish/rewrite actions.
+// Step 3 Copy-First editor with live spoken-duration gauge and FREE AI generate/polish/rewrite actions.
 import type { TrafficPack, VideoStructureMode } from '@yusan/shared';
 import { Clock, Copy, FileText, RefreshCw, Save, Wand2 } from 'lucide-react';
 import { copyTextToClipboard } from '../../lib/clipboard';
@@ -64,7 +64,7 @@ function CopyActionHeader(props: {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-semibold text-text-primary">核心文案 / 口播脚本（先定文案，不碰分镜）</h3>
+        <h3 className="text-sm font-semibold text-text-primary">核心文案 / 口播脚本</h3>
         <Badge tone="success">不扣视频次数</Badge>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -83,7 +83,7 @@ export function CopyFirstPanel(props: CopyFirstPanelProps) {
   const hasCopy = props.copyText.trim().length > 0;
   const gauge = estimateCopyDuration(props.copyText, props.targetDurationSec, props.structureMode);
   return (
-    <section className="space-y-3 pt-4 border-t border-border-subtle">
+    <section className="space-y-3">
       <CopyActionHeader hasCopy={hasCopy} hasWorkflow={props.hasWorkflow} copyDirty={props.copyDirty} busyMode={props.busyMode} onGenerateCopy={props.onGenerateCopy} onSaveCopy={props.onSaveCopy} />
       <textarea
         rows={5}

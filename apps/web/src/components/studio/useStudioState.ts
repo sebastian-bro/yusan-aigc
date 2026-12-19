@@ -28,13 +28,18 @@ import {
   reindexSegments,
   resolveSafeVideoSpecs,
   toggleChipSelection,
-  type StudioStageId,
+  type StudioStepId,
 } from './studio-helpers';
 import { useRunningWorkflowRecovery, useWorkflowLiveSync } from './useWorkflowTracking';
 
 const INITIAL_BUSINESS: BusinessInputForm = { businessName: '', productHighlights: '', promoHook: '' };
 
-function useStudioDraftState(caps: VideoModelCapabilitiesSummary, saved: StudioSavedDraft | null, hasPrefill: boolean) {
+function useStudioDraftState(
+  caps: VideoModelCapabilitiesSummary,
+  saved: StudioSavedDraft | null,
+  hasPrefill: boolean,
+  onSelectStep?: (step: StudioStepId) => void,
+) {
   const [copyText, setCopyText] = useState(saved?.copyText ?? '');
   const [copyHook, setCopyHook] = useState(saved?.copyHook ?? '');
   const [copyDirty, setCopyDirty] = useState(false);
@@ -44,14 +49,16 @@ function useStudioDraftState(caps: VideoModelCapabilitiesSummary, saved: StudioS
   const [segmentCountHint, setSegmentCountHint] = useState<number | null>(null);
   const [draftSegments, setDraftSegments] = useState<VisualSegment[]>([]);
   const [draftTrafficPack, setDraftTrafficPack] = useState<TrafficPack | null>(null);
-  const [activeStage, setActiveStage] = useState<StudioStageId>('copy');
   const [activeWorkflow, setActiveWorkflow] = useState<WorkflowDetail | null>(null);
   const [liveEvent, setLiveEvent] = useState<WorkflowProgressEvent | null>(null);
   const [voiceProfileId, setVoiceProfileId] = useState<string | null>(saved?.voiceProfileId ?? null);
   const [subtitleConfig, setSubtitleConfig] = useState<SubtitleConfig>(saved?.subtitleConfig ?? DEFAULT_SUBTITLE_CONFIG);
 
   useWorkflowLiveSync(activeWorkflow, setActiveWorkflow, setLiveEvent);
-  useRunningWorkflowRecovery(activeWorkflow, hasPrefill, (wf) => { setActiveWorkflow(wf); setActiveStage('video'); });
+  useRunningWorkflowRecovery(activeWorkflow, hasPrefill, (wf) => {
+    setActiveWorkflow(wf);
+    onSelectStep?.('render');
+  });
 
   useEffect(() => {
     const safe = resolveSafeVideoSpecs(caps, aspectRatio, clipDurationSec);
@@ -67,9 +74,10 @@ function useStudioDraftState(caps: VideoModelCapabilitiesSummary, saved: StudioS
     copyText, setCopyText, copyHook, setCopyHook, copyDirty, setCopyDirty,
     structureMode, setStructureMode, aspectRatio, setAspectRatio, clipDurationSec, setClipDurationSec,
     segmentCountHint, setSegmentCountHint, draftSegments, setDraftSegments,
-    draftTrafficPack, setDraftTrafficPack, activeStage, setActiveStage,
+    draftTrafficPack, setDraftTrafficPack,
     activeWorkflow, setActiveWorkflow, liveEvent, setLiveEvent,
     voiceProfileId, setVoiceProfileId, subtitleConfig, setSubtitleConfig, resetOutputs,
+    navigateStep: (step: StudioStepId) => onSelectStep?.(step),
     updateSegment: (idx: number, patch: Partial<VisualSegment>) => setDraftSegments((p) => p.map((s) => (s.segmentIndex === idx ? { ...s, ...patch } : s))),
     addSegment: () => setDraftSegments((p) => (p.length >= 8 ? p : [...p, createNewSegment(p.length + 1, clipDurationSec)])),
     removeSegment: (idx: number) => setDraftSegments((p) => (p.length <= 1 ? p : reindexSegments(p.filter((s) => s.segmentIndex !== idx)))),
@@ -167,11 +175,11 @@ function usePrefillApply(params: {
   }, [params.prefill, params.catalogReady]);
 }
 
-export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePrefill: () => void) {
+export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePrefill: () => void, onSelectStep?: (step: StudioStepId) => void) {
   const userId = useAuthStore((s) => s.user?.id);
   const [saved] = useState<StudioSavedDraft | null>(() => loadStudioDraft(userId));
   const base = useCatalogAndBasicState(saved);
-  const draft = useStudioDraftState(base.videoCapabilities, saved, Boolean(prefill));
+  const draft = useStudioDraftState(base.videoCapabilities, saved, Boolean(prefill), onSelectStep);
   const extras = useStudioExtrasState(saved, base.business.promoHook);
 
   useDraftAutoSave(userId, {
@@ -190,29 +198,26 @@ export function useStudioState(prefill: StudioPrefillDraft | null, onConsumePref
       if (menuIds) base.setSelectedMenuIds(menuIds);
       draft.setCopyText(d.copyText ?? ''); draft.setCopyHook('');
       if (d.structureMode) draft.setStructureMode(d.structureMode);
-      draft.setVoiceProfileId(d.voiceProfileId ?? null);
-      draft.setSubtitleConfig(d.subtitleConfig ?? DEFAULT_SUBTITLE_CONFIG);
+      draft.setVoiceProfileId(d.voiceProfileId ?? null); draft.setSubtitleConfig(d.subtitleConfig ?? DEFAULT_SUBTITLE_CONFIG);
       const safe = resolveSafeVideoSpecs(base.videoCapabilities, d.aspectRatio ?? draft.aspectRatio, d.clipDurationSec ?? draft.clipDurationSec);
       draft.setAspectRatio(safe.aspectRatio); draft.setClipDurationSec(safe.clipDurationSec);
       const nextPromo = d.promoHook ?? '';
       base.setBusiness({ businessName: d.businessName ?? '', productHighlights: d.productHighlights ?? '', promoHook: nextPromo });
-      extras.resetExtras(nextPromo);
-      draft.resetOutputs();
+      extras.resetExtras(nextPromo); draft.resetOutputs(); onSelectStep?.('materials');
     },
   });
 
   const resetDraft = () => {
     clearStudioDraft(userId);
     base.setBusiness(INITIAL_BUSINESS); base.setAssets([]); base.setBatchCount(1); base.setEnableAudio(true); base.setEnableSubtitle(true); base.setGenerateKeyframes(false);
-    draft.setCopyText(''); draft.setCopyHook(''); draft.setVoiceProfileId(null); draft.setSubtitleConfig(DEFAULT_SUBTITLE_CONFIG);
-    draft.setActiveStage('copy'); draft.setSegmentCountHint(null);
-    extras.resetExtras(''); draft.resetOutputs();
+    draft.setCopyText(''); draft.setCopyHook(''); draft.setVoiceProfileId(null); draft.setSubtitleConfig(DEFAULT_SUBTITLE_CONFIG); draft.setSegmentCountHint(null);
+    extras.resetExtras(''); draft.resetOutputs(); onSelectStep?.('template');
     notifyToast('info', '已清空当前创作草稿');
   };
 
   return {
     ...base, ...draft, ...extras, resetDraft,
-    selectTemplate: (next: VideoTemplate) => { base.setSelectedTemplateId(next.id); base.setSelectedMenuIds(buildDefaultSelectedChipIds(base.groups, next.slug)); draft.setStructureMode(next.suggestedStructureMode); draft.resetOutputs(); },
+    selectTemplate: (next: VideoTemplate) => { if (next.id === base.selectedTemplateId) return; base.setSelectedTemplateId(next.id); base.setSelectedMenuIds(buildDefaultSelectedChipIds(base.groups, next.slug)); draft.setStructureMode(next.suggestedStructureMode); draft.resetOutputs(); },
     toggleMenuChip: (group: MenuGroup, itemId: string) => base.setSelectedMenuIds((p) => toggleChipSelection(group, itemId, p)),
   };
 }

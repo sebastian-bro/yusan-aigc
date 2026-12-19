@@ -117,18 +117,36 @@ function useWorksActions(onGoCreate: (prefill?: StudioPrefillDraft) => void) {
 
 function WorksToolbar(props: {
   filter: WorkFilter; dense: boolean; onFilter: (f: WorkFilter) => void;
-  onDense: (d: boolean) => void; onNew: () => void;
+  onDense: (d: boolean) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-border-subtle rounded-2xl px-5 py-3.5 shadow-card">
+    <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-border-subtle rounded-2xl px-4 sm:px-5 py-3 shadow-card">
       <div className="flex flex-wrap items-center gap-2">
         {FILTER_LABELS.map((f) => (<Chip key={f.id} selected={props.filter === f.id} onClick={() => props.onFilter(f.id)}>{f.label}</Chip>))}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <Button variant={props.dense ? 'secondary' : 'ghost'} size="sm" icon={<LayoutGrid className="h-3.5 w-3.5" />} onClick={() => props.onDense(true)}>紧凑</Button>
         <Button variant={props.dense ? 'ghost' : 'secondary'} size="sm" icon={<Grid2X2 className="h-3.5 w-3.5" />} onClick={() => props.onDense(false)}>舒适</Button>
-        <Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onNew}>去做新作品</Button>
       </div>
+    </div>
+  );
+}
+
+function WorksPageHeader({ totalCount, onNew }: { totalCount: number; onNew: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start gap-3 min-w-0">
+        <span className="h-10 w-10 rounded-xl bg-primary-soft border border-primary-border inline-flex items-center justify-center shrink-0">
+          <Film className="h-5 w-5 text-primary" />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold text-text-primary leading-tight">我的作品</h1>
+          <p className="text-xs text-text-muted mt-0.5">
+            共 {totalCount} 条作品 · 支持在线预览、拉框局部微调、做同款与一键裂变
+          </p>
+        </div>
+      </div>
+      <Button size="sm" icon={<Sparkles className="h-4 w-4" />} onClick={onNew} className="shrink-0">去做新作品</Button>
     </div>
   );
 }
@@ -142,19 +160,18 @@ export function MyWorksPage({ filter, onChangeFilter, onGoCreate }: MyWorksPageP
   const [deleteTarget, setDeleteTarget] = useState<WorkflowSummary | null>(null);
   const actions = useWorksActions(onGoCreate);
   const visible = filterWorks(query.data ?? [], filter);
-
   const handleSetDense = (next: boolean) => {
     setDense(next);
     if (typeof localStorage !== 'undefined') localStorage.setItem(DENSE_STORAGE_KEY, next ? '1' : '0');
   };
-
   const gridCls = dense
     ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3'
     : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3.5';
 
   return (
     <div className="space-y-4">
-      <WorksToolbar filter={filter} dense={dense} onFilter={onChangeFilter} onDense={handleSetDense} onNew={() => onGoCreate()} />
+      <WorksPageHeader totalCount={query.data?.length ?? 0} onNew={() => onGoCreate()} />
+      <WorksToolbar filter={filter} dense={dense} onFilter={onChangeFilter} onDense={handleSetDense} />
       {visible.length === 0 ? (
         <EmptyState
           icon={<Film className="h-6 w-6" />}

@@ -1,17 +1,15 @@
-// Unified 4-Stage Copy-First Studio with live multi-segment billing, URL import, and unlocked keyframes.
-import type { GeneratedImageOption, UserProfile, WorkflowDetail, WorkflowVideoCostResult } from '@yusan/shared';
+// 5-Step Focused Wizard Studio rendering strictly one step per screen with live delivery preview on Steps 2-5.
+import type { UserProfile, WorkflowDetail } from '@yusan/shared';
 import { AlertTriangle, CalendarClock, PlugZap } from 'lucide-react';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { StudioStepId } from '../components/layout/nav-types';
 import { MediaRefineModal } from '../components/storyboard/MediaRefineModal';
-import { AssetAndBusinessPanel } from '../components/studio/AssetAndBusinessPanel';
-import { CopyFirstPanel } from '../components/studio/CopyFirstPanel';
-import { KeyframeImagePanel } from '../components/studio/KeyframeImagePanel';
 import { LiveDeliveryPanel } from '../components/studio/LiveDeliveryPanel';
 import { StudioStageBar } from '../components/studio/StudioStageBar';
-import { StudioVideoFooter } from '../components/studio/StudioVideoFooter';
+import { StudioStepFooterBar } from '../components/studio/StudioStepFooterBar';
+import { StudioFocusedStepCard } from '../components/studio/StudioStepViews';
 import { TemplateSelectorGrid } from '../components/studio/TemplateSelectorGrid';
-import { VisualPlanPanel } from '../components/studio/VisualPlanPanel';
-import { computeStudioBilling, inferCompletedStages, type StudioStageId } from '../components/studio/studio-helpers';
+import { computeStudioBilling, inferCompletedStages } from '../components/studio/studio-helpers';
 import { useStudioActions } from '../components/studio/useStudioActions';
 import { useStudioState } from '../components/studio/useStudioState';
 import { Button } from '../components/ui/Button';
@@ -19,6 +17,8 @@ import type { StudioPrefillDraft } from '../lib/api-types';
 import { useAuthStore } from '../stores/auth.store';
 
 export interface StudioPageProps {
+  activeStep?: StudioStepId;
+  onSelectStep?: (step: StudioStepId) => void;
   prefill: StudioPrefillDraft | null;
   onConsumePrefill: () => void;
   onOpenChannels?: () => void;
@@ -68,62 +68,28 @@ function StudioQuotaNoticeBanner({ user }: { user: UserProfile | null }) {
   );
 }
 
-function StudioLeftColumn(props: {
-  st: ReturnType<typeof useStudioState>;
-  act: ReturnType<typeof useStudioActions>;
-  billing: WorkflowVideoCostResult;
-  visualRef: RefObject<HTMLDivElement | null>;
-  imagesRef: RefObject<HTMLDivElement | null>;
-  videoRef: RefObject<HTMLDivElement | null>;
-  onApplyMultiImagePlan: () => void;
-  onOpenImageRefine: (img: GeneratedImageOption) => void;
-}) {
-  const { st, act, billing } = props;
-  const activeSegments = st.structureMode === 'SINGLE_CLIP' ? st.draftSegments.slice(0, 1) : st.draftSegments;
-  const totalDur = activeSegments.length
-    ? activeSegments.reduce((sum, s) => sum + s.durationSec, 0)
-    : st.clipDurationSec * billing.effectiveSegments;
-  const updateTitle = (idx: number, val: string) =>
-    st.setDraftTrafficPack((p) => (p ? { ...p, viralTitles: p.viralTitles.map((t, i) => (i === idx ? val : t)) } : p));
-
-  return (
-    <div className="bg-surface border border-border-subtle rounded-2xl shadow-card p-3.5 sm:p-5 space-y-5">
-      <TemplateSelectorGrid templates={st.templates} selectedId={st.template.id} onSelect={st.selectTemplate} />
-      <AssetAndBusinessPanel template={st.template} groups={st.groups} selectedMenuIds={st.selectedMenuIds} assets={st.assets} uploading={act.uploading} importingUrls={act.importingUrls} rescueEnabled={st.rescueEnabled} business={st.business} onToggleRescue={st.setRescueEnabled} onFilesSelected={(f) => void act.uploadFiles(f)} onImportUrls={act.importImageUrls} onApplyMultiImagePlan={props.onApplyMultiImagePlan} onChangeRoleTag={act.updateAssetRoleTag} onRemoveAsset={(id) => st.setAssets((p) => p.filter((a) => a.id !== id))} onChangeBusiness={(p) => st.setBusiness((prev) => ({ ...prev, ...p }))} onToggleChip={st.toggleMenuChip} />
-      <CopyFirstPanel copyText={st.copyText} copyHook={st.copyHook} targetDurationSec={totalDur} structureMode={st.structureMode} trafficPack={st.draftTrafficPack} hasWorkflow={Boolean(st.activeWorkflow)} copyDirty={st.copyDirty} busyMode={act.copyBusyMode} onChangeCopyText={(v) => { st.setCopyText(v); st.setCopyDirty(true); }} onChangeCopyHook={(v) => { st.setCopyHook(v); st.setCopyDirty(true); }} onGenerateCopy={(m) => void act.generateCopy(m)} onSaveCopy={() => void act.saveCopy()} onUpdateTitle={updateTitle} onUpdatePinnedHook={(v) => st.setDraftTrafficPack((p) => (p ? { ...p, pinnedCommentHook: v } : p))} />
-      <div ref={props.visualRef}>
-        <VisualPlanPanel videoCapabilities={st.videoCapabilities} structureMode={st.structureMode} aspectRatio={st.aspectRatio} clipDurationSec={st.clipDurationSec} segmentCountHint={st.segmentCountHint} effectiveSegments={billing.effectiveSegments} unitCost={billing.unitCost} segments={st.draftSegments} assets={st.assets} hasCopy={st.copyText.trim().length > 0} building={act.visualBusy} onStructureMode={st.setStructureMode} onAspectRatio={st.setAspectRatio} onClipDurationSec={st.setClipDurationSec} onSegmentCountHint={st.setSegmentCountHint} onBuildVisualPlan={(polish) => void act.buildVisualPlan(polish)} onUpdateSegment={st.updateSegment} onAddSegment={st.addSegment} onRemoveSegment={st.removeSegment} />
-      </div>
-      <div ref={props.imagesRef}>
-        <KeyframeImagePanel structureMode={st.structureMode} effectiveSegments={billing.effectiveSegments} segments={st.draftSegments} assets={st.assets} images={st.activeWorkflow?.generatedImages ?? []} generating={act.imageBusy} selectingImageId={act.selectingImageId} onGenerateImages={(idx) => void act.generateImages(idx)} onUpdateSegmentImagePrompt={(idx, imagePrompt) => st.updateSegment(idx, { imagePrompt })} onSelectImage={(id) => void act.selectImage(id)} onBindSegmentFrame={(idx, url, role, assetId) => void act.bindSegmentImage(idx, url, role, assetId)} onRefineImage={props.onOpenImageRefine} />
-      </div>
-      <div ref={props.videoRef}>
-        <StudioVideoFooter structureMode={st.structureMode} aspectRatio={st.aspectRatio} clipDurationSec={st.clipDurationSec} effectiveSegments={billing.effectiveSegments} totalDurationSec={totalDur} batchCount={st.batchCount} unitCost={billing.unitCost} totalCost={billing.totalCost} enableAudio={st.enableAudio} enableSubtitle={st.enableSubtitle} generateKeyframes={st.generateKeyframes} voiceProfileId={st.voiceProfileId} subtitleConfig={st.subtitleConfig} bgmUrl={st.bgmUrl} bgmFileName={st.bgmFileName} enableEndingCard={st.enableEndingCard} endingCardText={st.endingCardText} hasVisualPlan={st.draftSegments.length > 0} submitting={act.videoBusy} onBatchCount={st.setBatchCount} onToggleAudio={st.setEnableAudio} onToggleSubtitle={st.setEnableSubtitle} onToggleGenerateKeyframes={st.setGenerateKeyframes} onVoiceProfileId={st.setVoiceProfileId} onSubtitleConfig={st.setSubtitleConfig} onChangeBgm={st.setBgm} onToggleEndingCard={st.setEnableEndingCard} onChangeEndingCardText={st.updateEndingCardText} onGenerateVideo={() => void act.generateVideo()} />
-      </div>
-    </div>
-  );
-}
-
-export function StudioPage({ prefill, onConsumePrefill, onOpenChannels }: StudioPageProps) {
+export function StudioPage({ activeStep = 'template', onSelectStep, prefill, onConsumePrefill, onOpenChannels }: StudioPageProps) {
   const user = useAuthStore((s) => s.user);
-  const st = useStudioState(prefill, onConsumePrefill);
+  const goStep = (step: StudioStepId) => onSelectStep?.(step);
+  const st = useStudioState(prefill, onConsumePrefill, onSelectStep);
   const act = useStudioActions(st);
   const [refineTarget, setRefineTarget] = useState<RefineTarget | null>(null);
-  const visualRef = useRef<HTMLDivElement>(null);
-  const imagesRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLDivElement>(null);
   const billing = computeStudioBilling({
     structureMode: st.structureMode, copyText: st.copyText, segmentCountHint: st.segmentCountHint,
     draftSegmentsCount: st.draftSegments.length, assetsCount: st.assets.length,
     templateBaseCost: st.template.videoCostCount, batchCount: st.batchCount,
   });
-
-  const jumpToStage = (stage: StudioStageId) => {
-    st.setActiveStage(stage);
-    const refs = { copy: null, visual: visualRef.current, images: imagesRef.current, video: videoRef.current };
-    refs[stage]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
+  const completed = inferCompletedStages({
+    assetsCount: st.assets.length, businessName: st.business.businessName,
+    productHighlights: st.business.productHighlights, copyText: st.copyText,
+    segments: st.draftSegments, workflow: st.activeWorkflow,
+  });
+  const prevStepRef = useRef<StudioStepId>(activeStep);
+  useEffect(() => {
+    if (prevStepRef.current === activeStep) return;
+    prevStepRef.current = activeStep;
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeStep]);
   const handleRefineUpdated = (wf: WorkflowDetail) => {
     st.setActiveWorkflow(wf);
     if (wf.visualPlan?.segments.length) st.setDraftSegments(wf.visualPlan.segments);
@@ -135,11 +101,18 @@ export function StudioPage({ prefill, onConsumePrefill, onOpenChannels }: Studio
         <StudioNoChannelsBanner isAdmin={user?.role === 'ADMIN'} onOpenChannels={onOpenChannels} />
       )}
       <StudioQuotaNoticeBanner user={user} />
-      <StudioStageBar activeStage={st.activeStage} completed={inferCompletedStages(st.copyText, st.draftSegments, st.activeWorkflow)} autoBusy={act.videoBusy} costCount={billing.unitCost} onSelectStage={jumpToStage} onOneClickAuto={() => void act.generateVideo(1)} onResetDraft={st.resetDraft} />
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
-        <StudioLeftColumn st={st} act={act} billing={billing} visualRef={visualRef} imagesRef={imagesRef} videoRef={videoRef} onApplyMultiImagePlan={() => { act.applyMultiImagePlan(); visualRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} onOpenImageRefine={(img) => st.activeWorkflow && setRefineTarget({ mode: 'IMAGE', workflowId: st.activeWorkflow.id, segmentIndex: img.segmentIndex, sourceImageUrl: img.imageUrl })} />
-        <LiveDeliveryPanel template={st.template} structureMode={st.structureMode} aspectRatio={st.aspectRatio} clipDurationSec={st.clipDurationSec} enableSubtitle={st.enableSubtitle} subtitleConfig={st.subtitleConfig} copyText={st.copyText} draftSegments={st.structureMode === 'SINGLE_CLIP' ? st.draftSegments.slice(0, 1) : st.draftSegments} workflow={st.activeWorkflow} liveEvent={st.liveEvent} cancelling={act.cancelling} fissionBusy={act.fissionBusy} onCancelVideo={() => void act.cancelVideo()} onOpenRefine={() => st.activeWorkflow && setRefineTarget({ mode: 'VIDEO', workflowId: st.activeWorkflow.id, segmentIndex: 1 })} onRunFission={() => void act.runFission()} onResetPreview={() => { st.setActiveWorkflow(null); st.setLiveEvent(null); }} />
-      </div>
+      <StudioStageBar activeStep={activeStep} completed={completed} workflow={st.activeWorkflow} autoBusy={act.videoBusy} costCount={billing.unitCost} onSelectStep={goStep} onOneClickAuto={() => void act.generateVideo(1)} onResetDraft={st.resetDraft} />
+      {activeStep === 'template' ? (
+        <div className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 sm:p-6 space-y-5">
+          <TemplateSelectorGrid templates={st.templates} selectedId={st.template.id} onSelect={st.selectTemplate} />
+          <StudioStepFooterBar activeStep="template" templateName={st.template.name} onSelectStep={goStep} />
+        </div>
+      ) : (
+        <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+          <StudioFocusedStepCard activeStep={activeStep} st={st} act={act} billing={billing} onSelectStep={goStep} onOpenImageRefine={(img) => st.activeWorkflow && setRefineTarget({ mode: 'IMAGE', workflowId: st.activeWorkflow.id, segmentIndex: img.segmentIndex, sourceImageUrl: img.imageUrl })} />
+          <LiveDeliveryPanel template={st.template} structureMode={st.structureMode} aspectRatio={st.aspectRatio} clipDurationSec={st.clipDurationSec} enableSubtitle={st.enableSubtitle} subtitleConfig={st.subtitleConfig} copyText={st.copyText} draftSegments={st.structureMode === 'SINGLE_CLIP' ? st.draftSegments.slice(0, 1) : st.draftSegments} workflow={st.activeWorkflow} liveEvent={st.liveEvent} cancelling={act.cancelling} fissionBusy={act.fissionBusy} onCancelVideo={() => void act.cancelVideo()} onOpenRefine={() => st.activeWorkflow && setRefineTarget({ mode: 'VIDEO', workflowId: st.activeWorkflow.id, segmentIndex: 1 })} onRunFission={() => void act.runFission()} onResetPreview={() => { st.setActiveWorkflow(null); st.setLiveEvent(null); }} />
+        </div>
+      )}
       <MediaRefineModal open={Boolean(refineTarget)} mode={refineTarget?.mode ?? 'VIDEO'} workflowId={refineTarget?.workflowId ?? null} initialSegmentIndex={refineTarget?.segmentIndex ?? 1} sourceImageUrl={refineTarget?.sourceImageUrl ?? null} onClose={() => setRefineTarget(null)} onUpdated={handleRefineUpdated} />
     </div>
   );

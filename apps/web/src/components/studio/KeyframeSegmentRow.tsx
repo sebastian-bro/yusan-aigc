@@ -1,4 +1,4 @@
-// Per-segment Step 3 keyframe row with editable imagePrompt, direct asset binding, and AI candidate cards.
+// Per-segment Step 4 keyframe row with editable imagePrompt, direct asset binding, and AI candidate cards.
 import type { GeneratedImageOption, VisualSegment } from '@yusan/shared';
 import { CheckCircle2, Crop, Flag, Sparkles } from 'lucide-react';
 import type { UploadedAssetView } from '../../lib/api-types';

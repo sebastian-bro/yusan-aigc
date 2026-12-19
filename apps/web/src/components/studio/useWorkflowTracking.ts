@@ -87,18 +87,22 @@ export function useRunningWorkflowRecovery(
       return;
     }
     if (!shouldRunWorkflowRecovery(checkedRef.current, Boolean(activeWorkflow), hasPrefill)) return;
+    let cancelled = false;
     checkedRef.current = true;
     void workflowApi.list()
       .then((list) => {
+        if (cancelled) return null;
         const running = list.find((w) => w.status === 'QUEUED' || w.status === 'PROCESSING');
         return running ? workflowApi.get(running.id) : null;
       })
       .then((detail) => {
+        if (cancelled) return;
         if (detail && (detail.status === 'QUEUED' || detail.status === 'PROCESSING')) {
           onRecover(detail);
           notifyToast('info', '已自动恢复正在渲染中的视频进度');
         }
       })
       .catch(() => undefined);
+    return () => { cancelled = true; };
   }, [hasPrefill]);
 }

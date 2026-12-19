@@ -1,12 +1,11 @@
-// Multi-image local upload + URL link import, VLM role tags, 3-field business form, and scoped menu chips.
-import type { MenuGroup, VideoTemplate } from '@yusan/shared';
+// Step 2 multi-image local upload + URL link import, VLM role tags, and 3-field business info form.
+import type { VideoTemplate } from '@yusan/shared';
 import { ImagePlus, Layers, Link2, Trash2, Wand2 } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import type { UploadedAssetView } from '../../lib/api-types';
 import { Button } from '../ui/Button';
 import { Switch } from '../ui/Switch';
 import { ImageUrlImportBox } from './ImageUrlImportBox';
-import { MenuChipSelector } from './MenuChipSelector';
 
 export const VLM_ROLE_TAGS = ['招牌产品', '门店门头', '生产车间', '人物出镜', '原料细节', '环境实景'] as const;
 
@@ -18,8 +17,6 @@ export interface BusinessInputForm {
 
 export interface AssetAndBusinessPanelProps {
   template: VideoTemplate;
-  groups: readonly MenuGroup[];
-  selectedMenuIds: readonly string[];
   assets: readonly UploadedAssetView[];
   uploading: boolean;
   importingUrls: boolean;
@@ -32,7 +29,6 @@ export interface AssetAndBusinessPanelProps {
   onChangeRoleTag: (assetId: string, roleTag: string) => void;
   onRemoveAsset: (assetId: string) => void;
   onChangeBusiness: (patch: Partial<BusinessInputForm>) => void;
-  onToggleChip: (group: MenuGroup, itemId: string) => void;
 }
 
 const INPUT_CLASS =
@@ -106,7 +102,7 @@ export function AssetAndBusinessPanel(props: AssetAndBusinessPanelProps) {
   };
 
   return (
-    <section className="space-y-4 pt-2 border-t border-border-subtle">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-text-primary">实拍参考图（本地上传或链接导入，最多 8 张）与业务信息</span>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -131,7 +127,6 @@ export function AssetAndBusinessPanel(props: AssetAndBusinessPanelProps) {
       )}
       <input ref={inputRef} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={handleFileInput} className="hidden" />
       <BusinessInfoStrip template={props.template} business={props.business} onChange={props.onChangeBusiness} />
-      <MenuChipSelector groups={props.groups} templateSlug={props.template.slug} selectedIds={props.selectedMenuIds} onToggle={props.onToggleChip} />
     </section>
   );
 }
