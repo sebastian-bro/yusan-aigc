@@ -76,7 +76,7 @@ function LogoUploadRow(props: {
               恢复默认图标
             </Button>
           )}
-          <span className="text-[11px] text-text-muted">支持 PNG / JPG / WebP（魔数校验，禁止 SVG/HTML），上传后顶栏与登录页实时生效</span>
+          <span className="text-[11px] text-text-muted">支持 PNG / JPG / WebP（魔数校验，禁止 SVG/HTML），上传后侧边栏与登录页实时生效</span>
         </div>
         <input
           type="text"
@@ -155,7 +155,7 @@ export function AdminBrandingTab() {
   return (
     <div className="space-y-5">
       <OverviewKpiStrip stats={overviewQuery.data ?? EMPTY_ADMIN_OVERVIEW} />
-      <Card title="网站名称与 Logo 配置" subtitle="登录页、顶栏品牌区与浏览器标题同步生效">
+      <Card title="网站名称与 Logo 配置" subtitle="登录页、侧边栏品牌区与浏览器标题同步生效">
         <div className="space-y-4">
           <LogoUploadRow siteName={siteName} logoUrl={logoUrl} uploading={act.uploadingLogo} onChangeUrl={setLogoUrl} onUploadFile={(f) => void act.uploadLogo(f)} />
           <div className="grid sm:grid-cols-3 gap-3">

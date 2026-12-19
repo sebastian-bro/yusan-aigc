@@ -70,7 +70,7 @@ export function BgmEndingCardPanel(props: BgmEndingCardPanelProps) {
         <Switch checked={props.enableEndingCard} onChange={props.onToggleEndingCard} label="片尾叠加引流福利卡" />
         {props.enableEndingCard && (
           <div className="flex-1 min-w-[200px] relative">
-            <Sparkles className="h-3.5 w-3.5 text-primary absolute left-3 top-2.5" />
+            <Sparkles className="h-3.5 w-3.5 text-primary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input value={props.endingCardText} onChange={(e) => props.onChangeEndingCardText(e.target.value)} maxLength={80} placeholder="输入片尾引流福利文案（默认同步你的门店优惠钩子）" className="w-full h-8 pl-8 pr-3 rounded-xl bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
         )}

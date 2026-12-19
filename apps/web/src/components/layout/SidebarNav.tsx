@@ -1,11 +1,11 @@
-// Collapsible PC left sidebar navigation with 5-step Studio checklist, direct Admin modules, and account footer.
+// Collapsible PC left sidebar navigation with divider toggle, 5-step rail, direct Admin modules, and account footer.
 import { DEFAULT_SITE_SUBTITLE, type SiteBranding, type UserProfile } from '@yusan/shared';
 import {
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   Film,
   Palette,
-  PanelLeftClose,
-  PanelLeftOpen,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
@@ -53,15 +53,18 @@ function AdminModuleIcon({ id }: { id: AdminTabId }) {
   return <ShieldAlert className="h-4 w-4 shrink-0" />;
 }
 
-function SidebarBrandHeader(props: {
-  branding: SiteBranding;
-  collapsed: boolean;
-  onGoStudio: () => void;
-  onToggle: () => void;
-}) {
+function navItemClass(collapsed: boolean, active: boolean): string {
+  const layout = collapsed ? 'w-10 h-10 mx-auto justify-center px-0' : 'w-full min-h-[40px] gap-2.5 px-3';
+  const tone = active
+    ? 'bg-primary-soft text-primary font-semibold border border-primary-border'
+    : 'text-text-secondary hover:bg-hover hover:text-text-primary border border-transparent';
+  return `rounded-xl text-xs font-medium flex items-center transition-colors cursor-pointer ${layout} ${tone}`;
+}
+
+function SidebarBrandHeader(props: { branding: SiteBranding; collapsed: boolean; onGoStudio: () => void }) {
   return (
-    <div className={`px-3 py-3.5 border-b border-border-subtle flex items-center shrink-0 ${props.collapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
-      <button type="button" onClick={props.onGoStudio} className="inline-flex items-center gap-2.5 text-left cursor-pointer min-w-0">
+    <div className={`h-16 px-3 border-b border-border-subtle flex items-center shrink-0 ${props.collapsed ? 'justify-center' : 'justify-start'}`}>
+      <button type="button" onClick={props.onGoStudio} title={props.collapsed ? props.branding.siteName : undefined} className="inline-flex items-center gap-2.5 text-left cursor-pointer min-w-0">
         <SiteBrandLogo logoUrl={props.branding.logoUrl} siteName={props.branding.siteName} size={34} />
         {!props.collapsed && (
           <div className="min-w-0">
@@ -70,32 +73,42 @@ function SidebarBrandHeader(props: {
           </div>
         )}
       </button>
-      <button
-        type="button"
-        onClick={props.onToggle}
-        title={props.collapsed ? '展开侧边栏' : '收起侧边栏'}
-        aria-label={props.collapsed ? '展开侧边栏' : '收起侧边栏'}
-        className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-hover shrink-0 cursor-pointer"
-      >
-        {props.collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-      </button>
     </div>
   );
 }
 
-function StudioStepChecklist({
-  activeStep,
-  onSelectStep,
-}: {
-  activeStep: StudioStepId;
-  onSelectStep: (step: StudioStepId) => void;
-}) {
-  const activeIdx = STUDIO_STEP_META.findIndex((s) => s.id === activeStep);
+function CollapsedStepRail({ activeStep, onSelectStep }: { activeStep: StudioStepId; onSelectStep: (step: StudioStepId) => void }) {
+  return (
+    <div className="w-10 mx-auto py-1.5 rounded-xl bg-elevated/70 border border-border-subtle flex flex-col items-center gap-1.5 mt-1.5">
+      {STUDIO_STEP_META.map((step) => {
+        const isCurrent = step.id === activeStep;
+        const tip = `第 ${step.order} 步 · ${step.shortTitle}`;
+        return (
+          <button
+            key={step.id}
+            type="button"
+            title={tip}
+            aria-label={tip}
+            aria-current={isCurrent ? 'step' : undefined}
+            onClick={() => onSelectStep(step.id)}
+            className={`h-6 w-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center transition-colors cursor-pointer ${
+              isCurrent ? 'bg-primary text-primary-fg shadow-sm ring-2 ring-primary/25' : 'bg-muted text-text-secondary hover:bg-hover hover:text-text-primary'
+            }`}
+          >
+            {step.order}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function StudioStepChecklist({ collapsed, activeStep, onSelectStep }: { collapsed: boolean; activeStep: StudioStepId; onSelectStep: (step: StudioStepId) => void }) {
+  if (collapsed) return <CollapsedStepRail activeStep={activeStep} onSelectStep={onSelectStep} />;
   return (
     <div className="ml-4 pl-3 border-l border-border-subtle space-y-1 mt-1.5">
-      {STUDIO_STEP_META.map((step, idx) => {
+      {STUDIO_STEP_META.map((step) => {
         const isCurrent = step.id === activeStep;
-        const isPast = idx < activeIdx;
         return (
           <button
             key={step.id}
@@ -106,7 +119,7 @@ function StudioStepChecklist({
               isCurrent ? 'bg-primary-soft text-primary font-semibold' : 'text-text-secondary hover:bg-hover hover:text-text-primary'
             }`}
           >
-            <span className={`h-4 w-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 ${isCurrent ? 'bg-primary text-primary-fg' : isPast ? 'bg-success-bg text-success' : 'bg-muted text-text-muted'}`}>
+            <span className={`h-4 w-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center shrink-0 ${isCurrent ? 'bg-primary text-primary-fg' : 'bg-muted text-text-secondary'}`}>
               {step.order}
             </span>
             <span className="truncate">{step.shortTitle}</span>
@@ -126,23 +139,19 @@ function StudioSidebarSection(props: {
 }) {
   const studioActive = props.activeTab === 'studio';
   const worksActive = props.activeTab === 'works';
-  const itemCls = (active: boolean) =>
-    `w-full min-h-[40px] rounded-xl text-xs font-medium flex items-center transition-colors cursor-pointer ${props.collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} ${
-      active ? 'bg-primary-soft text-primary font-semibold border border-primary-border' : 'text-text-secondary hover:bg-hover hover:text-text-primary border border-transparent'
-    }`;
   return (
-    <div className="space-y-1">
-      {!props.collapsed && <div className="px-2.5 pb-1 text-[11px] font-semibold text-text-muted">创作中心</div>}
+    <div className="space-y-1.5">
+      {!props.collapsed && <div className="px-2.5 pb-0.5 text-[11px] font-semibold text-text-muted">创作中心</div>}
       <div>
-        <button type="button" title={props.collapsed ? '创作工作台' : undefined} aria-current={studioActive ? 'page' : undefined} onClick={() => props.onSelectTab('studio')} className={itemCls(studioActive)}>
+        <button type="button" title={props.collapsed ? '创作工作台' : undefined} aria-current={studioActive ? 'page' : undefined} onClick={() => props.onSelectTab('studio')} className={navItemClass(props.collapsed, studioActive)}>
           <Sparkles className="h-4 w-4 shrink-0" />
           {!props.collapsed && <span className="truncate">创作工作台</span>}
         </button>
-        {studioActive && !props.collapsed && (
-          <StudioStepChecklist activeStep={props.activeStudioStep} onSelectStep={props.onSelectStudioStep} />
+        {studioActive && (
+          <StudioStepChecklist collapsed={props.collapsed} activeStep={props.activeStudioStep} onSelectStep={props.onSelectStudioStep} />
         )}
       </div>
-      <button type="button" title={props.collapsed ? '我的作品' : undefined} aria-current={worksActive ? 'page' : undefined} onClick={() => props.onSelectTab('works')} className={itemCls(worksActive)}>
+      <button type="button" title={props.collapsed ? '我的作品' : undefined} aria-current={worksActive ? 'page' : undefined} onClick={() => props.onSelectTab('works')} className={navItemClass(props.collapsed, worksActive)}>
         <Film className="h-4 w-4 shrink-0" />
         {!props.collapsed && <span className="truncate">我的作品</span>}
       </button>
@@ -157,21 +166,12 @@ function AdminSidebarSection(props: {
   onSelectAdminTab: (tab: AdminTabId) => void;
 }) {
   return (
-    <div className="space-y-1">
-      {props.collapsed ? <div className="mx-2 my-2 border-t border-border-subtle" /> : <div className="px-2.5 pb-1 text-[11px] font-semibold text-text-muted">管理后台</div>}
+    <div className="space-y-1.5">
+      {props.collapsed ? <div className="mx-3 my-2 border-t border-border-subtle" /> : <div className="px-2.5 pb-0.5 text-[11px] font-semibold text-text-muted">管理后台</div>}
       {ADMIN_MODULE_META.map((item) => {
         const active = props.activeTab === 'admin' && props.activeAdminTab === item.id;
         return (
-          <button
-            key={item.id}
-            type="button"
-            title={props.collapsed ? item.label : undefined}
-            aria-current={active ? 'page' : undefined}
-            onClick={() => props.onSelectAdminTab(item.id)}
-            className={`w-full min-h-[38px] rounded-xl text-xs font-medium flex items-center transition-colors cursor-pointer ${props.collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} ${
-              active ? 'bg-primary-soft text-primary font-semibold border border-primary-border' : 'text-text-secondary hover:bg-hover hover:text-text-primary border border-transparent'
-            }`}
-          >
+          <button key={item.id} type="button" title={props.collapsed ? item.label : undefined} aria-current={active ? 'page' : undefined} onClick={() => props.onSelectAdminTab(item.id)} className={navItemClass(props.collapsed, active)}>
             <AdminModuleIcon id={item.id} />
             {!props.collapsed && <span className="truncate">{item.label}</span>}
           </button>
@@ -193,7 +193,16 @@ export function SidebarNav(props: SidebarNavProps) {
 
   return (
     <aside aria-label="主导航侧边栏" className={`hidden md:flex flex-col sticky top-0 h-screen shrink-0 bg-surface border-r border-border-subtle transition-[width] duration-200 z-30 ${collapsed ? 'w-[72px]' : 'w-[244px]'}`}>
-      <SidebarBrandHeader branding={props.branding} collapsed={collapsed} onGoStudio={() => props.onSelectTab('studio')} onToggle={toggleCollapsed} />
+      <button
+        type="button"
+        onClick={toggleCollapsed}
+        title={collapsed ? '展开侧边栏' : '收起侧边栏'}
+        aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
+        className="absolute -right-3 top-5 z-40 h-6 w-6 rounded-full bg-surface border border-border-strong shadow-card ring-2 ring-canvas text-text-secondary hover:text-primary hover:border-primary inline-flex items-center justify-center transition-colors cursor-pointer"
+      >
+        {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+      </button>
+      <SidebarBrandHeader branding={props.branding} collapsed={collapsed} onGoStudio={() => props.onSelectTab('studio')} />
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
         <StudioSidebarSection collapsed={collapsed} activeTab={props.activeTab} activeStudioStep={props.activeStudioStep} onSelectTab={props.onSelectTab} onSelectStudioStep={props.onSelectStudioStep} />
         {props.user.role === 'ADMIN' && (

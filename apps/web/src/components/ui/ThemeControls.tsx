@@ -10,7 +10,7 @@ const MODE_ITEMS: readonly { id: ThemeMode; label: string }[] = [
   { id: 'system', label: '跟随系统' },
 ];
 
-export function ThemeModeToggle({ compact = false }: { compact?: boolean }) {
+export function ThemeModeToggle({ compact = false, className }: { compact?: boolean; className?: string }) {
   const mode = useThemeStore((s) => s.mode);
   const setMode = useThemeStore((s) => s.setMode);
 
@@ -19,7 +19,7 @@ export function ThemeModeToggle({ compact = false }: { compact?: boolean }) {
     const Icon = mode === 'light' ? Sun : mode === 'dark' ? Moon : Monitor;
     const title = mode === 'light' ? '当前浅色（点击切深色）' : mode === 'dark' ? '当前深色（点击跟随系统）' : '跟随系统（点击切浅色）';
     return (
-      <button type="button" title={title} aria-label={title} onClick={() => setMode(nextMode)} className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-border-subtle bg-surface text-text-secondary hover:bg-hover hover:text-text-primary cursor-pointer">
+      <button type="button" title={title} aria-label={title} onClick={() => setMode(nextMode)} className={`inline-flex items-center justify-center rounded-xl border border-border-subtle text-text-secondary hover:bg-hover hover:text-text-primary transition-colors cursor-pointer ${className ?? 'h-9 w-9 bg-surface'}`}>
         <Icon className="h-4 w-4" />
       </button>
     );
@@ -38,7 +38,7 @@ export function ThemeModeToggle({ compact = false }: { compact?: boolean }) {
 
 function CompactSwatches({ palette, onSelect }: { palette: ThemePalette; onSelect: (id: ThemePalette) => void }) {
   return (
-    <div className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-surface border border-border-subtle">
+    <div className="inline-flex items-center gap-1.5 h-9 px-2 rounded-xl bg-surface border border-border-subtle">
       {BRAND_PALETTE_OPTIONS.map((item) => {
         const active = palette === item.id;
         return (

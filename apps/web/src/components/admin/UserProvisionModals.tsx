@@ -150,7 +150,7 @@ export function CreateUserModal(props: {
         </div>
         <div className="grid sm:grid-cols-2 gap-3 items-center pt-1">
           <label className="block space-y-1"><span className="text-xs text-text-secondary">初始视频生成次数</span><input type="number" min={0} disabled={form.videoQuotaUnlimited} value={form.videoQuotaInitial} onChange={(e) => patch({ videoQuotaInitial: Number(e.target.value) })} className={INPUT_CLASS} /></label>
-          <div className="pt-4"><Switch checked={form.videoQuotaUnlimited} onChange={(v) => patch({ videoQuotaUnlimited: v })} label="设为不限生成次数" /></div>
+          <div className="sm:pt-5"><Switch checked={form.videoQuotaUnlimited} onChange={(v) => patch({ videoQuotaUnlimited: v })} label="设为不限生成次数" /></div>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={props.onClose}>取消</Button>

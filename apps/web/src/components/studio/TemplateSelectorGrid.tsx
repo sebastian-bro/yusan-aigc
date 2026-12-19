@@ -82,7 +82,7 @@ function TemplateBrowserHeader(props: {
           </span>
         </div>
         <div className="relative w-full sm:w-64">
-          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-2.5" />
+          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={props.keyword}
@@ -91,7 +91,7 @@ function TemplateBrowserHeader(props: {
             className="w-full h-8 pl-8 pr-7 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring"
           />
           {props.keyword && (
-            <button type="button" aria-label="清空搜索" onClick={() => props.onKeyword('')} className="absolute right-2 top-2 text-text-muted hover:text-text-primary cursor-pointer">
+            <button type="button" aria-label="清空搜索" onClick={() => props.onKeyword('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer">
               <X className="h-3.5 w-3.5" />
             </button>
           )}

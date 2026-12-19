@@ -50,7 +50,7 @@ function VoiceChipPill(props: {
   onSelect: () => void; onTogglePlay: () => void; onDelete: () => void;
 }) {
   return (
-    <div className={`inline-flex items-center gap-1 rounded-full border pl-3 pr-1.5 py-1 text-xs transition-all ${props.selected ? 'border-primary bg-primary-soft text-primary font-semibold' : 'border-border-subtle bg-surface text-text-secondary hover:border-border-strong'}`}>
+    <div className={`inline-flex items-center gap-1 min-h-[34px] rounded-full border pl-3 pr-1.5 py-1 text-xs transition-all ${props.selected ? 'border-primary bg-primary-soft text-primary font-semibold' : 'border-border-subtle bg-surface text-text-secondary hover:border-border-strong'}`}>
       <button type="button" onClick={props.onSelect} className="cursor-pointer truncate max-w-[140px]">{props.voice.name}</button>
       <button type="button" onClick={props.onTogglePlay} aria-label={props.playing ? '停止试听' : `试听 ${props.voice.name}`} title={props.playing ? '停止试听' : '试听克隆音色'} className="h-5 w-5 rounded-full inline-flex items-center justify-center hover:bg-hover text-current cursor-pointer">
         {props.playing ? <Square className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}

@@ -41,14 +41,14 @@ function RoutingTopologyStrip({ channels }: { channels: readonly Channel[] }) {
       {ordered.length === 0 ? (
         <p className="text-xs text-text-muted">当前分类暂无启用渠道，点击右上角「添加模型渠道」配置。</p>
       ) : (
-        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
           {ordered.map((ch, idx) => (
             <div key={ch.id} className="flex items-center gap-3 flex-1">
               <div className={`flex-1 p-3 rounded-xl border ${idx === ordered.length - 1 && ordered.length > 1 ? 'border-warning/50 bg-warning-bg/50' : 'border-border-subtle bg-elevated'}`}>
                 <div className="text-[11px] text-text-muted">{roles[idx] ?? '备援通道'} · {CAPABILITY_LABELS_ZH[ch.capability]}</div>
                 <div className="text-xs font-semibold text-text-primary mt-0.5 truncate">{ch.name}（权重 {ch.weight}）</div>
               </div>
-              {idx < ordered.length - 1 && <ArrowRight className="h-4 w-4 text-text-muted hidden md:block shrink-0" />}
+              {idx < ordered.length - 1 && <ArrowRight className="h-4 w-4 text-text-muted hidden lg:block shrink-0" />}
             </div>
           ))}
         </div>

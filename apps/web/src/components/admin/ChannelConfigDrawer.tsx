@@ -137,7 +137,7 @@ function ChannelEndpointFields(props: {
         </div>
         <div className="relative">
           <input type={showKey ? 'text' : 'password'} value={props.form.apiKey} onChange={(e) => props.onChange({ apiKey: e.target.value })} placeholder={props.maskedKey || 'sk-xxxx-placeholder'} className={`${CHANNEL_INPUT_CLASS} pr-9`} />
-          <button type="button" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? '隐藏密钥' : '显示密钥'} className="absolute right-2 top-1.5 h-6 w-6 rounded-md inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
+          <button type="button" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? '隐藏密钥' : '显示密钥'} className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-md inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
             {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </button>
         </div>

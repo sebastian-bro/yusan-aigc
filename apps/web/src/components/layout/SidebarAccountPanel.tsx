@@ -82,7 +82,7 @@ function SidebarAccountMenu(props: {
         aria-label={`账号菜单：${props.user.displayName}`}
         title={props.collapsed ? `${props.user.displayName} (@${props.user.username})` : undefined}
         onClick={() => setOpen((v) => !v)}
-        className={`w-full min-h-[40px] rounded-xl border border-border-subtle bg-elevated hover:bg-hover transition-colors flex items-center cursor-pointer ${props.collapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'}`}
+        className={`rounded-xl border border-border-subtle bg-elevated hover:bg-hover transition-colors flex items-center cursor-pointer ${props.collapsed ? 'w-10 h-10 mx-auto justify-center px-0' : 'w-full min-h-[40px] justify-between gap-2 px-2.5'}`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <UserCircle2 className="h-4 w-4 text-primary shrink-0" />
@@ -113,7 +113,7 @@ export function SidebarAccountPanel(props: SidebarAccountPanelProps) {
         onClick={props.onOpenQuota}
         title={`${quotaLabel} · 点击查看次数账本`}
         aria-label={`${quotaLabel}，查看次数账本`}
-        className={`w-full rounded-xl bg-primary-soft/80 border border-primary-border text-primary hover:opacity-90 transition-opacity cursor-pointer flex items-center ${props.collapsed ? 'h-10 justify-center px-0' : 'min-h-[40px] justify-between gap-2 px-3 py-2'}`}
+        className={`rounded-xl bg-primary-soft/80 border border-primary-border text-primary hover:opacity-90 transition-opacity cursor-pointer flex items-center ${props.collapsed ? 'w-10 h-10 mx-auto justify-center px-0' : 'w-full min-h-[40px] justify-between gap-2 px-3 py-2'}`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Film className="h-4 w-4 shrink-0" />
@@ -122,11 +122,13 @@ export function SidebarAccountPanel(props: SidebarAccountPanelProps) {
         {!props.collapsed && <span className="text-[10px] opacity-80 whitespace-nowrap shrink-0">账本</span>}
       </button>
       {props.collapsed ? (
-        <div className="flex justify-center"><ThemeModeToggle compact /></div>
+        <div className="flex justify-center">
+          <ThemeModeToggle compact className="w-10 h-10 bg-elevated" />
+        </div>
       ) : (
-        <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-elevated border border-border-subtle">
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-elevated border border-border-subtle">
           <span className="text-xs text-text-secondary truncate">主题 · {MODE_LABEL_ZH[mode]}</span>
-          <ThemeModeToggle compact />
+          <ThemeModeToggle compact className="h-8 w-8 bg-surface" />
         </div>
       )}
       <SidebarAccountMenu user={props.user} collapsed={props.collapsed} onOpenPassword={props.onOpenPassword} onOpenPurge={props.onOpenPurge} onLogout={props.onLogout} />

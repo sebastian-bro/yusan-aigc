@@ -31,7 +31,7 @@ function TemplateListColumn(props: {
     <Card title={`内置风格模板库（${props.templates.length} 套）`}>
       <div className="space-y-3">
         <div className="relative">
-          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-3" />
+          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input value={props.keyword} onChange={(e) => props.onKeyword(e.target.value)} placeholder="搜索模板或行业分类..." className="w-full h-9 pl-8 pr-3 rounded-xl bg-elevated border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
         <div className="space-y-2 max-h-[540px] overflow-y-auto pr-0.5">

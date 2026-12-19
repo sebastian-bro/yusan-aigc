@@ -224,8 +224,8 @@ export function AdminUsersTab() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full sm:w-auto">
-          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-2.5" />
-          <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索登录账号或用户称呼" className="h-9 w-full sm:w-64 pl-8 pr-3 rounded-xl bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
+          <Search className="h-3.5 w-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索登录账号或用户称呼" className="h-8 w-full sm:w-64 pl-8 pr-3 rounded-xl bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
         <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>开通新用户</Button>
       </div>

@@ -100,7 +100,7 @@ function SetupFormFields(props: {
           <span className="text-xs font-medium text-text-secondary">管理员登录密码</span>
           <div className="relative">
             <input type={props.showPassword ? 'text' : 'password'} required minLength={6} value={props.form.adminPassword} onChange={(e) => props.onPatch({ adminPassword: e.target.value })} className={`${INPUT_CLASS} pr-10 font-mono`} />
-            <button type="button" onClick={props.onToggleShow} aria-label={props.showPassword ? '隐藏密码' : '显示密码'} className="absolute right-2.5 top-2.5 text-text-muted hover:text-text-primary cursor-pointer">
+            <button type="button" onClick={props.onToggleShow} aria-label={props.showPassword ? '隐藏密码' : '显示密码'} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
               {props.showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>

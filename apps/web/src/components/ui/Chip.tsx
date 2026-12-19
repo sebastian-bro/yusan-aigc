@@ -36,7 +36,7 @@ export function Chip({
       <span>{children}</span>
       {badge && (
         <span
-          className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+          className={`text-[10px] px-1.5 py-0.5 rounded-full ${
             selected ? 'bg-primary-fg/20 text-primary-fg' : 'bg-primary-soft text-primary'
           }`}
         >

@@ -94,7 +94,7 @@ function CardActionsGrid(props: {
   onDelete: () => void;
 }) {
   const [downloading, setDownloading] = useState(false);
-  const btnCls = props.compact ? 'h-7 px-2 text-[11px] gap-1' : '';
+  const btnSize = props.compact ? 'xs' : 'sm';
   const iconBtnCls = props.compact ? 'h-7 w-7' : 'h-8 w-8';
   const handleDownload = async () => {
     if (!props.finalVideoUrl || downloading) return;
@@ -106,11 +106,11 @@ function CardActionsGrid(props: {
 
   return (
     <div className="grid grid-cols-2 gap-1.5">
-      <Button variant="secondary" size="sm" icon={<Clapperboard className="h-3 w-3 shrink-0" />} onClick={props.onRefine} className={btnCls}>微调</Button>
-      <Button variant="outline" size="sm" icon={<CopyPlus className="h-3 w-3 shrink-0" />} onClick={props.onRemake} className={btnCls}>同款</Button>
-      <Button variant="outline" size="sm" loading={props.fissionBusy} title={`同款裂变 ×2（共 ${props.fissionTotalCost} 次）`} icon={<Sparkles className="h-3 w-3 shrink-0" />} onClick={props.onFission} className={btnCls}>裂变</Button>
+      <Button variant="secondary" size={btnSize} icon={<Clapperboard className="h-3 w-3 shrink-0" />} onClick={props.onRefine}>微调</Button>
+      <Button variant="outline" size={btnSize} icon={<CopyPlus className="h-3 w-3 shrink-0" />} onClick={props.onRemake}>同款</Button>
+      <Button variant="outline" size={btnSize} loading={props.fissionBusy} title={`同款裂变 ×2（共 ${props.fissionTotalCost} 次）`} icon={<Sparkles className="h-3 w-3 shrink-0" />} onClick={props.onFission}>裂变</Button>
       <div className="flex gap-1">
-        <Button variant="outline" size="sm" loading={downloading} disabled={!props.finalVideoUrl} aria-label="下载成片" icon={<Download className="h-3 w-3 shrink-0" />} onClick={() => void handleDownload()} className={`flex-1 ${btnCls}`}>
+        <Button variant="outline" size={btnSize} loading={downloading} disabled={!props.finalVideoUrl} aria-label="下载成片" icon={<Download className="h-3 w-3 shrink-0" />} onClick={() => void handleDownload()} className="flex-1">
           {props.compact ? '' : '下载'}
         </Button>
         <button type="button" onClick={props.onDelete} aria-label="删除作品" className={`${iconBtnCls} shrink-0 rounded-lg border border-border-subtle text-text-muted hover:text-danger hover:bg-danger-bg inline-flex items-center justify-center cursor-pointer`}>

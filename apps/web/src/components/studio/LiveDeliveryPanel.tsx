@@ -196,10 +196,12 @@ function CompletedDeliveryCard(props: {
         hasCover={Boolean(workflow.coverUrl)}
         trafficPack={workflow.trafficPack ?? null}
       />
-      <div className="grid grid-cols-3 gap-2">
-        <Button size="sm" icon={<Clapperboard className="h-3.5 w-3.5" />} onClick={props.onOpenRefine}>拉框微调</Button>
-        <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5" />} onClick={props.onRunFission}>裂变 ×2（{fissionCost}次）</Button>
-        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={props.onResetPreview}>返回预览</Button>
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" icon={<Clapperboard className="h-3.5 w-3.5 shrink-0" />} onClick={props.onOpenRefine} className="whitespace-nowrap">拉框微调</Button>
+          <Button variant="secondary" size="sm" loading={props.fissionBusy} icon={<Sparkles className="h-3.5 w-3.5 shrink-0" />} onClick={props.onRunFission} className="whitespace-nowrap">裂变 ×2（{fissionCost}次）</Button>
+        </div>
+        <Button variant="ghost" size="sm" icon={<RotateCcw className="h-3.5 w-3.5 shrink-0" />} onClick={props.onResetPreview} className="w-full whitespace-nowrap">返回预览</Button>
       </div>
     </div>
   );
@@ -211,7 +213,7 @@ export function LiveDeliveryPanel(props: LiveDeliveryPanelProps) {
   const isCompleted = wf?.status === 'COMPLETED' && Boolean(wf.finalVideoUrl);
 
   return (
-    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 space-y-3 xl:sticky xl:top-5">
+    <aside className="bg-surface border border-border-subtle rounded-2xl shadow-card p-4 space-y-3 xl:sticky xl:top-5 xl:max-h-[calc(100vh-2.5rem)] xl:overflow-y-auto">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-text-primary">实时预览与成片交付</h3>
         <Badge tone={isRunning ? 'warning' : isCompleted ? 'success' : 'neutral'}>{isRunning ? '生成中' : isCompleted ? '已出片' : '动态规格'}</Badge>

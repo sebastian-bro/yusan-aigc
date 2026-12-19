@@ -22,21 +22,19 @@ export function StudioStepFooterBar({ activeStep, templateName, onSelectStep }: 
 
   return (
     <div className="pt-4 border-t border-border-subtle flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
-      <div className="flex items-center justify-between sm:justify-start gap-2">
-        {prev ? (
-          <Button
-            variant="outline"
-            size="md"
-            icon={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => onSelectStep(prev.id)}
-            className="w-full sm:w-auto whitespace-nowrap"
-          >
-            上一步：{prev.shortTitle}
-          </Button>
-        ) : (
-          <span className="hidden sm:inline-block" />
-        )}
-      </div>
+      {prev ? (
+        <Button
+          variant="outline"
+          size="md"
+          icon={<ArrowLeft className="h-4 w-4" />}
+          onClick={() => onSelectStep(prev.id)}
+          className="w-full sm:w-auto whitespace-nowrap"
+        >
+          上一步：{prev.shortTitle}
+        </Button>
+      ) : (
+        <span className="hidden sm:inline-block" />
+      )}
 
       <p className="text-xs text-text-muted text-center truncate">{hint}</p>
 

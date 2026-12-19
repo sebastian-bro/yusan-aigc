@@ -95,7 +95,7 @@ function RemoteModelsListCard(props: {
         </button>
       </div>
       <div className="relative">
-        <Search className="h-3.5 w-3.5 text-text-muted absolute left-2.5 top-2.5" />
+        <Search className="h-3.5 w-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input type="text" value={keyword} onChange={(e) => setKeyword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="搜索模型 ID，如 claude / gpt / gemini / veo..." className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-surface border border-border-subtle text-xs text-text-primary focus:outline-none focus:ring-2 focus:ring-ring" />
       </div>
       <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
