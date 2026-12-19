@@ -136,11 +136,44 @@ describe('Real app security headers, sanitized v0.1.0 public routes, and no-SVG/
 
       const localPost = await rt.app.inject({
         method: 'POST', url: '/api/v1/auth/login',
-        headers: { origin: 'http://127.0.0.1:13100' },
+        headers: { origin: 'http://localhost:3000' },
         payload: { username: 'admin', password: 'RotatedPass#2026!' },
       });
       expect(localPost.statusCode).toBe(200);
-      expect(localPost.headers['access-control-allow-origin']).toBe('http://127.0.0.1:13100');
+      expect(localPost.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    } finally {
+      await rt.close();
+    }
+  });
+
+  it('dynamically trusts locked WEB_PORT loopback origins for CORS/CSRF while blocking unrelated ports', async () => {
+    const rt = await createTestRuntime({ envOverrides: { WEB_PORT: '3004', API_PORT: '3005' } });
+    try {
+      await setupAdminSession(rt.app);
+      const okLocalhost = await rt.app.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        headers: { origin: 'http://localhost:3004' },
+        payload: { username: 'admin', password: 'StrongInit#2026!' },
+      });
+      expect(okLocalhost.statusCode).toBe(200);
+      expect(okLocalhost.headers['access-control-allow-origin']).toBe('http://localhost:3004');
+
+      const okIp = await rt.app.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        headers: { origin: 'http://127.0.0.1:3004' },
+        payload: { username: 'admin', password: 'StrongInit#2026!' },
+      });
+      expect(okIp.statusCode).toBe(200);
+      expect(okIp.headers['access-control-allow-origin']).toBe('http://127.0.0.1:3004');
+
+      const blockedOtherPort = await rt.app.inject({
+        method: 'POST', url: '/api/v1/auth/login',
+        headers: { origin: 'http://localhost:9999' },
+        payload: { username: 'admin', password: 'StrongInit#2026!' },
+      });
+      expect(blockedOtherPort.statusCode).toBe(403);
+      expect(blockedOtherPort.json().error.code).toBe('CSRF_ORIGIN_FORBIDDEN');
+      expect(blockedOtherPort.headers['access-control-allow-origin']).toBeUndefined();
     } finally {
       await rt.close();
     }

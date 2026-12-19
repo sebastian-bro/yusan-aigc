@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Full-stack TypeScript Monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/shared`, `packages/ai-hub`, `deploy/`) with isolated namespaces (`yusan_ai`, `yusan_net`) and non-conflict high ports (`13100`, `13101`).
+- Full-stack TypeScript Monorepo (`apps/web`, `apps/api`, `apps/worker`, `packages/shared`, `packages/ai-hub`, `deploy/`) with isolated namespaces (`yusan_ai`, `yusan_net`) and default `3000`/`3001` auto-shift ports permanently locked in `data/ports.json`.
 - Copy-First one-stop multimodal AIGC commercial imaging studio for「御三万象」（多模态 AIGC 商业影像引擎）(`COPY_READY -> VISUAL_READY -> IMAGES_READY -> QUEUED -> PROCESSING -> COMPLETED`) supporting dynamic video model capability propagation, default `SINGLE_CLIP` direct output, optional `MULTI_SEGMENT` stitching, optional keyframe image generation, multi-box Canvas refinement, single-segment reroll, viral fission, and SSE real-time progress.
 - Admin global 5-capability multi-model routing (`VLM`, `LLM`, `IMAGE`, `VIDEO`, `AUDIO`) with `AES-256-GCM` key encryption, circuit breaker failover, outbound SSRF + response-size guard (`safeFetch`), dynamic site name/logo branding, 32 built-in commercial & content templates across 10 categories with template-scoped menus, user video-count quota ledger, and 3-tier atomic data purge.
 - Per-user AI Voice Cloning (`UserVoiceProfile`, `/api/v1/voices`, MP3/WAV upload & browser mic WAV recording with strict tenant isolation) and customizable smart-split ASS subtitles (`SubtitleConfig` height `MarginV`, font size, 3 commercial styles, live WYSIWYG preview, and Alpine `font-noto-cjk` CJK rendering; `DB_SCHEMA_VERSION = 2`).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 御三万象零配置 Docker 一键部署脚本，准备 data 目录、构建并拉起 SQLite 生产服务与健康检查
+# 御三万象零配置 Docker 一键部署脚本，自动锁定默认 3000/3001 端口并拉起 SQLite 生产服务
 
 set -euo pipefail
 
@@ -93,10 +93,77 @@ prepare_data_dirs() {
   fi
 }
 
+is_port_free() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    [ -z "$(ss -H -ltn "sport = :${port}" 2>/dev/null || true)" ]
+    return
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    ! lsof -iTCP:"${port}" -sTCP:LISTEN -Pn >/dev/null 2>&1
+    return
+  fi
+  if command -v netstat >/dev/null 2>&1; then
+    ! netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "(:|\\.)${port}$"
+    return
+  fi
+  if (exec 3<>/dev/tcp/127.0.0.1/"${port}") 2>/dev/null; then
+    exec 3>&-
+    return 1
+  fi
+  return 0
+}
+
+find_next_free_port() {
+  local port="$1" max_port="${2:-3999}" excluded="${3:-}"
+  while [ "${port}" -le "${max_port}" ]; do
+    if [ "${port}" != "${excluded}" ] && is_port_free "${port}"; then
+      printf '%s' "${port}"
+      return 0
+    fi
+    port=$((port + 1))
+  done
+  log_error "在 ${1}-${max_port} 范围内未找到可用空闲端口。"
+  exit 1
+}
+
+read_locked_port() {
+  local ports_file="$1" key="$2"
+  grep -Eo "\"${key}\"[[:space:]]*:[[:space:]]*[0-9]+" "${ports_file}" 2>/dev/null | head -n 1 | grep -Eo '[0-9]+$' || true
+}
+
+resolve_or_lock_ports() {
+  local ports_file="${DATA_DIR}/ports.json" locked_web="" locked_api="" tmp_file="" locked_at=""
+  if [ -f "${ports_file}" ]; then
+    locked_web="$(read_locked_port "${ports_file}" webPort)"
+    locked_api="$(read_locked_port "${ports_file}" apiPort)"
+    if [ -n "${locked_web}" ] && [ -n "${locked_api}" ] && [ "${locked_web}" != "${locked_api}" ]; then
+      WEB_PORT="${locked_web}"
+      API_PORT="${locked_api}"
+      log_info "已读取永久锁定端口配置 ${ports_file}（Web=${WEB_PORT}, API=${API_PORT}）"
+      return 0
+    fi
+    log_error "端口锁文件 ${ports_file} 格式损坏，请修复或删除后重试。"
+    exit 1
+  fi
+  [ -z "${WEB_PORT:-}" ] && WEB_PORT="$(find_next_free_port 3000 3999)"
+  [ -z "${API_PORT:-}" ] && API_PORT="$(find_next_free_port "$((WEB_PORT + 1))" 3999 "${WEB_PORT}")"
+  if [ "${WEB_PORT}" = "${API_PORT}" ]; then
+    log_error "前端端口与后端端口不能相同（${WEB_PORT}）。"
+    exit 1
+  fi
+  locked_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  tmp_file="${ports_file}.tmp.$$"
+  printf '{"webPort":%s,"apiPort":%s,"lockedAt":"%s"}\n' "${WEB_PORT}" "${API_PORT}" "${locked_at}" > "${tmp_file}"
+  [ "$(id -u)" = "0" ] && chown 1000:1000 "${tmp_file}"
+  chmod 644 "${tmp_file}"
+  mv -f "${tmp_file}" "${ports_file}"
+  log_info "首次部署已永久锁定端口至 ${ports_file}（Web=${WEB_PORT}, API=${API_PORT}）"
+}
+
 collect_config() {
   local storage_choice=""
-  WEB_PORT="${WEB_PORT:-13100}"
-  API_PORT="${API_PORT:-13101}"
+  resolve_or_lock_ports
   SERVER_IP="$(detect_server_ip)"
 
   printf '\n=== 1. 域名与站点信息 ===\n'
@@ -202,10 +269,11 @@ print_summary() {
   printf '\n========================================================\n'
   printf ' %s v0.1.0 部署完成\n' "${BRAND_NAME}"
   printf '========================================================\n'
-  printf ' 访问地址   : %s\n' "${APP_BASE_URL}"
+  printf ' 访问地址   : %s（本机 http://localhost:%s）\n' "${APP_BASE_URL}" "${WEB_PORT}"
+  printf ' 锁定端口   : Web=%s / API=%s（永久锁定于 %s/ports.json）\n' "${WEB_PORT}" "${API_PORT}" "${DATA_DIR}"
   printf ' 首次初始化 : 首次访问首页自动进入一次性初始化向导（启用后自动关闭）\n'
   printf ' 接口健康   : http://127.0.0.1:%s/api/health\n' "${API_PORT}"
-  printf ' 数据目录   : %s（yusan.db / media / .secret / backups 独立隔离）\n' "${DATA_DIR}"
+  printf ' 数据目录   : %s（yusan.db / media / .secret / ports.json / backups）\n' "${DATA_DIR}"
   if [ "${STORAGE_MODE}" = "s3" ]; then
     printf ' 媒体存储   : 外部 S3 兼容存储（桶 %s）\n' "${S3_BUCKET}"
   else

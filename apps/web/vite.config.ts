@@ -1,23 +1,38 @@
-// Vite configuration enforcing isolated port 13100, API proxy to 13101, and disabled production sourcemaps.
+// Vite configuration supporting dynamic locked WEB_PORT/API_PORT (default 3000/3001) and disabled sourcemaps.
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 13100,
-    strictPort: true,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:13101',
-        changeOrigin: true,
+function parsePort(raw: string | undefined, fallback: number): number {
+  const num = Number(raw);
+  return Number.isInteger(num) && num >= 1 && num <= 65535 ? num : fallback;
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, '.', '');
+  const webPort = parsePort(env.WEB_PORT, 3000);
+  const apiPort = parsePort(env.API_PORT, 3001);
+
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: webPort,
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target: `http://127.0.0.1:${apiPort}`,
+          changeOrigin: true,
+        },
       },
     },
-  },
-  build: {
-    sourcemap: false,
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
+    preview: {
+      port: webPort,
+      strictPort: true,
+    },
+    build: {
+      sourcemap: false,
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
+  };
 });

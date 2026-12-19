@@ -38,7 +38,7 @@ RUN apk add --no-cache tini openssl libc6-compat ffmpeg font-noto-cjk fontconfig
 
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
-ENV PORT=13101
+ENV PORT=3001
 ENV DATA_DIR=/app/data
 ENV DATABASE_URL=file:/app/data/yusan.db
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
@@ -64,7 +64,7 @@ RUN mkdir -p /app/data/media /app/data/backups && chown -R node:node /app/data
 
 VOLUME ["/app/data"]
 USER node
-EXPOSE 13101
+EXPOSE 3001
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["pnpm", "--filter", "./apps/api", "start"]

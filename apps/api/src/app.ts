@@ -27,12 +27,17 @@ export async function buildApp(services: AppServices): Promise<FastifyInstance> 
     bodyLimit: 2 * 1024 * 1024,
   });
 
-  await app.register(cors, { delegator: createCorsDelegator() });
+  const originConfig = {
+    webPort: services.env.WEB_PORT,
+    apiPort: services.env.resolvedPort,
+    appBaseUrl: services.env.APP_BASE_URL,
+  };
+  await app.register(cors, { delegator: createCorsDelegator(originConfig) });
   await app.register(rateLimit, { max: 180, timeWindow: '1 minute' });
   await app.register(multipart, { limits: { fileSize: services.env.uploadMaxBytes, files: 1 } });
 
   registerSecurityHeaders(app);
-  registerCsrfGuard(app);
+  registerCsrfGuard(app, originConfig);
   registerErrorHandler(app);
   registerHealthRoutes(app, services);
   registerAuthRoutes(app, services);

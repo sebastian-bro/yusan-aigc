@@ -48,10 +48,10 @@
 │   ├── worker/         # 视频编排器、SQLite 串行 Prisma 适配器、FFmpeg 后处理与 SSRF 媒体转存
 │   └── web/            # React 19 + Vite 6 + Tailwind v4 工作台与管理后台
 ├── packages/
-│   ├── shared/         # 单一事实源：APP_VERSION、DB_SCHEMA_VERSION、runSerializedDbWrite、Zod 契约、错误码、主题与编译器
+│   ├── shared/         # 单一事实源：APP_VERSION、DB_SCHEMA_VERSION、port-lock、runSerializedDbWrite、Zod 契约、错误码、主题与编译器
 │   └── ai-hub/         # 厂商隔离 SDK：5 类驱动、AES-256-GCM、熔断降级、safeFetch SSRF 防护
 ├── deploy/             # 轻量 Docker Compose（api + web + 可选 caddy）、Dockerfile、Nginx/Caddy 与安装/升级/发版脚本
-├── scripts/            # dev-zero、ops-purge、bump-version、boundary-check、privacy-scan、release
+├── scripts/            # dev-zero、port-lock、ops-purge、bump-version、boundary-check、privacy-scan、release
 ├── tests/              # 全仓边界、隐私、零配置与发版归档回归测试
 └── .github/workflows/  # CI 自动门禁流水线
 ```
@@ -62,14 +62,14 @@
 - `apps/worker`: `prisma-adapters.ts`（`runSerializedDbWrite` 串行写事务、渠道解密与防取消覆盖写回） → `orchestrator/`（阶段调度） → `ffmpeg/` & `media-persister.ts` → `@yusan/shared` & `@yusan/ai-hub`。
 - `apps/web`: `pages/` → `components/` → `stores/` & `lib/api-*.ts` → `@yusan/shared`。
 
-## 3. 隔离命名空间与默认高位端口
+## 3. 隔离命名空间与默认 3000 永久端口锁定
 
 | 组件 / 资源 | 标识 / 默认值 | 说明 |
 | --- | --- | --- |
 | Docker 项目 / 网络 | `yusan_ai` / `yusan_net` | 独立 Bridge 网络，与宿主机其他容器零关联 |
-| 独立数据目录 | `./data`（容器内 `/app/data`） | 物理分目录：`yusan.db`（SQLite WAL）、`media/`（大文件）、`.secret`（密钥）、`backups/`（在线快照） |
+| 独立数据目录 | `./data`（容器内 `/app/data`） | 物理分目录：`yusan.db`（SQLite WAL）、`media/`（大文件）、`.secret`（密钥）、`ports.json`（端口锁）、`backups/`（在线快照） |
 | 持久化卷 | `yusan_caddy_data`、`yusan_caddy_config`（HTTPS 可选） | 业务数据全部挂载至 `./data:/app/data`，跨版本升级完整保留 |
-| 高位端口段 | Web `13100` / API `13101` | 避免与宿主机常规端口冲突 |
+| 默认端口与自动锁定 | Web `3000` / API `3001`（顺延上限 `3999`） | 首次启动默认 `http://localhost:3000`，占用自动顺延并永久锁定至 `data/ports.json`，后续重启/升级永不漂移 |
 | 可选外部存储 | `S3_ENDPOINT` / `S3_BUCKET`（默认 `yusan-media`） | 缺省使用本地 `data/media/`，可无缝接入 OSS / COS / R2 |
 | 健康检查与引导接口 | `GET /api/health`、`GET /api/v1/bootstrap` | 白名单脱敏投影，返回 `version`、`dbSchemaVersion` 与真实 `services` 状态 |
 

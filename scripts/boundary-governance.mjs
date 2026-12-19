@@ -276,7 +276,7 @@ export function auditDeployAndGovernance(rootDir, violations) {
   const composePath = path.join(rootDir, 'deploy/docker-compose.yml');
   if (fs.existsSync(composePath)) {
     const compose = fs.readFileSync(composePath, 'utf8');
-    for (const token of ['yusan_net', '/app/data', '13100', '13101']) {
+    for (const token of ['yusan_net', '/app/data', '3000', '3001']) {
       if (!compose.includes(token)) {
         violations.push({ file: 'deploy/docker-compose.yml', line: 0, rule: 'COMPOSE_ISOLATION', detail: `Missing ${token}` });
       }

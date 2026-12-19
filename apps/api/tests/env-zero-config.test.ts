@@ -11,10 +11,18 @@ describe('loadApiEnv zero-config defaults and persistent data/.secret store', ()
   it('persists and reloads identical 64-hex secrets across restarts in isolated DATA_DIR (dev & prod)', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-api-secret-'));
     try {
-      const first = loadApiEnv({ DATA_DIR: tmpDir, NODE_ENV: 'production' });
+      const first = loadApiEnv({
+        DATA_DIR: tmpDir,
+        NODE_ENV: 'production',
+        WEB_PORT: '',
+        API_PORT: '',
+        APP_BASE_URL: '',
+      });
       expect(first.HOST).toBe('127.0.0.1');
-      expect(first.API_PORT).toBe(13101);
-      expect(first.resolvedPort).toBe(13101);
+      expect(first.WEB_PORT).toBe(3000);
+      expect(first.API_PORT).toBe(3001);
+      expect(first.resolvedPort).toBe(3001);
+      expect(first.APP_BASE_URL).toBe('http://localhost:3000');
       expect(first.REDIS_PREFIX).toBe('yusan:');
       expect(first.BULL_PREFIX).toBe('yusan:bull');
       expect(first.S3_BUCKET).toBe('yusan-media');
@@ -42,10 +50,13 @@ describe('loadApiEnv zero-config defaults and persistent data/.secret store', ()
     try {
       const explicit = loadApiEnv({
         DATA_DIR: tmpDir,
+        WEB_PORT: '3004',
         FFMPEG_PATH: '/opt/bin/ffmpeg',
         JWT_SECRET: 'explicit-strong-jwt-secret-value-0001',
         ENCRYPTION_MASTER_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       });
+      expect(explicit.WEB_PORT).toBe(3004);
+      expect(explicit.APP_BASE_URL).toBe('http://localhost:3004');
       expect(explicit.FFMPEG_PATH).toBe('/opt/bin/ffmpeg');
       expect(explicit.ephemeralSecrets).toBe(false);
       expect(explicit.secretFilePath).toBeNull();

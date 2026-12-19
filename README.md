@@ -19,7 +19,7 @@
 | `packages/shared` | 前后端共享唯一真相源（`APP_VERSION`、`DB_SCHEMA_VERSION`、SQLite 串行写锁 `runSerializedDbWrite`、Zod 契约、错误码、主题 Tokens、编译器） |
 | `packages/ai-hub` | 厂商协议隔离的多模型路由 SDK（5 类驱动、AES-256-GCM 密文、熔断降级、SSRF 防护与响应限流） |
 | `deploy/` | 独立命名空间 `yusan_ai` 容器编排、Nginx/Caddy 安全反代、零配置安装、在线快照升级与发版入口 |
-| `scripts/` | `dev-zero.mjs`、`bump-version.mjs`、`boundary-check.mjs`、`privacy-scan.mjs` 与双包发版 `release.mjs` |
+| `scripts/` | `dev-zero.mjs`、`port-lock.mjs`、`ops-purge.mjs`、`bump-version.mjs`、`boundary-check.mjs`、`privacy-scan.mjs` 与双包发版 `release.mjs` |
 | `tests/` | 全仓边界、4-MD 白名单、动态隐私、版本递增、零配置与发版产物回归测试 |
 | `.github/workflows/ci.yml` | GitHub Actions Push/PR 全量门禁流水线 |
 | `README.md` / `CONTRIBUTING.md` / `ARCHITECTURE.md` / `CHANGELOG.md` | 仓库唯一允许跟踪的四份根目录文档 |
@@ -33,7 +33,7 @@ pnpm install
 pnpm dev:zero
 ```
 
-无需 `.env` 或 Docker，直接启动 100% 真实生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地大文件目录 `data/media/`、独立密钥文件 `data/.secret`、在线备份目录 `data/backups/` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导；监听 `http://127.0.0.1:13101`，健康检查 `GET /api/health`）与前端（`http://127.0.0.1:13100`）；如需外部对象存储，可选配置 `S3_ENDPOINT` 接入 OSS / COS / R2。
+无需 `.env` 或 Docker，直接启动 100% 真实生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地大文件目录 `data/media/`、独立密钥文件 `data/.secret`、在线备份目录 `data/backups/` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导）。默认访问入口为 **`http://localhost:3000`**（前端 `3000` / 后端 `3001`，健康检查 `GET /api/health`）；首次启动若 `3000` 或 `3001` 被本机其他服务占用将自动探测顺延空闲端口，并永久锁定写入 **`data/ports.json`**，后续每次重启与跨版本升级均严格沿用该锁定端口（若锁定端口被外部占用将明确报错提示，绝不漂移）；如需外部对象存储，可选配置 `S3_ENDPOINT` 接入 OSS / COS / R2。
 
 ```bash
 pnpm typecheck

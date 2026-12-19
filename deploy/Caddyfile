@@ -20,7 +20,7 @@
 	respond @blocked 404
 
 	handle /api/* {
-		reverse_proxy api:13101 {
+		reverse_proxy api:3001 {
 			flush_interval -1
 			header_up X-Real-IP {remote_host}
 			header_down -Server

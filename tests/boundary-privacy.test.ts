@@ -202,7 +202,7 @@ describe('zero-config environment defaults', () => {
         loadApiEnv: (raw?: NodeJS.ProcessEnv) => { API_PORT: number; REDIS_PREFIX: string; BULL_PREFIX: string; S3_BUCKET: string; ENCRYPTION_MASTER_KEY: string };
       };
       const apiDev = apiEnvMod.loadApiEnv({ DATA_DIR: tmpData });
-      expect(apiDev.API_PORT).toBe(13101);
+      expect(apiDev.API_PORT).toBe(3001);
       expect(apiDev.REDIS_PREFIX).toBe('yusan:');
       expect(apiDev.BULL_PREFIX).toBe('yusan:bull');
       expect(apiDev.S3_BUCKET).toBe('yusan-media');

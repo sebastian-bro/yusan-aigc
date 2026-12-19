@@ -1,31 +1,58 @@
-// Same-origin CSRF write-route guard and strict CORS origin delegator for Fastify.
+// Same-origin CSRF write-route guard and dynamic locked-port CORS origin delegator for Fastify.
 import type { FastifyCorsOptions } from '@fastify/cors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createErrorResponse } from '@yusan/shared';
+import { createErrorResponse, DEFAULT_API_PORT, DEFAULT_WEB_PORT } from '@yusan/shared';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const LOOPBACK_DEV_ORIGINS = new Set([
-  'http://127.0.0.1:13100',
-  'http://localhost:13100',
-  'http://127.0.0.1:13101',
-  'http://localhost:13101',
-]);
 
-function parseConfiguredOrigins(rawEnv?: string): Set<string> {
-  const result = new Set<string>();
-  const source = rawEnv ?? process.env.APP_ORIGIN ?? '';
-  for (const part of source.split(',')) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed = new URL(trimmed);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        result.add(parsed.origin.toLowerCase());
-      }
-    } catch {
-      continue;
+export interface OriginGuardConfig {
+  webPort?: number;
+  apiPort?: number;
+  appBaseUrl?: string;
+  appOriginEnv?: string;
+}
+
+function parsePortValue(raw: string | undefined): number | undefined {
+  if (!raw || raw.trim().length === 0) return undefined;
+  const num = Number(raw.trim());
+  return Number.isInteger(num) && num >= 1 && num <= 65535 ? num : undefined;
+}
+
+export function buildLoopbackOrigins(config?: OriginGuardConfig): Set<string> {
+  const webPort = config?.webPort ?? parsePortValue(process.env.WEB_PORT) ?? DEFAULT_WEB_PORT;
+  const apiPort =
+    config?.apiPort ??
+    parsePortValue(process.env.API_PORT) ??
+    parsePortValue(process.env.PORT) ??
+    DEFAULT_API_PORT;
+  return new Set([
+    `http://127.0.0.1:${webPort}`,
+    `http://localhost:${webPort}`,
+    `http://127.0.0.1:${apiPort}`,
+    `http://localhost:${apiPort}`,
+  ]);
+}
+
+function addValidOrigin(target: Set<string>, raw: string): void {
+  const trimmed = raw.trim();
+  if (!trimmed) return;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      target.add(parsed.origin.toLowerCase());
     }
+  } catch {
+    return;
   }
+}
+
+function parseConfiguredOrigins(config?: OriginGuardConfig): Set<string> {
+  const result = new Set<string>();
+  const originList = config?.appOriginEnv ?? process.env.APP_ORIGIN ?? '';
+  for (const part of originList.split(',')) {
+    addValidOrigin(result, part);
+  }
+  addValidOrigin(result, config?.appBaseUrl ?? process.env.APP_BASE_URL ?? '');
   return result;
 }
 
@@ -37,7 +64,7 @@ function readHeaderValue(value: string | string[] | undefined): string {
 export function isAllowedRequestOrigin(
   rawSource: string,
   headers: FastifyRequest['headers'],
-  appOriginEnv?: string,
+  config?: OriginGuardConfig,
 ): boolean {
   let parsed: URL;
   try {
@@ -47,8 +74,8 @@ export function isAllowedRequestOrigin(
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
   const normalized = parsed.origin.toLowerCase();
-  if (LOOPBACK_DEV_ORIGINS.has(normalized)) return true;
-  if (parseConfiguredOrigins(appOriginEnv).has(normalized)) return true;
+  if (buildLoopbackOrigins(config).has(normalized)) return true;
+  if (parseConfiguredOrigins(config).has(normalized)) return true;
   const effectiveHost = (
     readHeaderValue(headers['x-forwarded-host']) || readHeaderValue(headers.host)
   ).toLowerCase();
@@ -57,24 +84,24 @@ export function isAllowedRequestOrigin(
   return forwardedProto === 'https' ? parsed.protocol === 'https:' : true;
 }
 
-export function createCorsDelegator(appOriginEnv?: string) {
+export function createCorsDelegator(config?: OriginGuardConfig) {
   return async (req: FastifyRequest): Promise<FastifyCorsOptions> => {
     const rawOrigin = readHeaderValue(req.headers.origin);
     if (!rawOrigin) {
       return { origin: false, credentials: true, exposedHeaders: ['Content-Disposition'] };
     }
-    const allowed = isAllowedRequestOrigin(rawOrigin, req.headers, appOriginEnv);
+    const allowed = isAllowedRequestOrigin(rawOrigin, req.headers, config);
     return { origin: allowed, credentials: allowed, exposedHeaders: ['Content-Disposition'] };
   };
 }
 
-export function registerCsrfGuard(app: FastifyInstance, appOriginEnv?: string): void {
+export function registerCsrfGuard(app: FastifyInstance, config?: OriginGuardConfig): void {
   app.addHook('onRequest', async (request, reply) => {
     if (!MUTATING_METHODS.has(request.method.toUpperCase())) return;
     const rawOrigin =
       readHeaderValue(request.headers.origin) || readHeaderValue(request.headers.referer);
     if (!rawOrigin) return;
-    if (!isAllowedRequestOrigin(rawOrigin, request.headers, appOriginEnv)) {
+    if (!isAllowedRequestOrigin(rawOrigin, request.headers, config)) {
       await reply.status(403).send(createErrorResponse('CSRF_ORIGIN_FORBIDDEN'));
     }
   });

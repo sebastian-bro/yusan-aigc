@@ -25,7 +25,7 @@ const SOURCE_EXCLUDED_DIRS = new Set([...COMMON_EXCLUDED_DIRS, 'dist', 'build', 
 const DEPLOY_ROOT_FILES = [
   'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', 'turbo.json',
   'tsconfig.base.json', '.npmrc', '.env.example',
-  'scripts/privacy-scan.mjs', 'scripts/dev-zero.mjs', 'scripts/ops-purge.mjs',
+  'scripts/privacy-scan.mjs', 'scripts/dev-zero.mjs', 'scripts/port-lock.mjs', 'scripts/ops-purge.mjs',
 ];
 
 const SOURCE_ROOT_FILES = [

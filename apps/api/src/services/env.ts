@@ -1,7 +1,7 @@
 // Zod-validated zero-config environment loader with persistent data/.secret fallback and isolated defaults.
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { DEFAULT_SITE_NAME } from '@yusan/shared';
+import { DEFAULT_API_PORT, DEFAULT_SITE_NAME, DEFAULT_WEB_PORT } from '@yusan/shared';
 import { z } from 'zod';
 import { loadOrCreatePersistedSecrets } from './secret-store.js';
 
@@ -17,6 +17,11 @@ const OptionalTrimmedString = z.preprocess(
   z.string().trim().min(1).optional(),
 );
 
+const OptionalPortSchema = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v),
+  z.coerce.number().int().min(1).max(65535).optional(),
+);
+
 const OptionalSecretSchema = (minLen: number) =>
   z.preprocess(
     (v) => (typeof v === 'string' && v.trim().length === 0 ? undefined : v),
@@ -26,13 +31,14 @@ const OptionalSecretSchema = (minLen: number) =>
 export const ApiEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().trim().min(1).default('127.0.0.1'),
-  PORT: z.coerce.number().int().min(1).max(65535).optional(),
-  API_PORT: z.coerce.number().int().min(1).max(65535).default(13101),
+  PORT: OptionalPortSchema,
+  WEB_PORT: OptionalPortSchema,
+  API_PORT: OptionalPortSchema,
   DATA_DIR: z.string().trim().min(1).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   BRAND_NAME: z.string().trim().min(1).default(DEFAULT_SITE_NAME),
   DEPLOYMENT_MODE: z.enum(['SAAS', 'PRIVATE_PURE']).default('SAAS'),
-  APP_BASE_URL: z.string().trim().default('http://127.0.0.1:13100'),
+  APP_BASE_URL: OptionalTrimmedString,
   DATABASE_URL: OptionalTrimmedString,
   REDIS_URL: OptionalTrimmedString,
   REDIS_PREFIX: z.string().trim().min(1).default('yusan:'),
@@ -57,9 +63,12 @@ export const ApiEnvSchema = z.object({
 
 export type ApiEnv = Omit<
   z.infer<typeof ApiEnvSchema>,
-  'DATA_DIR' | 'JWT_SECRET' | 'ENCRYPTION_MASTER_KEY'
+  'DATA_DIR' | 'JWT_SECRET' | 'ENCRYPTION_MASTER_KEY' | 'WEB_PORT' | 'API_PORT' | 'APP_BASE_URL'
 > & {
   DATA_DIR: string;
+  WEB_PORT: number;
+  API_PORT: number;
+  APP_BASE_URL: string;
   JWT_SECRET: string;
   ENCRYPTION_MASTER_KEY: string;
   ephemeralSecrets: boolean;
@@ -106,6 +115,8 @@ function resolveSecrets(
 export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.env): ApiEnv {
   const parsed = ApiEnvSchema.parse(rawEnv);
   const resolvedDataDir = path.resolve(parsed.DATA_DIR ?? 'data');
+  const webPort = parsed.WEB_PORT ?? DEFAULT_WEB_PORT;
+  const apiPort = parsed.API_PORT ?? DEFAULT_API_PORT;
   const secrets = resolveSecrets(
     parsed.DATA_DIR,
     resolvedDataDir,
@@ -115,11 +126,14 @@ export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.
   return {
     ...parsed,
     DATA_DIR: resolvedDataDir,
+    WEB_PORT: webPort,
+    API_PORT: apiPort,
+    APP_BASE_URL: parsed.APP_BASE_URL ?? `http://localhost:${webPort}`,
     JWT_SECRET: secrets.jwtSecret,
     ENCRYPTION_MASTER_KEY: secrets.masterKey,
     ephemeralSecrets: secrets.ephemeralSecrets,
     secretFilePath: secrets.secretFilePath,
-    resolvedPort: parsed.PORT ?? parsed.API_PORT,
+    resolvedPort: parsed.PORT ?? apiPort,
     uploadMaxBytes: parsed.UPLOAD_MAX_SIZE_MB * 1024 * 1024,
     runtimeMode: parsed.REDIS_URL && parsed.S3_ENDPOINT ? 'clustered' : 'standalone',
   };

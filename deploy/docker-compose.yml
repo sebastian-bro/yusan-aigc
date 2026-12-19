@@ -24,14 +24,15 @@ services:
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: 13101
-      API_PORT: 13101
+      PORT: 3001
+      API_PORT: 3001
+      WEB_PORT: ${WEB_PORT:-3000}
       DATA_DIR: /app/data
       DATABASE_URL: file:/app/data/yusan.db
       TZ: ${TZ:-Asia/Shanghai}
       BRAND_NAME: ${BRAND_NAME:-御三万象}
       APP_DOMAIN: ${APP_DOMAIN:-}
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:13100}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:-}
@@ -49,9 +50,9 @@ services:
     volumes:
       - "${DATA_HOST_DIR:-../data}:/app/data"
     ports:
-      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-13101}:13101"
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-3001}:3001"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:13101/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -73,7 +74,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_BIND_HOST:-0.0.0.0}:${WEB_PORT:-13100}:8080"
+      - "${WEB_BIND_HOST:-0.0.0.0}:${WEB_PORT:-3000}:8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
       interval: 15s

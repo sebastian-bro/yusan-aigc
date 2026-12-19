@@ -12,10 +12,12 @@ import {
   createErrorResponse,
   createSuccessResponse,
   DB_SCHEMA_VERSION,
+  DEFAULT_API_PORT,
   DEFAULT_SITE_FOOTER,
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
   DEFAULT_SUBTITLE_CONFIG,
+  DEFAULT_WEB_PORT,
   ERROR_CODES,
   ERROR_MESSAGES_ZH,
   filterMenuGroupsForTemplate,
@@ -25,9 +27,12 @@ import {
   getAnnotationFixMenuItems,
   InitSetupInputSchema,
   isValidPurgePhrase,
+  LockedPortsSchema,
   LoginInputSchema,
+  MAX_AUTO_PORT,
   MediaUrlSchema,
   MenuCatalogResponseSchema,
+  PORTS_LOCK_FILENAME,
   PURGE_CONFIRM_PHRASES,
   PurgeRequestInputSchema,
   RefineImageInputSchema,
@@ -253,44 +258,31 @@ describe('purge confirmation and light/dark theme tokens', () => {
     }
   });
 
-  it('validates VoiceProfile, CloneVoiceInput, SubtitleConfig defaults/bounds, and DB_SCHEMA_VERSION=2', () => {
+  it('validates VoiceProfile, SubtitleConfig, LockedPortsSchema, and DB_SCHEMA_VERSION=2', () => {
     expect(DB_SCHEMA_VERSION).toBe(2);
-    expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({
-      BOTTOM_SAFE: 22,
-      LOWER_MID: 35,
-      CENTER: 50,
-      TOP_SAFE: 74,
-    });
+    expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({ BOTTOM_SAFE: 22, LOWER_MID: 35, CENTER: 50, TOP_SAFE: 74 });
     expect(SubtitleConfigSchema.parse({})).toEqual(DEFAULT_SUBTITLE_CONFIG);
     expect(SubtitleConfigSchema.safeParse({ marginBottomPct: 5 }).success).toBe(false);
     expect(SubtitleConfigSchema.safeParse({ marginBottomPct: 90 }).success).toBe(false);
     expect(
       SubtitleConfigSchema.parse({
-        positionPreset: 'CUSTOM',
-        marginBottomPct: 42,
-        fontSize: 'LG',
-        stylePreset: 'GOLD_HIGHLIGHT',
-        maxCharsPerLine: 14,
+        positionPreset: 'CUSTOM', marginBottomPct: 42, fontSize: 'LG', stylePreset: 'GOLD_HIGHLIGHT', maxCharsPerLine: 14,
       }).stylePreset,
     ).toBe('GOLD_HIGHLIGHT');
 
     const voice = VoiceProfileSchema.parse({
-      id: 'vp_1',
-      userId: 'u_1',
-      name: '陈老板原声',
-      sampleAssetId: 'a_1',
-      providerVoiceId: 'mock_voice_1234',
-      previewAudioUrl: '/api/v1/media/files/users/u1/assets/voice_1.wav',
-      sampleDurationSec: 15.5,
-      createdAt: '2026-12-19T00:00:00.000Z',
-      updatedAt: '2026-12-19T00:00:00.000Z',
+      id: 'vp_1', userId: 'u_1', name: '陈老板原声', sampleAssetId: 'a_1', providerVoiceId: 'mock_voice_1234',
+      previewAudioUrl: '/api/v1/media/files/users/u1/assets/voice_1.wav', sampleDurationSec: 15.5,
+      createdAt: '2026-12-19T00:00:00.000Z', updatedAt: '2026-12-19T00:00:00.000Z',
     });
     expect(voice.status).toBe('READY');
     expect(voice.driver).toBe('mock');
-    expect(
-      CloneVoiceInputSchema.parse({ name: '陈老板原声', sampleAssetId: 'a_1' }).name,
-    ).toBe('陈老板原声');
+    expect(CloneVoiceInputSchema.parse({ name: '陈老板原声', sampleAssetId: 'a_1' }).name).toBe('陈老板原声');
     expect(ERROR_MESSAGES_ZH.VOICE_CLONE_FAILED).toContain('声音克隆失败');
     expect(ERROR_MESSAGES_ZH.VOICE_NOT_FOUND).toContain('克隆音色');
+
+    expect([DEFAULT_WEB_PORT, DEFAULT_API_PORT, MAX_AUTO_PORT, PORTS_LOCK_FILENAME]).toEqual([3000, 3001, 3999, 'ports.json']);
+    expect(LockedPortsSchema.parse({ webPort: 3000, apiPort: 3001, lockedAt: '2026-12-20T00:00:00.000Z' }).webPort).toBe(3000);
+    expect(LockedPortsSchema.safeParse({ webPort: 3000, apiPort: 3000, lockedAt: '2026-12-20T00:00:00.000Z' }).success).toBe(false);
   });
 });

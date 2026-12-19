@@ -105,7 +105,7 @@ describe('HTTP 206 streaming Range proxy, XSS guards, downloads, and storage cle
 
       const mp4Res = await rt.app.inject({
         method: 'GET', url: `/api/v1/workflows/${wfId}/download`,
-        headers: { ...userA.headers, origin: 'http://127.0.0.1:13100' },
+        headers: { ...userA.headers, origin: 'http://localhost:3000' },
       });
       expect(mp4Res.statusCode).toBe(200);
       expect(mp4Res.headers['content-type']).toBe('video/mp4');
