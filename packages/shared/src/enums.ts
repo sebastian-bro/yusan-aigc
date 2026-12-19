@@ -15,14 +15,23 @@ export type ChannelCapability = z.infer<typeof ChannelCapabilitySchema>;
 
 export const CHANNEL_DRIVERS = [
   'openai-compat',
-  'muse2api',
+  'anthropic-compat',
+  'gemini-compat',
+  'dashscope-compat',
   'kling-compat',
   'jimeng-compat',
+  'minimax-compat',
+  'vidu-compat',
+  'muse2api',
   'tts-compat',
   'mock',
 ] as const;
 export const ChannelDriverSchema = z.enum(CHANNEL_DRIVERS);
 export type ChannelDriver = z.infer<typeof ChannelDriverSchema>;
+
+export const AUTH_HEADER_MODES = ['bearer', 'x-api-key', 'x-goog-api-key', 'token'] as const;
+export const AuthHeaderModeSchema = z.enum(AUTH_HEADER_MODES);
+export type AuthHeaderMode = z.infer<typeof AuthHeaderModeSchema>;
 
 export const CHANNEL_HEALTH_STATUSES = [
   'HEALTHY',

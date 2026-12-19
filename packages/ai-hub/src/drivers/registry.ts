@@ -1,19 +1,29 @@
-// Driver registry mapping channel driver IDs to vendor-isolated adapter implementations.
+// Driver registry mapping all 11 channel driver IDs to vendor-isolated adapter implementations.
 import { AiHubError } from '../errors.js';
 import type { ChannelDriverId } from '../types.js';
+import { anthropicCompatDriver } from './anthropic-compat.js';
+import { dashScopeCompatDriver } from './dashscope-compat.js';
+import { geminiCompatDriver } from './gemini-compat.js';
 import { jimengCompatDriver } from './jimeng-compat.js';
 import { klingCompatDriver } from './kling-compat.js';
+import { miniMaxCompatDriver } from './minimax-compat.js';
 import { mockDriver } from './mock.js';
 import { muse2ApiDriver } from './muse2api.js';
 import { openAiCompatDriver } from './openai-compat.js';
 import { ttsCompatDriver } from './tts-compat.js';
 import type { ChannelDriverAdapter } from './types.js';
+import { viduCompatDriver } from './vidu-compat.js';
 
 const BUILTIN_DRIVERS: readonly ChannelDriverAdapter[] = [
   openAiCompatDriver,
-  muse2ApiDriver,
+  anthropicCompatDriver,
+  geminiCompatDriver,
+  dashScopeCompatDriver,
   klingCompatDriver,
   jimengCompatDriver,
+  miniMaxCompatDriver,
+  viduCompatDriver,
+  muse2ApiDriver,
   ttsCompatDriver,
   mockDriver,
 ];

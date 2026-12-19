@@ -1,5 +1,13 @@
-// Unit tests verifying live multi-segment billing, multi-image URL parsing, binding, and dialog scroll lock.
+// Unit tests for studio billing, multi-image URL binding, dialog scroll lock, and channel presets/meta.
+import { getPresetsForCapability } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
+import {
+  applyPresetToForm,
+  buildCapabilitiesMeta,
+  defaultDriverForCapability,
+  resetFormForCapability,
+  toChannelFormState,
+} from '../src/components/admin/ChannelCapabilitySections';
 import {
   buildMultiImageSegments,
   computeStudioBilling,
@@ -157,5 +165,74 @@ describe('dialog ref-counted body scroll lock', () => {
         delete (globalThis as Record<string, unknown>)['document'];
       }
     }
+  });
+});
+
+describe('admin channel presets, first/last frame, and advanced meta', () => {
+  it('applies VIDEO and AUDIO presets while preserving typed apiKey and forwarding capabilitiesMeta', () => {
+    const base = { ...toChannelFormState(null, 'VIDEO'), apiKey: 'sk-keep-me' };
+    const jimeng = getPresetsForCapability('VIDEO').find((p) => p.driver === 'jimeng-compat')!;
+    const mergedVideo = { ...base, ...applyPresetToForm(jimeng), submitPath: ' /v2/submit ', healthPath: ' /models ' };
+    expect(mergedVideo.apiKey).toBe('sk-keep-me');
+    expect(mergedVideo.supportsFirstLastFrame).toBe(true);
+    const videoMeta = buildCapabilitiesMeta(mergedVideo);
+    expect(videoMeta.supportsFirstLastFrame).toBe(true);
+    expect(videoMeta.submitPath).toBe('/v2/submit');
+    expect(videoMeta.healthPath).toBe('/models');
+
+    const fish = getPresetsForCapability('AUDIO').find((p) => p.capabilitiesMeta?.protocol === 'fish')!;
+    const mergedAudio = { ...toChannelFormState(null, 'AUDIO'), ...applyPresetToForm(fish), authHeaderMode: 'bearer' as const };
+    const audioMeta = buildCapabilitiesMeta(mergedAudio);
+    expect(audioMeta.protocol).toBe('fish');
+    expect(audioMeta.ttsPath).toBe('/v1/tts');
+    expect(audioMeta.clonePath).toBe('/model');
+    expect(audioMeta.authHeaderMode).toBe('bearer');
+  });
+
+  it('includes anthropicVersion only for anthropic-compat and chatPath for LLM/VLM', () => {
+    const claude = getPresetsForCapability('LLM').find((p) => p.driver === 'anthropic-compat')!;
+    const form = {
+      ...toChannelFormState(null, 'LLM'),
+      ...applyPresetToForm(claude),
+      authHeaderMode: 'x-api-key' as const,
+      anthropicVersion: '2023-06-01',
+      chatPath: '/v1/messages',
+    };
+    const meta = buildCapabilitiesMeta(form);
+    expect(meta.authHeaderMode).toBe('x-api-key');
+    expect(meta.anthropicVersion).toBe('2023-06-01');
+    expect(meta.chatPath).toBe('/v1/messages');
+
+    const nonAnthropic = buildCapabilitiesMeta({ ...form, driver: 'openai-compat' });
+    expect(nonAnthropic.anthropicVersion).toBeUndefined();
+  });
+
+  it('resets stale preset and custom path fields on capability switch while preserving apiKey', () => {
+    const claude = getPresetsForCapability('LLM').find((p) => p.driver === 'anthropic-compat')!;
+    const llmDraft = {
+      ...toChannelFormState(null, 'LLM'),
+      ...applyPresetToForm(claude),
+      apiKey: 'sk-preserve-key',
+      weight: 200,
+      maxConcurrency: 8,
+      authHeaderMode: 'x-api-key' as const,
+      anthropicVersion: '2023-06-01',
+      chatPath: '/v1/messages',
+      healthPath: '/v1/models',
+    };
+    const switchedToVideo = resetFormForCapability(llmDraft, 'VIDEO');
+    expect(switchedToVideo.capability).toBe('VIDEO');
+    expect(switchedToVideo.driver).toBe(defaultDriverForCapability('VIDEO'));
+    expect(switchedToVideo.apiKey).toBe('sk-preserve-key');
+    expect(switchedToVideo.weight).toBe(200);
+    expect(switchedToVideo.maxConcurrency).toBe(8);
+    expect(switchedToVideo.name).toBe('');
+    expect(switchedToVideo.baseUrl).toBe('');
+    expect(switchedToVideo.modelId).toBe('');
+    expect(switchedToVideo.authHeaderMode).toBe('');
+    expect(switchedToVideo.anthropicVersion).toBe('');
+    expect(switchedToVideo.chatPath).toBe('');
+    expect(switchedToVideo.healthPath).toBe('');
+    expect(switchedToVideo.audioProtocol).toBe('openai');
   });
 });

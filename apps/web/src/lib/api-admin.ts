@@ -9,6 +9,7 @@ import type {
   CreateChannelInput,
   MenuGroup,
   MenuItem,
+  ProbeChannelInput,
   PurgeResult,
   QuotaLedgerEntry,
   SiteBranding,
@@ -36,6 +37,8 @@ export const adminApi = {
     apiRequest<{ deleted: boolean }>(`/v1/admin/channels/${id}`, { method: 'DELETE' }),
   testChannel: (id: string) =>
     apiRequest<TestChannelConnectivityResult>(`/v1/admin/channels/${id}/test`, { method: 'POST' }),
+  probeChannel: (input: ProbeChannelInput) =>
+    apiRequest<TestChannelConnectivityResult>('/v1/admin/channels/probe', { method: 'POST', body: input }),
 
   listUsers: () => apiRequest<UserProfile[]>('/v1/admin/users'),
   createUser: (input: AdminCreateUserInput) =>

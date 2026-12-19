@@ -11,11 +11,12 @@ import {
   THEME_PALETTES,
   filterMenuGroupsForTemplate,
   getAnnotationFixMenuItems,
+  getDriversForCapability,
   getErrorMessageZh,
   type VideoModelCapabilitiesSummary,
 } from '@yusan/shared';
 import { describe, expect, it } from 'vitest';
-import { CAPABILITY_DRIVERS, defaultDriverForCapability } from '../src/components/admin/ChannelCapabilitySections';
+import { defaultDriverForCapability } from '../src/components/admin/ChannelCapabilitySections';
 import { resolvePresetFromItem } from '../src/components/storyboard/QuickFixChipPanel';
 import {
   TEMPLATE_CATEGORY_TABS,
@@ -125,6 +126,7 @@ describe('spec-agnostic catalog & dynamic model capabilities', () => {
       durations: [6, 10],
       defaultAspectRatio: '16:9',
       defaultDurationSec: 6,
+      supportsFirstLastFrame: false,
       activeModels: [],
     };
     expect(resolveSafeVideoSpecs(caps, '9:16', 15)).toEqual({ aspectRatio: '16:9', clipDurationSec: 6 });
@@ -253,9 +255,10 @@ describe('copy duration gauge, download filename parser, and draft storage', () 
     expect(isReusableWorkflowStatus('CANCELLED')).toBe(false);
 
     expect(defaultDriverForCapability('AUDIO')).toBe('tts-compat');
-    expect(CAPABILITY_DRIVERS.AUDIO.map((d) => d.value)).not.toContain('muse2api');
-    expect(CAPABILITY_DRIVERS.IMAGE.map((d) => d.value)).not.toContain('jimeng-compat');
-    expect(CAPABILITY_DRIVERS.VIDEO.map((d) => d.value)).toContain('jimeng-compat');
+    expect(getDriversForCapability('AUDIO').map((d) => d.driver)).toEqual(['tts-compat']);
+    expect(getDriversForCapability('IMAGE').map((d) => d.driver)).not.toContain('jimeng-compat');
+    expect(getDriversForCapability('VIDEO').map((d) => d.driver)).toContain('jimeng-compat');
+    expect(getDriversForCapability('VIDEO').map((d) => d.driver)).not.toContain('mock');
 
     expect(shouldRunWorkflowRecovery(false, false, false)).toBe(true);
     expect(shouldRunWorkflowRecovery(false, false, true)).toBe(false);

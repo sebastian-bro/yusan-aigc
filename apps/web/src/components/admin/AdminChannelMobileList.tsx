@@ -1,5 +1,5 @@
 // Mobile card list renderer for Admin AI channels preventing narrow-viewport table squishing.
-import type { Channel } from '@yusan/shared';
+import { getChannelDriverLabel, type Channel } from '@yusan/shared';
 import { PlugZap, Trash2 } from 'lucide-react';
 import { CAPABILITY_LABELS_ZH } from '../../pages/admin/admin-fallbacks';
 import { Badge } from '../ui/Badge';
@@ -24,6 +24,7 @@ function ChannelMobileCard(props: {
   onDelete: () => void;
 }) {
   const { ch } = props;
+  const driverLabel = getChannelDriverLabel(ch.driver);
   const healthTone = ch.healthStatus === 'HEALTHY' ? 'success' : ch.healthStatus === 'DEGRADED' ? 'warning' : 'danger';
   return (
     <div className="p-3.5 space-y-3">
@@ -39,7 +40,7 @@ function ChannelMobileCard(props: {
         <Switch checked={ch.enabled} onChange={props.onToggle} ariaLabel={`启用或停用渠道 ${ch.name}`} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-secondary">
-        <Badge tone="neutral">{ch.driver}</Badge>
+        <Badge tone="neutral" className="max-w-full"><span className="truncate" title={driverLabel}>{driverLabel}</span></Badge>
         <Badge tone={healthTone}>{ch.healthStatus}{ch.lastLatencyMs ? ` · ${ch.lastLatencyMs}ms` : ''}</Badge>
         <span className="ml-auto">权重 {ch.weight} · 并发 {ch.maxConcurrency}</span>
       </div>

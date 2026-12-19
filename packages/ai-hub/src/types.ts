@@ -4,11 +4,19 @@ import type { AiHubErrorCode } from './errors.js';
 export const CHANNEL_CAPABILITIES = ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'] as const;
 export type ChannelCapability = (typeof CHANNEL_CAPABILITIES)[number];
 
+export const AUTH_HEADER_MODES = ['bearer', 'x-api-key', 'x-goog-api-key', 'token'] as const;
+export type AuthHeaderMode = (typeof AUTH_HEADER_MODES)[number];
+
 export const CHANNEL_DRIVERS = [
   'openai-compat',
-  'muse2api',
+  'anthropic-compat',
+  'gemini-compat',
+  'dashscope-compat',
   'kling-compat',
   'jimeng-compat',
+  'minimax-compat',
+  'vidu-compat',
+  'muse2api',
   'tts-compat',
   'mock',
 ] as const;
@@ -138,6 +146,7 @@ export interface VideoSubmitResult {
   status: VideoTaskStatus;
   videoUrl?: string;
   coverUrl?: string;
+  downloadHeaders?: Record<string, string>;
   rawStatus?: string;
 }
 
@@ -151,6 +160,7 @@ export interface VideoPollResult {
   progress?: number;
   videoUrl?: string;
   coverUrl?: string;
+  downloadHeaders?: Record<string, string>;
   durationSeconds?: number;
   errorMessage?: string;
   rawStatus?: string;

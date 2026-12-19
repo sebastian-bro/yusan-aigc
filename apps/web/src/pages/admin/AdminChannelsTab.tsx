@@ -1,5 +1,13 @@
 // Admin AI model channels tab with visual routing topology, config drawer, and double-confirmed delete.
-import type { Channel, ChannelCapability, CreateChannelInput, TestChannelConnectivityResult, UpdateChannelInput } from '@yusan/shared';
+import {
+  getChannelDriverLabel,
+  type Channel,
+  type ChannelCapability,
+  type CreateChannelInput,
+  type ProbeChannelInput,
+  type TestChannelConnectivityResult,
+  type UpdateChannelInput,
+} from '@yusan/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Cpu, PlugZap, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -54,13 +62,16 @@ function RoutingTopologyStrip({ channels }: { channels: readonly Channel[] }) {
 
 function ChannelRow(props: { ch: Channel; testing: boolean; onEdit: () => void; onToggle: (v: boolean) => void; onTest: () => void; onDelete: () => void }) {
   const { ch } = props;
+  const driverLabel = getChannelDriverLabel(ch.driver);
   return (
     <tr className="hover:bg-elevated">
       <td className="py-3 px-4 whitespace-nowrap">
         <button type="button" onClick={props.onEdit} className="font-semibold text-text-primary hover:text-primary cursor-pointer text-left">{ch.name}</button>
         <div className="text-[11px] text-text-muted">{CAPABILITY_LABELS_ZH[ch.capability]} · {ch.modelId} · {ch.apiKeyMask}</div>
       </td>
-      <td className="py-3 px-4 whitespace-nowrap"><Badge tone="neutral">{ch.driver}</Badge></td>
+      <td className="py-3 px-4 whitespace-nowrap">
+        <Badge tone="neutral" className="max-w-[220px]"><span className="truncate" title={driverLabel}>{driverLabel}</span></Badge>
+      </td>
       <td className="py-3 px-4 text-text-secondary whitespace-nowrap">权重 {ch.weight} · 并发 {ch.maxConcurrency}</td>
       <td className="py-3 px-4 whitespace-nowrap"><Badge tone={ch.healthStatus === 'HEALTHY' ? 'success' : ch.healthStatus === 'DEGRADED' ? 'warning' : 'danger'}>{ch.healthStatus}{ch.lastLatencyMs ? ` · ${ch.lastLatencyMs}ms` : ''}</Badge></td>
       <td className="py-3 px-4 whitespace-nowrap"><Switch checked={ch.enabled} onChange={props.onToggle} ariaLabel={`启用或停用渠道 ${ch.name}`} /></td>
@@ -77,6 +88,7 @@ function useChannelMutations(onCloseDrawer: () => void) {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [probing, setProbing] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestChannelConnectivityResult | null>(null);
   const refresh = () => Promise.all([
@@ -86,8 +98,15 @@ function useChannelMutations(onCloseDrawer: () => void) {
 
   const testChannel = async (id: string) => {
     setTestingId(id);
-    try { const res = await adminApi.testChannel(id); setTestResult(res); notifyToast(res.ok ? 'success' : 'error', `${res.messageZh}（${res.latencyMs}ms）`); }
+    try { const res = await adminApi.testChannel(id); setTestResult(res); await refresh(); notifyToast(res.ok ? 'success' : 'error', `${res.messageZh}（${res.latencyMs}ms）`); }
     catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setTestingId(null); }
+  };
+
+  const probeChannel = async (input: ProbeChannelInput) => {
+    setProbing(true);
+    try { const res = await adminApi.probeChannel(input); setTestResult(res); notifyToast(res.ok ? 'success' : 'error', `${res.messageZh}（${res.latencyMs}ms）`); }
+    catch (e) { const msg = resolveFriendlyErrorZh(e); setTestResult({ ok: false, latencyMs: 0, messageZh: msg, checkedAt: new Date().toISOString() }); notifyToast('error', msg); }
+    finally { setProbing(false); }
   };
 
   const createChannel = async (input: CreateChannelInput) => {
@@ -108,7 +127,7 @@ function useChannelMutations(onCloseDrawer: () => void) {
     catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setDeleting(false); }
   };
 
-  return { saving, deleting, testingId, testResult, setTestResult, testChannel, createChannel, updateChannel, removeChannel, refresh };
+  return { saving, deleting, probing, testingId, testResult, setTestResult, testChannel, probeChannel, createChannel, updateChannel, removeChannel, refresh };
 }
 
 function ChannelTableSection(props: {
@@ -190,7 +209,7 @@ export function AdminChannelsTab() {
         onTest={(id) => void mut.testChannel(id)}
         onDelete={setDeleteTarget}
       />
-      <ChannelConfigDrawer open={drawerOpen} channel={editing} saving={mut.saving} testing={Boolean(editing && mut.testingId === editing.id)} testResult={mut.testResult} onClose={() => setDrawerOpen(false)} onTest={(id) => void mut.testChannel(id)} onCreate={mut.createChannel} onUpdate={mut.updateChannel} />
+      <ChannelConfigDrawer open={drawerOpen} channel={editing} defaultCapability={cap === 'ALL' ? 'VIDEO' : cap} saving={mut.saving} probing={mut.probing} testResult={mut.testResult} onClose={() => setDrawerOpen(false)} onClearTestResult={() => mut.setTestResult(null)} onProbeDraft={mut.probeChannel} onCreate={mut.createChannel} onUpdate={mut.updateChannel} />
       <ConfirmModal open={Boolean(deleteTarget)} title="确认移除模型渠道" description="移除后该渠道将停止参与全站模型路由，且存储的加密密钥会被彻底清除。" highlightLabel={deleteTarget ? `${deleteTarget.name} · ${CAPABILITY_LABELS_ZH[deleteTarget.capability]}` : undefined} confirmText="确认移除渠道" busy={mut.deleting} onCancel={() => setDeleteTarget(null)} onConfirm={() => deleteTarget ? mut.removeChannel(deleteTarget.id, () => setDeleteTarget(null)) : undefined} />
     </div>
   );

@@ -7,7 +7,7 @@ import type {
   VideoSubmitRequest,
   VideoSubmitResult,
 } from '../types.js';
-import { probeEndpoint, requestJson } from './http.js';
+import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
 import {
   collectUniqueImageUrls,
   isRecord,
@@ -124,9 +124,10 @@ async function pollJimengVideo(
   options?: DriverExecutionOptions,
 ): Promise<VideoPollResult> {
   const submitPath = readExtraString(channel, 'submitPath') ?? DEFAULT_SUBMIT_PATH;
+  const pollTemplate = readExtraString(channel, 'pollPath') ?? `${submitPath.replace(/\/+$/, '')}/{id}`;
   const payload = await requestJson({
     channel,
-    path: `${submitPath}/${encodeURIComponent(request.taskId)}`,
+    path: resolveTemplatePath(pollTemplate, request.taskId),
     method: 'GET',
     options,
   });

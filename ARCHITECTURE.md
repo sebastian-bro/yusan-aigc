@@ -48,7 +48,7 @@
 │   └── web/            # React 19 + Vite 6 + Tailwind v4 工作台与管理后台
 ├── packages/
 │   ├── shared/         # 单一事实源：APP_VERSION、DB_SCHEMA_VERSION、port-lock、runSerializedDbWrite、Zod 契约、错误码、主题与编译器
-│   └── ai-hub/         # 厂商隔离 SDK：5 类驱动、AES-256-GCM、熔断降级、safeFetch SSRF 防护
+│   └── ai-hub/         # 厂商协议隔离 SDK：10 种生产协议驱动、AES-256-GCM、熔断降级、safeFetch SSRF 防护
 ├── deploy/             # 单容器 Docker Compose（api + 可选 caddy）、Dockerfile、Nginx/Caddy 反代模板与安装/升级/发版脚本
 ├── scripts/            # dev-zero、port-lock、ops-purge、bump-version、boundary-check、privacy-scan、release
 ├── tests/              # 全仓边界、隐私、零配置与发版归档回归测试

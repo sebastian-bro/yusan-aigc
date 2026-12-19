@@ -10,8 +10,12 @@ export {
   type RedisLikeClient,
 } from './circuit-breaker.js';
 export { decryptApiKey, encryptApiKey, generateMasterKey, maskApiKey } from './crypto.js';
+export { anthropicCompatDriver } from './drivers/anthropic-compat.js';
+export { dashScopeCompatDriver } from './drivers/dashscope-compat.js';
+export { geminiCompatDriver } from './drivers/gemini-compat.js';
 export { jimengCompatDriver } from './drivers/jimeng-compat.js';
 export { klingCompatDriver } from './drivers/kling-compat.js';
+export { miniMaxCompatDriver } from './drivers/minimax-compat.js';
 export { mockDriver } from './drivers/mock.js';
 export { muse2ApiDriver } from './drivers/muse2api.js';
 export { openAiCompatDriver } from './drivers/openai-compat.js';
@@ -21,6 +25,7 @@ export {
   getDriver,
 } from './drivers/registry.js';
 export { ttsCompatDriver } from './drivers/tts-compat.js';
+export { viduCompatDriver } from './drivers/vidu-compat.js';
 export type {
   AudioDriver,
   ChannelDriverAdapter,
@@ -60,11 +65,13 @@ export {
   type ChannelProvider,
 } from './router.js';
 export {
+  AUTH_HEADER_MODES,
   CHANNEL_CAPABILITIES,
   CHANNEL_DRIVERS,
   type AudioFormat,
   type AudioSynthesizeRequest,
   type AudioSynthesizeResult,
+  type AuthHeaderMode,
   type CapabilityRoutingContext,
   type ChannelCapability,
   type ChannelConfig,

@@ -11,6 +11,7 @@ import type {
   VlmAnalyzeResult,
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
+import { pollOpenAiVideo, submitOpenAiVideo } from './openai-video.js';
 import {
   collectUniqueImageUrls,
   detectImageMime,
@@ -66,7 +67,7 @@ export async function runOpenAiVlm(
   };
   const payload = await requestJson({
     channel,
-    path: '/chat/completions',
+    path: readExtraString(channel, 'chatPath') ?? '/chat/completions',
     method: 'POST',
     body,
     options,
@@ -97,7 +98,7 @@ export async function runOpenAiLlm(
   }
   const payload = await requestJson({
     channel,
-    path: '/chat/completions',
+    path: readExtraString(channel, 'chatPath') ?? '/chat/completions',
     method: 'POST',
     body,
     options,
@@ -155,7 +156,7 @@ async function runOpenAiImage(
   if (request.style !== undefined) body.style = request.style;
   const payload = await requestJson({
     channel,
-    path: '/images/generations',
+    path: readExtraString(channel, 'imagePath') ?? '/images/generations',
     method: 'POST',
     body,
     options,
@@ -171,7 +172,7 @@ async function runOpenAiImage(
 
 export const openAiCompatDriver: ChannelDriverAdapter = {
   id: 'openai-compat',
-  supportedCapabilities: ['VLM', 'LLM', 'IMAGE'],
+  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO'],
   vlm: {
     analyzeImage: runOpenAiVlm,
   },
@@ -180,6 +181,10 @@ export const openAiCompatDriver: ChannelDriverAdapter = {
   },
   image: {
     generateImage: runOpenAiImage,
+  },
+  video: {
+    submitVideo: submitOpenAiVideo,
+    pollVideo: pollOpenAiVideo,
   },
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/models';

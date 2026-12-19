@@ -131,20 +131,60 @@ async function synthesizeMiniMaxAudio(
   };
 }
 
+async function synthesizeFishAudio(
+  channel: ChannelConfig,
+  request: AudioSynthesizeRequest,
+  options?: DriverExecutionOptions,
+): Promise<AudioSynthesizeResult> {
+  const format = resolveAudioFormat(request.format);
+  const path = readExtraString(channel, 'ttsPath') ?? '/v1/tts';
+  const voice = request.voice ?? readExtraString(channel, 'defaultVoice');
+  const body: Record<string, unknown> = { text: request.text, format };
+  if (voice !== undefined && voice.trim().length > 0) body.reference_id = voice.trim();
+  const result = await requestBinaryOrJson({
+    channel,
+    path,
+    method: 'POST',
+    body,
+    options,
+    extraHeaders: channel.model.trim().length > 0 ? { model: channel.model.trim() } : undefined,
+  });
+  if (result.buffer !== undefined && result.buffer.length > 0) {
+    return {
+      audioBase64: result.buffer.toString('base64'),
+      format,
+      mimeType: result.contentType.startsWith('audio/') ? result.contentType : MIME_BY_FORMAT[format],
+    };
+  }
+  if (result.json !== undefined) {
+    const audioUrl = readString(result.json, 'audio_url') ?? readString(result.json, 'url');
+    const audioBase64 = readString(result.json, 'audio_base64') ?? readString(result.json, 'audio');
+    if (audioUrl !== undefined || audioBase64 !== undefined) {
+      return { audioUrl, audioBase64, format, mimeType: MIME_BY_FORMAT[format] };
+    }
+  }
+  throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', 'Fish Audio 接口未返回音频数据', {
+    channelId: channel.id,
+  });
+}
+
 export const ttsCompatDriver: ChannelDriverAdapter = {
   id: 'tts-compat',
   supportedCapabilities: ['AUDIO'],
   audio: {
     synthesizeAudio(channel, request, options) {
       const protocol = readExtraString(channel, 'protocol') ?? 'openai';
-      return protocol === 'minimax'
-        ? synthesizeMiniMaxAudio(channel, request, options)
-        : synthesizeOpenAiAudio(channel, request, options);
+      if (protocol === 'minimax') return synthesizeMiniMaxAudio(channel, request, options);
+      if (protocol === 'fish') return synthesizeFishAudio(channel, request, options);
+      return synthesizeOpenAiAudio(channel, request, options);
     },
     cloneVoice: cloneTtsVoice,
   },
   checkConnectivity(channel, options) {
-    const healthPath = readExtraString(channel, 'healthPath') ?? '/models';
+    const protocol = readExtraString(channel, 'protocol') ?? 'openai';
+    const defaultHealth =
+      protocol === 'fish' ? '/model?page_size=1' : protocol === 'minimax' ? '/v1/models' : '/models';
+    const healthPath = readExtraString(channel, 'healthPath') ?? defaultHealth;
     return probeEndpoint(channel, healthPath, options);
   },
 };

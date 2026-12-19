@@ -14,6 +14,7 @@ export const DEFAULT_VIDEO_CAPABILITIES: VideoModelCapabilitiesSummary = {
   durations: [5, 8, 10],
   defaultAspectRatio: '9:16',
   defaultDurationSec: 5,
+  supportsFirstLastFrame: false,
   activeModels: [],
 };
 

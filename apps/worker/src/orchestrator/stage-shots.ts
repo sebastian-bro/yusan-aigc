@@ -100,37 +100,26 @@ async function generateAndPersistSegmentVideo(
   const resolvedEndImageUrl = await resolveExternalImageUrl(input.endImageUrl, input.mediaPersister, input.signal, uid);
   const resolvedRefUrls = await resolveExternalImageUrlList(input.referenceImageUrls, input.mediaPersister, input.signal, uid);
   const submitted = await input.router.submitVideo(routingCtx, {
-    prompt: videoPrompt,
-    negativePrompt: input.negativePrompt || undefined,
-    imageUrl: resolvedImageUrl,
-    endImageUrl: resolvedEndImageUrl,
-    referenceImageUrls: resolvedRefUrls,
-    aspectRatio: input.aspectRatio,
-    durationSeconds: input.segment.durationSec,
-    seed: input.seed,
+    prompt: videoPrompt, negativePrompt: input.negativePrompt || undefined,
+    imageUrl: resolvedImageUrl, endImageUrl: resolvedEndImageUrl, referenceImageUrls: resolvedRefUrls,
+    aspectRatio: input.aspectRatio, durationSeconds: input.segment.durationSec, seed: input.seed,
   });
-  const upstreamVideoUrl =
+  const readyVideo =
     submitted.data.status === 'SUCCEEDED' && submitted.data.videoUrl
-      ? submitted.data.videoUrl
+      ? { videoUrl: submitted.data.videoUrl, downloadHeaders: submitted.data.downloadHeaders }
       : await pollUntilVideoReady(input, submitted.channelId, submitted.data.taskId);
   const persistedVideo = await input.mediaPersister.persistFromUrl({
-    sourceUrl: upstreamVideoUrl,
-    userId: input.context.userId,
+    sourceUrl: readyVideo.videoUrl,
+    userId: uid,
     workflowId: input.context.workflowId,
     fallbackExtension: 'mp4',
+    ...(readyVideo.downloadHeaders ? { headers: readyVideo.downloadHeaders } : {}),
     signal: input.signal,
   });
   await input.stateStore.recordJob({
-    workflowId: input.context.workflowId,
-    segmentIndex: input.segment.segmentIndex,
-    kind: 'VIDEO',
-    status: 'COMPLETED',
-    progress: 100,
-    channelId: submitted.channelId,
-    modelUsed: submitted.model,
-    promptFinal: videoPrompt,
-    upstreamTaskId: submitted.data.taskId,
-    resultUrl: persistedVideo.publicUrl,
+    workflowId: input.context.workflowId, segmentIndex: input.segment.segmentIndex, kind: 'VIDEO',
+    status: 'COMPLETED', progress: 100, channelId: submitted.channelId, modelUsed: submitted.model,
+    promptFinal: videoPrompt, upstreamTaskId: submitted.data.taskId, resultUrl: persistedVideo.publicUrl,
     durationMs: Math.max(0, input.now() - startedAt),
   });
   return persistedVideo.publicUrl;

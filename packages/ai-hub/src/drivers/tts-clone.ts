@@ -199,13 +199,48 @@ async function cloneGenericVoice(
   return { providerVoiceId, previewAudioUrl, previewAudioBase64, previewMimeType };
 }
 
+async function cloneFishVoice(
+  channel: ChannelConfig,
+  request: VoiceCloneRequest,
+  options?: DriverExecutionOptions,
+): Promise<VoiceCloneResult> {
+  const form = new FormData();
+  form.append('type', 'tts');
+  form.append('train_mode', 'fast');
+  form.append('visibility', 'private');
+  form.append('title', request.voiceName);
+  form.append(
+    'voices',
+    new Blob([new Uint8Array(request.audioBuffer)], { type: request.mimeType }),
+    request.fileName,
+  );
+  if (request.previewText !== undefined && request.previewText.trim().length > 0) {
+    form.append('texts', request.previewText.trim());
+  }
+  const clonePath = readExtraString(channel, 'clonePath') ?? '/model';
+  const payload = await postMultipartJson(channel, clonePath, form, options);
+  const providerVoiceId =
+    readString(payload, '_id') ?? readString(payload, 'id') ?? readString(payload, 'voice_id');
+  if (providerVoiceId === undefined) {
+    throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', 'Fish Audio 声音克隆响应缺少模型编号', {
+      channelId: channel.id,
+    });
+  }
+  const previewAudioUrl = readString(payload, 'preview_audio_url') ?? readString(payload, 'audio_url');
+  return {
+    providerVoiceId,
+    previewAudioUrl,
+    previewMimeType: detectAudioMime(readString(payload, 'preview_mime_type'), undefined, previewAudioUrl),
+  };
+}
+
 export function cloneTtsVoice(
   channel: ChannelConfig,
   request: VoiceCloneRequest,
   options?: DriverExecutionOptions,
 ): Promise<VoiceCloneResult> {
   const protocol = readExtraString(channel, 'protocol') ?? 'openai';
-  return protocol === 'minimax'
-    ? cloneMiniMaxVoice(channel, request, options)
-    : cloneGenericVoice(channel, request, options);
+  if (protocol === 'minimax') return cloneMiniMaxVoice(channel, request, options);
+  if (protocol === 'fish') return cloneFishVoice(channel, request, options);
+  return cloneGenericVoice(channel, request, options);
 }

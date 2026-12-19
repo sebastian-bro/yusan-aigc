@@ -7,7 +7,7 @@ import type {
   VideoSubmitRequest,
   VideoSubmitResult,
 } from '../types.js';
-import { probeEndpoint, requestJson } from './http.js';
+import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
 import {
   collectUniqueImageUrls,
   isRecord,
@@ -77,9 +77,12 @@ async function submitKlingVideo(
   const trimmedImage = request.imageUrl?.trim() ?? '';
   const primaryImage = trimmedImage.length > 0 ? trimmedImage : refs[0];
   const isImageToVideo = primaryImage !== undefined && primaryImage.length > 0;
-  const path = isImageToVideo
-    ? (readExtraString(channel, 'i2vPath') ?? DEFAULT_I2V_PATH)
-    : (readExtraString(channel, 't2vPath') ?? DEFAULT_T2V_PATH);
+  const customSubmit = readExtraString(channel, 'submitPath');
+  const path =
+    customSubmit ??
+    (isImageToVideo
+      ? (readExtraString(channel, 'i2vPath') ?? DEFAULT_I2V_PATH)
+      : (readExtraString(channel, 't2vPath') ?? DEFAULT_T2V_PATH));
   const body: Record<string, unknown> = {
     model_name: channel.model,
     prompt: request.prompt,
@@ -115,13 +118,15 @@ async function pollKlingVideo(
   options?: DriverExecutionOptions,
 ): Promise<VideoPollResult> {
   const { mode, rawId } = resolveModeAndRawId(request.taskId);
+  const customPoll = readExtraString(channel, 'pollPath');
   const basePath =
     mode === 'i2v'
       ? (readExtraString(channel, 'i2vPath') ?? DEFAULT_I2V_PATH)
       : (readExtraString(channel, 't2vPath') ?? DEFAULT_T2V_PATH);
+  const pollTemplate = customPoll ?? `${basePath.replace(/\/+$/, '')}/{id}`;
   const payload = await requestJson({
     channel,
-    path: `${basePath}/${encodeURIComponent(rawId)}`,
+    path: resolveTemplatePath(pollTemplate, rawId),
     method: 'GET',
     options,
   });

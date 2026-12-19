@@ -240,4 +240,51 @@ describe('Multi-image binding, endImageUrl, generateKeyframes, and graceful fall
     });
     expect(parsed.segmentCount).toBe(10);
   });
+
+  it('forwards pollVideo and immediate submitVideo downloadHeaders only to video persistFromUrl', async () => {
+    const assets = makeAssets();
+    const veoUrl = 'https://generativelanguage.googleapis.com/v1beta/files/veo-clip:download?alt=media';
+    const veoHeaders = { 'x-goog-api-key': 'gem-key-123', Accept: '*/*' };
+    const polledHarness = createMemoryHarness();
+    const polledDriver: ChannelDriverAdapter = {
+      ...mockDriver,
+      image: {
+        async generateImage() {
+          return { images: [{ url: 'https://img.example.com/kf.png', mimeType: 'image/png' }] };
+        },
+      },
+      video: {
+        async submitVideo() {
+          return { taskId: 'veo-op-1', status: 'PROCESSING' };
+        },
+        async pollVideo() {
+          return { taskId: 'veo-op-1', status: 'SUCCEEDED', videoUrl: veoUrl, downloadHeaders: veoHeaders };
+        },
+      },
+    };
+    const polledRes = await createOrchestrator(polledHarness, buildMockGlobalChannels(), new DriverRegistry([polledDriver])).execute(
+      buildVideoGeneratePayload({ structureMode: 'SINGLE_CLIP', sourceAssets: assets, generateKeyframes: true, rescueBlurryPhotos: false }),
+    );
+    expect(polledRes.status).toBe('COMPLETED');
+    const videoReq = polledHarness.persistedUrlRequests.find((r) => r.sourceUrl === veoUrl);
+    const imgReq = polledHarness.persistedUrlRequests.find((r) => r.sourceUrl === 'https://img.example.com/kf.png');
+    expect(videoReq?.headers).toEqual(veoHeaders);
+    expect(imgReq?.headers).toBeUndefined();
+
+    const syncHarness = createMemoryHarness();
+    const syncDriver: ChannelDriverAdapter = {
+      ...mockDriver,
+      video: {
+        async submitVideo() {
+          return { taskId: 'veo-sync-1', status: 'SUCCEEDED', videoUrl: veoUrl, downloadHeaders: veoHeaders };
+        },
+        pollVideo: mockDriver.video!.pollVideo,
+      },
+    };
+    const syncRes = await createOrchestrator(syncHarness, buildMockGlobalChannels(), new DriverRegistry([syncDriver])).execute(
+      buildVideoGeneratePayload({ structureMode: 'SINGLE_CLIP', sourceAssets: assets, generateKeyframes: false, rescueBlurryPhotos: false }),
+    );
+    expect(syncRes.status).toBe('COMPLETED');
+    expect(syncHarness.persistedUrlRequests.find((r) => r.sourceUrl === veoUrl)?.headers).toEqual(veoHeaders);
+  });
 });

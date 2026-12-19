@@ -17,7 +17,7 @@
 | `apps/api` | Fastify + Prisma + SQLite（WAL）统一生产后端（`/api/health`、鉴权与会话吊销、CSRF、串行写锁账本、SSE、进程内 Worker 与本地/S3 媒体代理） |
 | `apps/worker` | FFmpeg + 多模型异步视频编排引擎（单镜直出/多段拼接、智能断句 ASS 字幕、克隆配音、SSRF 防护媒体转存） |
 | `packages/shared` | 前后端共享唯一真相源（`APP_VERSION`、`DB_SCHEMA_VERSION`、SQLite 串行写锁 `runSerializedDbWrite`、Zod 契约、错误码、主题 Tokens、编译器） |
-| `packages/ai-hub` | 厂商协议隔离的多模型路由 SDK（5 类驱动、AES-256-GCM 密文、熔断降级、SSRF 防护与响应限流） |
+| `packages/ai-hub` | 厂商协议隔离的多模型路由 SDK（10 种生产协议驱动、AES-256-GCM 密文、熔断降级、SSRF 防护与响应限流） |
 | `deploy/` | 独立命名空间 `yusan_ai` 容器编排、Nginx/Caddy 安全反代、零配置安装、在线快照升级与发版入口 |
 | `scripts/` | `dev-zero.mjs`、`start-prod.mjs`、`port-lock.mjs`、`ops-purge.mjs`、`check-audit.mjs`、`bump-version.mjs`、`boundary-check.mjs`、`privacy-scan.mjs` 与双包发版 `release.mjs` |
 | `tests/` | 全仓边界、4-MD 白名单、动态隐私、版本递增、零配置与发版产物回归测试 |

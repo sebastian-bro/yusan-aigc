@@ -44,6 +44,7 @@ export class LocalDiskMediaPersister implements MediaPersister {
 
   async persistFromUrl(params: PersistUrlParams): Promise<PersistedMedia> {
     const response = await safeFetch(params.sourceUrl, {
+      ...(params.headers ? { headers: params.headers } : {}),
       signal: this.buildFetchSignal(params.signal),
       maxResponseBytes: this.maxBytes,
       fetchImpl: this.fetchImpl,

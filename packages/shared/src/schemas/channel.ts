@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import {
   AspectRatioSchema,
+  AuthHeaderModeSchema,
   ChannelCapabilitySchema,
   ChannelDriverSchema,
   ChannelHealthStatusSchema,
@@ -31,7 +32,14 @@ export const ChannelCapabilitiesMetaSchema = z
       .default(DEFAULT_DURATIONS),
     supportsImageToVideo: z.boolean().default(true),
     supportsFirstLastFrame: z.boolean().default(false),
-    protocol: z.enum(['openai', 'minimax']).optional(),
+    protocol: z.enum(['openai', 'minimax', 'fish']).optional(),
+    authHeaderMode: AuthHeaderModeSchema.optional(),
+    anthropicVersion: z.string().trim().max(40).optional(),
+    chatPath: z.string().trim().max(120).optional(),
+    imagePath: z.string().trim().max(120).optional(),
+    submitPath: z.string().trim().max(120).optional(),
+    pollPath: z.string().trim().max(120).optional(),
+    healthPath: z.string().trim().max(120).optional(),
     ttsPath: z.string().trim().max(120).optional(),
     uploadPath: z.string().trim().max(120).optional(),
     clonePath: z.string().trim().max(120).optional(),
@@ -47,6 +55,7 @@ export const ActiveVideoModelCapabilitySchema = z.object({
   aspectRatios: z.array(AspectRatioSchema).min(1),
   durations: z.array(z.number().int().min(2).max(60)).min(1),
   supportsImageToVideo: z.boolean(),
+  supportsFirstLastFrame: z.boolean().default(false),
 });
 export type ActiveVideoModelCapability = z.infer<typeof ActiveVideoModelCapabilitySchema>;
 
@@ -55,6 +64,7 @@ export const VideoModelCapabilitiesSummarySchema = z.object({
   durations: z.array(z.number().int().min(2).max(60)).min(1),
   defaultAspectRatio: AspectRatioSchema,
   defaultDurationSec: z.number().int().min(2).max(60),
+  supportsFirstLastFrame: z.boolean().default(false),
   activeModels: z.array(ActiveVideoModelCapabilitySchema),
 });
 export type VideoModelCapabilitiesSummary = z.infer<
@@ -105,6 +115,18 @@ export const UpdateChannelInputSchema = CreateChannelInputSchema.omit({
   });
 export type UpdateChannelInput = z.infer<typeof UpdateChannelInputSchema>;
 
+export const ProbeChannelInputSchema = z.object({
+  capability: ChannelCapabilitySchema,
+  driver: ChannelDriverSchema,
+  baseUrl: z.string().trim().url().max(300),
+  apiKey: z.string().trim().min(1).max(512).optional(),
+  channelId: z.string().min(1).optional(),
+  modelId: z.string().trim().min(1).max(120),
+  capabilitiesMeta: ChannelCapabilitiesMetaSchema.default({}),
+  extraHeaders: z.record(z.string().min(1).max(64), z.string().max(256)).optional(),
+});
+export type ProbeChannelInput = z.infer<typeof ProbeChannelInputSchema>;
+
 export const TestChannelConnectivityResultSchema = z.object({
   ok: z.boolean(),
   latencyMs: z.number().int().min(0),
@@ -127,6 +149,26 @@ export const RoutingTraceSchema = z.object({
 });
 export type RoutingTrace = z.infer<typeof RoutingTraceSchema>;
 
+function collectRatiosAndDurations(activeModels: readonly ActiveVideoModelCapability[]) {
+  const ratioSet = new Set<AspectRatio>();
+  const durationSet = new Set<number>();
+  for (const model of activeModels) {
+    for (const ratio of model.aspectRatios) {
+      ratioSet.add(ratio);
+    }
+    for (const duration of model.durations) {
+      durationSet.add(duration);
+    }
+  }
+  const aspectRatios =
+    ratioSet.size > 0 ? Array.from(ratioSet) : [...DEFAULT_ASPECT_RATIOS];
+  const durations =
+    durationSet.size > 0
+      ? Array.from(durationSet).sort((a, b) => a - b)
+      : [...DEFAULT_DURATIONS];
+  return { aspectRatios, durations };
+}
+
 export function summarizeVideoModelCapabilities(
   channels: readonly Pick<
     Channel,
@@ -145,24 +187,10 @@ export function summarizeVideoModelCapabilities(
       aspectRatios: meta.supportedAspectRatios,
       durations: [...meta.supportedDurations].sort((a, b) => a - b),
       supportsImageToVideo: meta.supportsImageToVideo,
+      supportsFirstLastFrame: meta.supportsFirstLastFrame,
     };
   });
-  const ratioSet = new Set<AspectRatio>();
-  const durationSet = new Set<number>();
-  for (const model of activeModels) {
-    for (const ratio of model.aspectRatios) {
-      ratioSet.add(ratio);
-    }
-    for (const duration of model.durations) {
-      durationSet.add(duration);
-    }
-  }
-  const aspectRatios =
-    ratioSet.size > 0 ? Array.from(ratioSet) : [...DEFAULT_ASPECT_RATIOS];
-  const durations =
-    durationSet.size > 0
-      ? Array.from(durationSet).sort((a, b) => a - b)
-      : [...DEFAULT_DURATIONS];
+  const { aspectRatios, durations } = collectRatiosAndDurations(activeModels);
   const defaultAspectRatio: AspectRatio = aspectRatios.includes('9:16')
     ? '9:16'
     : (aspectRatios[0] ?? '9:16');
@@ -174,6 +202,7 @@ export function summarizeVideoModelCapabilities(
     durations,
     defaultAspectRatio,
     defaultDurationSec,
+    supportsFirstLastFrame: activeModels.some((m) => m.supportsFirstLastFrame),
     activeModels,
   };
 }

@@ -1,4 +1,4 @@
-// Shared HTTP transport, SSRF-guarded fetch, timeout control, and upstream error classification.
+// Shared HTTP transport, SSRF-guarded fetch, multi-auth headers, and endpoint normalization.
 import { AiHubError, isRetryableHttpStatus } from '../errors.js';
 import {
   ResponseSizeExceededError,
@@ -6,12 +6,21 @@ import {
   safeFetch,
   type SafeFetchResponse,
 } from '../http-guard.js';
-import type { ChannelConfig, DriverConnectivityResult } from '../types.js';
-import { isRecord, readString } from './parsers.js';
+import type { AuthHeaderMode, ChannelConfig, DriverConnectivityResult } from '../types.js';
+import { isRecord, readExtraString, readString } from './parsers.js';
 import type { DriverExecutionOptions } from './types.js';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 const HEALTH_TIMEOUT_MS = 10_000;
+const DEDUP_PREFIXES = [
+  '/compatible-mode/v1',
+  '/api/paas/v4',
+  '/api/v3',
+  '/api/v1',
+  '/v1beta',
+  '/ent/v2',
+  '/v1',
+] as const;
 
 export function buildEndpointUrl(baseUrl: string, path: string): string {
   const trimmedBase = baseUrl.trim();
@@ -20,29 +29,64 @@ export function buildEndpointUrl(baseUrl: string, path: string): string {
   }
   const normalizedBase = trimmedBase.replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  if (/\/v1$/i.test(normalizedBase) && /^\/v1(?:\/|$)/i.test(normalizedPath)) {
-    return `${normalizedBase}${normalizedPath.slice(3)}`;
+  const lowerBase = normalizedBase.toLowerCase();
+  const lowerPath = normalizedPath.toLowerCase();
+  for (const prefix of DEDUP_PREFIXES) {
+    if (lowerBase.endsWith(prefix) && (lowerPath === prefix || lowerPath.startsWith(`${prefix}/`))) {
+      return `${normalizedBase}${normalizedPath.slice(prefix.length)}`;
+    }
   }
   return `${normalizedBase}${normalizedPath}`;
+}
+
+export function resolveTemplatePath(
+  template: string,
+  taskId: string,
+  preserveSlashes = false,
+): string {
+  const encoded = preserveSlashes
+    ? taskId.split('/').map((seg) => encodeURIComponent(seg)).join('/')
+    : encodeURIComponent(taskId);
+  if (template.includes('{id}')) return template.replace(/\{id\}/g, encoded);
+  if (template.includes(':id')) return template.replace(/:id\b/g, encoded);
+  return `${template.replace(/\/+$/, '')}/${encoded}`;
+}
+
+function resolveAuthMode(channel: ChannelConfig, defaultAuthMode?: AuthHeaderMode): AuthHeaderMode {
+  const configured = readExtraString(channel, 'authHeaderMode');
+  if (
+    configured === 'bearer' ||
+    configured === 'x-api-key' ||
+    configured === 'x-goog-api-key' ||
+    configured === 'token'
+  ) {
+    return configured;
+  }
+  return defaultAuthMode ?? 'bearer';
 }
 
 export function buildAuthHeaders(
   channel: ChannelConfig,
   extra?: Record<string, string>,
+  defaultAuthMode?: AuthHeaderMode,
 ): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    ...extra,
-  };
-  if (channel.apiKey.trim().length > 0) {
-    headers.Authorization = `Bearer ${channel.apiKey.trim()}`;
+  const headers: Record<string, string> = { Accept: 'application/json', ...extra };
+  const key = channel.apiKey.trim();
+  if (key.length > 0) {
+    const mode = resolveAuthMode(channel, defaultAuthMode);
+    if (mode === 'x-api-key') headers['x-api-key'] = key;
+    else if (mode === 'x-goog-api-key') headers['x-goog-api-key'] = key;
+    else if (mode === 'token') headers.Authorization = `Token ${key}`;
+    else headers.Authorization = `Bearer ${key}`;
   }
   const customHeaders = channel.extraConfig?.headers;
   if (isRecord(customHeaders)) {
-    for (const [key, value] of Object.entries(customHeaders)) {
-      if (typeof value === 'string') {
-        headers[key] = value;
+    for (const [headerKey, value] of Object.entries(customHeaders)) {
+      if (typeof value !== 'string') continue;
+      for (const existingKey of Object.keys(headers)) {
+        if (existingKey.toLowerCase() === headerKey.toLowerCase()) delete headers[existingKey];
       }
+      headers[headerKey] = value;
     }
   }
   return headers;
@@ -56,11 +100,8 @@ export function createTimeoutController(
   const timer = setTimeout(() => controller.abort(new Error('Request timeout')), timeoutMs);
   const onParentAbort = (): void => controller.abort(parentSignal?.reason);
   if (parentSignal !== undefined) {
-    if (parentSignal.aborted) {
-      controller.abort(parentSignal.reason);
-    } else {
-      parentSignal.addEventListener('abort', onParentAbort, { once: true });
-    }
+    if (parentSignal.aborted) controller.abort(parentSignal.reason);
+    else parentSignal.addEventListener('abort', onParentAbort, { once: true });
   }
   return {
     signal: controller.signal,
@@ -107,9 +148,7 @@ export async function readErrorDetail(response: SafeFetchResponse): Promise<stri
     const parsed: unknown = JSON.parse(text);
     if (isRecord(parsed)) {
       const nestedError = parsed.error;
-      if (isRecord(nestedError)) {
-        return readString(nestedError, 'message') ?? text;
-      }
+      if (isRecord(nestedError)) return readString(nestedError, 'message') ?? text;
       return readString(parsed, 'message') ?? text;
     }
     return text;
@@ -124,6 +163,8 @@ export interface JsonRequestParams {
   method: 'GET' | 'POST';
   body?: unknown;
   options?: DriverExecutionOptions;
+  extraHeaders?: Record<string, string>;
+  defaultAuthMode?: AuthHeaderMode;
 }
 
 export function buildGuardOptions(
@@ -145,13 +186,14 @@ export function buildGuardOptions(
   };
 }
 
-export async function requestJson(params: JsonRequestParams): Promise<Record<string, unknown>> {
+async function executeSafeRequest(
+  params: JsonRequestParams,
+  baseHeaders: Record<string, string>,
+  timeoutMessage: string,
+): Promise<SafeFetchResponse> {
   const timeoutMs = params.options?.timeoutMs ?? params.channel.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const url = buildEndpointUrl(params.channel.baseUrl, params.path);
-  const headers = buildAuthHeaders(
-    params.channel,
-    params.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-  );
+  const headers = buildAuthHeaders(params.channel, { ...baseHeaders, ...params.extraHeaders }, params.defaultAuthMode);
   const { signal, cleanup } = createTimeoutController(timeoutMs, params.options?.signal);
   try {
     const response = await safeFetch(url, {
@@ -163,18 +205,10 @@ export async function requestJson(params: JsonRequestParams): Promise<Record<str
     if (!response.ok) {
       throw classifyHttpError(response.status, params.channel.id, await readErrorDetail(response));
     }
-    const json: unknown = await response.json();
-    if (!isRecord(json)) {
-      throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', '上游返回非对象 JSON 响应', {
-        channelId: params.channel.id,
-      });
-    }
-    return json;
+    return response;
   } catch (error) {
-    if (error instanceof AiHubError) {
-      throw error;
-    }
-    throw new AiHubError('UPSTREAM_TIMEOUT', '上游网络请求超时或中断', {
+    if (error instanceof AiHubError) throw error;
+    throw new AiHubError('UPSTREAM_TIMEOUT', timeoutMessage, {
       retryable: true,
       channelId: params.channel.id,
       cause: error,
@@ -182,6 +216,30 @@ export async function requestJson(params: JsonRequestParams): Promise<Record<str
   } finally {
     cleanup();
   }
+}
+
+async function parseJsonObject(
+  response: SafeFetchResponse,
+  channelId: string,
+  errorMessage: string,
+): Promise<Record<string, unknown>> {
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch (error) {
+    throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', errorMessage, { channelId, cause: error });
+  }
+  if (!isRecord(json)) {
+    throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', errorMessage, { channelId });
+  }
+  return json;
+}
+
+export async function requestJson(params: JsonRequestParams): Promise<Record<string, unknown>> {
+  const baseHeaders: Record<string, string> =
+    params.body !== undefined ? { 'Content-Type': 'application/json' } : {};
+  const response = await executeSafeRequest(params, baseHeaders, '上游网络请求超时或中断');
+  return parseJsonObject(response, params.channel.id, '上游返回非对象 JSON 响应');
 }
 
 export async function requestBinaryOrJson(params: JsonRequestParams): Promise<{
@@ -189,52 +247,24 @@ export async function requestBinaryOrJson(params: JsonRequestParams): Promise<{
   json?: Record<string, unknown>;
   buffer?: Buffer;
 }> {
-  const timeoutMs = params.options?.timeoutMs ?? params.channel.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const url = buildEndpointUrl(params.channel.baseUrl, params.path);
-  const headers = buildAuthHeaders(params.channel, {
-    Accept: '*/*',
-    'Content-Type': 'application/json',
-  });
-  const { signal, cleanup } = createTimeoutController(timeoutMs, params.options?.signal);
-  try {
-    const response = await safeFetch(url, {
-      method: params.method,
-      headers,
-      body: params.body !== undefined ? JSON.stringify(params.body) : undefined,
-      ...buildGuardOptions(signal, params.options),
-    });
-    if (!response.ok) {
-      throw classifyHttpError(response.status, params.channel.id, await readErrorDetail(response));
-    }
-    const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
-    if (contentType.includes('application/json')) {
-      const parsed: unknown = await response.json();
-      if (!isRecord(parsed)) {
-        throw new AiHubError('UPSTREAM_PROTOCOL_ERROR', '上游语音返回非法 JSON', {
-          channelId: params.channel.id,
-        });
-      }
-      return { contentType, json: parsed };
-    }
-    return { contentType, buffer: Buffer.from(response.bodyBytes) };
-  } catch (error) {
-    if (error instanceof AiHubError) {
-      throw error;
-    }
-    throw new AiHubError('UPSTREAM_TIMEOUT', '上游语音请求超时或中断', {
-      retryable: true,
-      channelId: params.channel.id,
-      cause: error,
-    });
-  } finally {
-    cleanup();
+  const response = await executeSafeRequest(
+    params,
+    { Accept: '*/*', 'Content-Type': 'application/json' },
+    '上游语音请求超时或中断',
+  );
+  const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
+  if (contentType.includes('application/json')) {
+    return { contentType, json: await parseJsonObject(response, params.channel.id, '上游语音返回非法 JSON') };
   }
+  return { contentType, buffer: Buffer.from(response.bodyBytes) };
 }
 
 export async function probeEndpoint(
   channel: ChannelConfig,
   path: string,
   options?: DriverExecutionOptions,
+  extraHeaders?: Record<string, string>,
+  defaultAuthMode?: AuthHeaderMode,
 ): Promise<DriverConnectivityResult> {
   const startedAt = Date.now();
   const timeoutMs = options?.timeoutMs ?? Math.min(channel.timeoutMs ?? HEALTH_TIMEOUT_MS, HEALTH_TIMEOUT_MS);
@@ -242,7 +272,7 @@ export async function probeEndpoint(
   try {
     const response = await safeFetch(buildEndpointUrl(channel.baseUrl, path), {
       method: 'GET',
-      headers: buildAuthHeaders(channel),
+      headers: buildAuthHeaders(channel, extraHeaders, defaultAuthMode),
       ...buildGuardOptions(signal, options),
     });
     const latencyMs = Date.now() - startedAt;

@@ -6,7 +6,12 @@ import type {
   WorkflowProgressEvent,
   WorkflowStatus,
 } from '@yusan/shared';
-import type { MediaBufferResult, MediaPersister, PersistedMedia } from '../src/media-persister.js';
+import type {
+  MediaBufferResult,
+  MediaPersister,
+  PersistUrlParams,
+  PersistedMedia,
+} from '../src/media-persister.js';
 import type {
   PostProdComposeInput,
   PostProdComposeResult,
@@ -47,6 +52,7 @@ export interface MemoryHarness {
   refunds: RefundRecord[];
   publishedEvents: Array<{ channel: string; event: WorkflowProgressEvent }>;
   persistedUrls: string[];
+  persistedUrlRequests: PersistUrlParams[];
   seededMediaBuffers: Map<string, MediaBufferResult>;
   composeInputs: PostProdComposeInput[];
   stateStore: WorkflowStateStore;
@@ -58,13 +64,15 @@ export interface MemoryHarness {
 
 function createFakeMediaPersister(harness: {
   persistedUrls: string[];
+  persistedUrlRequests: PersistUrlParams[];
   seededMediaBuffers: Map<string, MediaBufferResult>;
 }): MediaPersister {
   let seq = 0;
   return {
-    async persistFromUrl({ userId, workflowId, fallbackExtension }): Promise<PersistedMedia> {
+    async persistFromUrl(params): Promise<PersistedMedia> {
       seq += 1;
-      const storageKey = `users/${userId}/outputs/${workflowId}/media-${seq}.${fallbackExtension}`;
+      harness.persistedUrlRequests.push(params);
+      const storageKey = `users/${params.userId}/outputs/${params.workflowId}/media-${seq}.${params.fallbackExtension}`;
       const publicUrl = `${TEST_S3_ORIGIN}/${storageKey}`;
       harness.persistedUrls.push(publicUrl);
       return { storageKey, publicUrl, contentType: 'application/octet-stream', sizeBytes: 1024 };
@@ -109,6 +117,7 @@ function createFakePostProd(harness: { composeInputs: PostProdComposeInput[] }):
 export function createMemoryHarness(): MemoryHarness {
   const publishedEvents: Array<{ channel: string; event: WorkflowProgressEvent }> = [];
   const persistedUrls: string[] = [];
+  const persistedUrlRequests: PersistUrlParams[] = [];
   const seededMediaBuffers = new Map<string, MediaBufferResult>();
   const composeInputs: PostProdComposeInput[] = [];
   const redisSpy: RedisPublishClient = {
@@ -124,6 +133,7 @@ export function createMemoryHarness(): MemoryHarness {
     refunds: [],
     publishedEvents,
     persistedUrls,
+    persistedUrlRequests,
     seededMediaBuffers,
     composeInputs,
     progressBus: new ProgressBus(redisSpy, { redisPrefix: 'yusan:' }),
@@ -157,7 +167,7 @@ export function createMemoryHarness(): MemoryHarness {
         harness.refunds.push({ userId, videoCount, workflowId, reason });
       },
     },
-    mediaPersister: createFakeMediaPersister({ persistedUrls, seededMediaBuffers }),
+    mediaPersister: createFakeMediaPersister({ persistedUrls, persistedUrlRequests, seededMediaBuffers }),
     postProd: createFakePostProd({ composeInputs }),
   };
   return harness;

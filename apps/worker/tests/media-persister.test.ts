@@ -247,4 +247,37 @@ describe('Worker config, S3 media persister, and progress bus', () => {
     expect(event.messageZh).toBe('音频字幕与片尾精装合成中');
     expect(event.progress).toBe(85);
   });
+
+  it('forwards optional download headers in persistFromUrl to safeFetch without leaking across calls', async () => {
+    const capturedHeaders: Array<Headers> = [];
+    const persister = new S3MediaPersister({
+      s3: createTestS3Config(),
+      putClient: { async putObject() {} },
+      fetchImpl: async (_input, init) => {
+        capturedHeaders.push(new Headers(init?.headers));
+        return new Response(new Uint8Array(VALID_MP4_BYTES), { status: 200, headers: { 'content-type': 'video/mp4' } });
+      },
+      dnsLookup: PUBLIC_DNS_LOOKUP,
+      uuidFactory: () => 'veo-hdr-01',
+    });
+
+    await persister.persistFromUrl({
+      sourceUrl: 'https://generativelanguage.googleapis.com/v1beta/files/veo123:download?alt=media',
+      userId: 'usr_01',
+      workflowId: 'wf_veo',
+      fallbackExtension: 'mp4',
+      headers: { 'x-goog-api-key': 'veo-secret-token', Accept: '*/*' },
+    });
+    await persister.persistFromUrl({
+      sourceUrl: 'https://cdn.example.com/public/clip.mp4',
+      userId: 'usr_01',
+      workflowId: 'wf_veo',
+      fallbackExtension: 'mp4',
+    });
+
+    expect(capturedHeaders).toHaveLength(2);
+    expect(capturedHeaders[0]?.get('x-goog-api-key')).toBe('veo-secret-token');
+    expect(capturedHeaders[0]?.get('accept')).toBe('*/*');
+    expect(capturedHeaders[1]?.get('x-goog-api-key')).toBeNull();
+  });
 });

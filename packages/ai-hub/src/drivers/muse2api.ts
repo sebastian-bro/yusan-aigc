@@ -9,7 +9,7 @@ import type {
   VideoSubmitRequest,
   VideoSubmitResult,
 } from '../types.js';
-import { probeEndpoint, requestJson } from './http.js';
+import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
 import { parseImageAssets, runOpenAiLlm, runOpenAiVlm } from './openai-compat.js';
 import {
   collectUniqueImageUrls,
@@ -17,6 +17,7 @@ import {
   mapAspectRatioToSize,
   normalizeVideoStatus,
   readExtraNumber,
+  readExtraString,
   readNumber,
   readString,
 } from './parsers.js';
@@ -121,7 +122,7 @@ async function generateMuseImage(
   if (request.editStrength !== undefined) body.strength = request.editStrength;
   const payload = await requestJson({
     channel,
-    path: '/images/generations',
+    path: readExtraString(channel, 'imagePath') ?? '/images/generations',
     method: 'POST',
     body,
     options,
@@ -163,7 +164,7 @@ async function submitMuseVideo(
 ): Promise<VideoSubmitResult> {
   const payload = await requestJson({
     channel,
-    path: '/videos',
+    path: readExtraString(channel, 'submitPath') ?? '/videos',
     method: 'POST',
     body: buildMuseVideoBody(channel, request),
     options,
@@ -189,9 +190,11 @@ async function pollMuseVideo(
   request: VideoPollRequest,
   options?: DriverExecutionOptions,
 ): Promise<VideoPollResult> {
+  const submitPath = readExtraString(channel, 'submitPath') ?? '/videos';
+  const pollTemplate = readExtraString(channel, 'pollPath') ?? `${submitPath.replace(/\/+$/, '')}/{id}`;
   const payload = await requestJson({
     channel,
-    path: `/videos/${encodeURIComponent(request.taskId)}`,
+    path: resolveTemplatePath(pollTemplate, request.taskId),
     method: 'GET',
     options,
   });
@@ -225,6 +228,6 @@ export const muse2ApiDriver: ChannelDriverAdapter = {
     pollVideo: pollMuseVideo,
   },
   checkConnectivity(channel, options) {
-    return probeEndpoint(channel, '/healthz', options);
+    return probeEndpoint(channel, readExtraString(channel, 'healthPath') ?? '/healthz', options);
   },
 };

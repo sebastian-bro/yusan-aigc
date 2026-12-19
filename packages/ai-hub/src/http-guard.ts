@@ -172,6 +172,8 @@ function stripCrossOriginHeaders(headers: RequestInit['headers'] | undefined): H
   const next = new Headers(headers);
   next.delete('authorization');
   next.delete('cookie');
+  next.delete('x-api-key');
+  next.delete('x-goog-api-key');
   return next;
 }
 

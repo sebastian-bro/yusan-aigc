@@ -11,6 +11,7 @@ export * from './schemas/auth.js';
 export * from './schemas/media-url.js';
 export * from './schemas/voice-subtitle.js';
 export * from './schemas/channel.js';
+export * from './provider-presets.js';
 export * from './schemas/menu.js';
 export * from './schemas/workflow.js';
 export * from './schemas/quota.js';

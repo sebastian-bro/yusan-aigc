@@ -27,6 +27,7 @@ export interface PersistUrlParams {
   userId: string;
   workflowId: string;
   fallbackExtension: string;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -184,11 +185,13 @@ export class S3MediaPersister implements MediaPersister {
     rawUrl: string,
     allowTrustedStorage: boolean,
     signal?: AbortSignal,
+    headers?: Record<string, string>,
   ): Promise<Buffer> {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
     const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     const response = await safeFetch(rawUrl, {
       method: 'GET',
+      ...(headers ? { headers } : {}),
       signal: combinedSignal,
       maxResponseBytes: this.maxBytes,
       allowPrivateHosts: allowTrustedStorage && this.isTrustedOwnStorageUrl(rawUrl),
@@ -201,7 +204,7 @@ export class S3MediaPersister implements MediaPersister {
   }
 
   async persistFromUrl(params: PersistUrlParams): Promise<PersistedMedia> {
-    const buffer = await this.fetchBytes(params.sourceUrl, false, params.signal);
+    const buffer = await this.fetchBytes(params.sourceUrl, false, params.signal, params.headers);
     const detected = detectMediaFormat(buffer);
     if (!detected) {
       throw new Error('Upstream media payload failed magic-byte verification');

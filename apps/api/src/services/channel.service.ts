@@ -13,6 +13,7 @@ import {
   ChannelDriverSchema,
   type Channel,
   type CreateChannelInput,
+  type ProbeChannelInput,
   type TestChannelConnectivityResult,
   type UpdateChannelInput,
 } from '@yusan/shared';
@@ -148,6 +149,59 @@ export class ChannelService {
     };
   }
 
+  async probeDraftChannel(input: ProbeChannelInput): Promise<TestChannelConnectivityResult> {
+    let existingRow: AiChannel | null = null;
+    let plainKey = input.apiKey?.trim() ?? '';
+    if (!plainKey && input.channelId) {
+      existingRow = await this.prisma.aiChannel.findUnique({ where: { id: input.channelId } });
+      if (!existingRow) throw new AppError('CHANNEL_NOT_FOUND');
+      this.assertSameProbeOrigin(input.baseUrl, existingRow.baseUrl);
+      plainKey = this.decryptStoredApiKey(existingRow.apiKeyEncrypted);
+    }
+    if (!plainKey) {
+      throw new AppError('VALIDATION_ERROR', '请先填写 API 密钥后再测试连通性。');
+    }
+    const extraConfig = this.buildExtraConfig({
+      capabilitiesMeta: input.capabilitiesMeta,
+      extraHeaders: input.extraHeaders ?? existingRow?.extraHeaders ?? null,
+    });
+    const probe = await this.router.testChannelConnectivity({
+      id: input.channelId ?? 'draft-probe',
+      name: `draft:${input.driver}`,
+      capability: input.capability,
+      driver: input.driver,
+      baseUrl: input.baseUrl,
+      apiKey: plainKey,
+      model: input.modelId,
+      enabled: true,
+      weight: 100,
+      maxConcurrency: 1,
+      featureTags: [],
+      timeoutMs: 15000,
+      ...(extraConfig ? { extraConfig } : {}),
+    });
+    return {
+      ok: probe.ok,
+      latencyMs: Math.max(0, Math.round(probe.latencyMs)),
+      statusCode: probe.statusCode,
+      messageZh: probe.ok
+        ? '通道连通性正常，鉴权与接口响应通过。'
+        : probe.message || '通道连通性测试失败。',
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
+  private assertSameProbeOrigin(inputBaseUrl: string, storedBaseUrl: string): void {
+    try {
+      const inputOrigin = new URL(inputBaseUrl).origin.toLowerCase();
+      const storedOrigin = new URL(storedBaseUrl).origin.toLowerCase();
+      if (inputOrigin !== 'null' && inputOrigin === storedOrigin) return;
+    } catch {
+      throw new AppError('VALIDATION_ERROR', '修改渠道域名/地址时，请重新填写 API 密钥后再测通。');
+    }
+    throw new AppError('VALIDATION_ERROR', '修改渠道域名/地址时，请重新填写 API 密钥后再测通。');
+  }
+
   private decryptStoredApiKey(ciphertext: string): string {
     try {
       return decryptApiKey(ciphertext, this.masterKey);
@@ -171,15 +225,18 @@ export class ChannelService {
     return Object.keys(headers).length > 0 ? headers : undefined;
   }
 
-  private buildExtraConfig(row: AiChannel): Record<string, unknown> | undefined {
+  private buildExtraConfig(source: {
+    capabilitiesMeta: unknown;
+    extraHeaders: unknown;
+  }): Record<string, unknown> | undefined {
     const base =
-      typeof row.capabilitiesMeta === 'object' &&
-      row.capabilitiesMeta !== null &&
-      !Array.isArray(row.capabilitiesMeta)
-        ? { ...(row.capabilitiesMeta as Record<string, unknown>) }
+      typeof source.capabilitiesMeta === 'object' &&
+      source.capabilitiesMeta !== null &&
+      !Array.isArray(source.capabilitiesMeta)
+        ? { ...(source.capabilitiesMeta as Record<string, unknown>) }
         : {};
     const existingHeaders = this.extractStringHeaders(base.headers);
-    const rowHeaders = this.extractStringHeaders(row.extraHeaders);
+    const rowHeaders = this.extractStringHeaders(source.extraHeaders);
     if (existingHeaders || rowHeaders) {
       base.headers = { ...existingHeaders, ...rowHeaders };
     }

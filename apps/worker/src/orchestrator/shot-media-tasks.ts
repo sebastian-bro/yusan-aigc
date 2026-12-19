@@ -77,11 +77,16 @@ export async function generateSegmentKeyframe(
   return persisted.publicUrl;
 }
 
+export interface ReadyVideoMedia {
+  videoUrl: string;
+  downloadHeaders?: Record<string, string>;
+}
+
 export async function pollUntilVideoReady(
   input: SegmentMediaTaskContext,
   channelId: string,
   taskId: string,
-): Promise<string> {
+): Promise<ReadyVideoMedia> {
   const startedAt = input.now();
   while (true) {
     const polled = await input.router.pollVideoByChannelId(
@@ -90,7 +95,7 @@ export async function pollUntilVideoReady(
       { signal: input.signal },
     );
     if (polled.status === 'SUCCEEDED' && polled.videoUrl) {
-      return polled.videoUrl;
+      return { videoUrl: polled.videoUrl, downloadHeaders: polled.downloadHeaders };
     }
     if (polled.status === 'FAILED') {
       throw new AiHubError(

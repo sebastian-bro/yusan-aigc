@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   CreateChannelInputSchema,
   createSuccessResponse,
+  ProbeChannelInputSchema,
   UpdateChannelInputSchema,
 } from '@yusan/shared';
 import { z } from 'zod';
@@ -52,9 +53,17 @@ async function handleTestAdminChannel(services: AppServices, request: FastifyReq
   return createSuccessResponse(result);
 }
 
+async function handleProbeAdminChannel(services: AppServices, request: FastifyRequest) {
+  await requireAdminUser(services, request);
+  const body = parseBody(ProbeChannelInputSchema, request.body);
+  const result = await services.channels.probeDraftChannel(body);
+  return createSuccessResponse(result);
+}
+
 export function registerChannelRoutes(app: FastifyInstance, services: AppServices): void {
   app.get('/api/v1/admin/channels', (req) => handleListAdminChannels(services, req));
   app.post('/api/v1/admin/channels', (req, rep) => handleCreateAdminChannel(services, req, rep));
+  app.post('/api/v1/admin/channels/probe', (req) => handleProbeAdminChannel(services, req));
   app.patch('/api/v1/admin/channels/:id', (req) => handleUpdateAdminChannel(services, req));
   app.delete('/api/v1/admin/channels/:id', (req) => handleDeleteAdminChannel(services, req));
   app.post('/api/v1/admin/channels/:id/test', (req) => handleTestAdminChannel(services, req));
