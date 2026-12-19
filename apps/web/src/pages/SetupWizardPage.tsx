@@ -97,7 +97,7 @@ function SetupFormFields(props: {
       <div className="grid sm:grid-cols-2 gap-3.5">
         <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">管理员登录账号</span><input type="text" required minLength={2} value={props.form.adminUsername} onChange={(e) => props.onPatch({ adminUsername: e.target.value })} placeholder="admin" className={INPUT_CLASS} /></label>
         <label className="block space-y-1">
-          <span className="text-xs font-medium text-text-secondary">管理员强密码</span>
+          <span className="text-xs font-medium text-text-secondary">管理员登录密码</span>
           <div className="relative">
             <input type={props.showPassword ? 'text' : 'password'} required minLength={6} value={props.form.adminPassword} onChange={(e) => props.onPatch({ adminPassword: e.target.value })} className={`${INPUT_CLASS} pr-10 font-mono`} />
             <button type="button" onClick={props.onToggleShow} aria-label={props.showPassword ? '隐藏密码' : '显示密码'} className="absolute right-2.5 top-2.5 text-text-muted hover:text-text-primary cursor-pointer">
