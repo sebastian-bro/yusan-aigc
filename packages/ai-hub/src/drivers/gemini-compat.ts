@@ -10,6 +10,7 @@ import type {
 } from '../types.js';
 import { runGeminiImage, pollGeminiVideo, submitGeminiVideo, toGeminiImagePart } from './gemini-media.js';
 import { probeEndpoint, requestJson } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import {
   extractJsonObject,
   isRecord,
@@ -133,5 +134,13 @@ export const geminiCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/v1beta/models';
     return probeEndpoint(channel, healthPath, options, undefined, 'x-goog-api-key');
+  },
+  listModels(channel, options) {
+    return fetchModelsEndpoint({
+      channel,
+      path: readExtraString(channel, 'healthPath') ?? '/v1beta/models?pageSize=200',
+      options,
+      defaultAuthMode: 'x-goog-api-key',
+    });
   },
 };

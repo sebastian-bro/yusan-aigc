@@ -16,6 +16,7 @@ export { geminiCompatDriver } from './drivers/gemini-compat.js';
 export { jimengCompatDriver } from './drivers/jimeng-compat.js';
 export { klingCompatDriver } from './drivers/kling-compat.js';
 export { miniMaxCompatDriver } from './drivers/minimax-compat.js';
+export { parseRemoteModelsPayload, unsupportedModelList } from './drivers/model-list.js';
 export { mockDriver } from './drivers/mock.js';
 export { muse2ApiDriver } from './drivers/muse2api.js';
 export { openAiCompatDriver } from './drivers/openai-compat.js';
@@ -78,12 +79,14 @@ export {
   type ChannelDriver,
   type ChannelDriverId,
   type DriverConnectivityResult,
+  type DriverModelListResult,
   type ImageAsset,
   type ImageGenerateRequest,
   type ImageGenerateResult,
   type LlmCompleteRequest,
   type LlmCompleteResult,
   type LlmMessage,
+  type RemoteModelItem,
   type RoutedResult,
   type RoutingAttempt,
   type RoutingContext,

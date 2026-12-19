@@ -7,11 +7,14 @@ import {
   CHANNEL_DRIVERS,
   ChannelSchema,
   CreateChannelInputSchema,
+  FetchChannelModelsInputSchema,
+  FetchChannelModelsResultSchema,
   getChannelDriverLabel,
   getDriversForCapability,
   getPresetsForCapability,
   ProbeChannelInputSchema,
   PROVIDER_PRESETS,
+  RemoteModelItemSchema,
   summarizeVideoModelCapabilities,
 } from '../src/index.js';
 
@@ -127,5 +130,41 @@ describe('AI protocol driver catalog and Dec 2026 provider presets', () => {
     const summary = summarizeVideoModelCapabilities([chNoEnd, chWithEnd]);
     expect(summary.supportsFirstLastFrame).toBe(true);
     expect(summary.activeModels[1]?.supportsFirstLastFrame).toBe(true);
+  });
+
+  it('validates FetchChannelModelsInputSchema (without modelId) and FetchChannelModelsResultSchema', () => {
+    const draftFetch = FetchChannelModelsInputSchema.parse({
+      capability: 'LLM',
+      driver: 'openai-compat',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'placeholder-test-key',
+    });
+    expect(draftFetch.modelId).toBeUndefined();
+    expect(draftFetch.capabilitiesMeta.supportsImageToVideo).toBe(true);
+
+    const savedFetch = FetchChannelModelsInputSchema.parse({
+      channelId: 'ch_saved_1',
+      capability: 'VLM',
+      driver: 'gemini-compat',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    });
+    expect(savedFetch.channelId).toBe('ch_saved_1');
+    expect(savedFetch.apiKey).toBeUndefined();
+
+    const item = RemoteModelItemSchema.parse({
+      id: 'gpt-6.2-sol',
+      label: 'GPT-6.2 Sol',
+      ownedBy: 'openai',
+    });
+    const res = FetchChannelModelsResultSchema.parse({
+      ok: true,
+      supported: true,
+      models: [item],
+      latencyMs: 145,
+      statusCode: 200,
+      messageZh: '成功拉取 1 个可用模型',
+    });
+    expect(res.models[0]?.id).toBe('gpt-6.2-sol');
+    expect(res.supported).toBe(true);
   });
 });

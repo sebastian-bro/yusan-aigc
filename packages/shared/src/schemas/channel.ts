@@ -127,6 +127,35 @@ export const ProbeChannelInputSchema = z.object({
 });
 export type ProbeChannelInput = z.infer<typeof ProbeChannelInputSchema>;
 
+export const RemoteModelItemSchema = z.object({
+  id: z.string().trim().min(1).max(200),
+  label: z.string().trim().min(1).max(200).optional(),
+  ownedBy: z.string().trim().min(1).max(120).optional(),
+});
+export type RemoteModelItem = z.infer<typeof RemoteModelItemSchema>;
+
+export const FetchChannelModelsInputSchema = z.object({
+  channelId: z.string().trim().min(1).max(64).optional(),
+  capability: ChannelCapabilitySchema,
+  driver: ChannelDriverSchema,
+  baseUrl: z.string().trim().url().max(300),
+  apiKey: z.string().trim().min(1).max(512).optional(),
+  modelId: z.string().trim().max(120).optional(),
+  capabilitiesMeta: ChannelCapabilitiesMetaSchema.default({}),
+  extraHeaders: z.record(z.string().max(80), z.string().max(400)).optional(),
+});
+export type FetchChannelModelsInput = z.infer<typeof FetchChannelModelsInputSchema>;
+
+export const FetchChannelModelsResultSchema = z.object({
+  ok: z.boolean(),
+  supported: z.boolean(),
+  models: z.array(RemoteModelItemSchema).max(500),
+  latencyMs: z.number().int().min(0),
+  statusCode: z.number().int().optional(),
+  messageZh: z.string(),
+});
+export type FetchChannelModelsResult = z.infer<typeof FetchChannelModelsResultSchema>;
+
 export const TestChannelConnectivityResultSchema = z.object({
   ok: z.boolean(),
   latencyMs: z.number().int().min(0),

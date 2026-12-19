@@ -1,4 +1,4 @@
-// Slide-over drawer for global 5-capability channels with 2026 presets, advanced paths, and pre-save probe.
+// Slide-over drawer for global 5-capability channels with 2026 presets, live model picker, and pre-save probe.
 import {
   getChannelDriverLabel,
   getDriversForCapability,
@@ -6,13 +6,15 @@ import {
   type ChannelCapability,
   type ChannelDriver,
   type CreateChannelInput,
+  type FetchChannelModelsInput,
+  type FetchChannelModelsResult,
   type ProbeChannelInput,
+  type ProviderPreset,
   type TestChannelConnectivityResult,
   type UpdateChannelInput,
 } from '@yusan/shared';
 import { Eye, EyeOff, Lock, PlugZap, Save, Sparkles } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { notifyToast } from '../../stores/toast.store';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
@@ -24,12 +26,18 @@ import {
   CHANNEL_INPUT_CLASS,
   VideoCapabilityChips,
   applyPresetToForm,
-  buildCapabilitiesMeta,
   resetFormForCapability,
   toChannelFormState,
   type ChannelFormState,
 } from './ChannelCapabilitySections';
+import { ChannelModelPicker } from './ChannelModelPicker';
 import { ChannelPresetPicker } from './ChannelPresetPicker';
+import {
+  shouldClearRemoteModelsOnPatch,
+  submitChannelForm,
+  triggerChannelModelsFetch,
+  triggerChannelProbe,
+} from './channel-drawer-actions';
 
 export interface ChannelConfigDrawerProps {
   open: boolean;
@@ -37,12 +45,16 @@ export interface ChannelConfigDrawerProps {
   defaultCapability?: ChannelCapability;
   saving: boolean;
   probing: boolean;
+  fetchingModels: boolean;
   testResult: TestChannelConnectivityResult | null;
+  remoteModelsResult: FetchChannelModelsResult | null;
   onClose: () => void;
   onCreate: (input: CreateChannelInput) => Promise<void>;
   onUpdate: (id: string, input: UpdateChannelInput) => Promise<void>;
   onProbeDraft: (input: ProbeChannelInput) => Promise<void>;
+  onFetchModels: (input: FetchChannelModelsInput) => Promise<void>;
   onClearTestResult?: () => void;
+  onClearRemoteModels?: () => void;
 }
 
 const CAPABILITY_OPTIONS: readonly { id: ChannelCapability; label: string }[] = [
@@ -65,11 +77,7 @@ function ChannelCapabilityPicker(props: {
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-text-secondary">模型能力分类</span>
         {props.isEditing && (
-          <button
-            type="button"
-            onClick={props.onToggleEditPresets}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer"
-          >
+          <button type="button" onClick={props.onToggleEditPresets} className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline cursor-pointer">
             <Sparkles className="h-3 w-3" />
             <span>{props.showEditPresets ? '收起 2026 厂商预设' : '套用 2026 厂商预设'}</span>
           </button>
@@ -77,12 +85,7 @@ function ChannelCapabilityPicker(props: {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {CAPABILITY_OPTIONS.map((opt) => (
-          <Chip
-            key={opt.id}
-            selected={props.capability === opt.id}
-            disabled={props.isEditing && props.capability !== opt.id}
-            onClick={() => !props.isEditing && props.onSelectCapability(opt.id)}
-          >
+          <Chip key={opt.id} selected={props.capability === opt.id} disabled={props.isEditing && props.capability !== opt.id} onClick={() => !props.isEditing && props.onSelectCapability(opt.id)}>
             {opt.label}
           </Chip>
         ))}
@@ -111,13 +114,21 @@ function ChannelIdentityFields({ form, onChange }: { form: ChannelFormState; onC
   );
 }
 
-function ChannelEndpointFields({ form, maskedKey, onChange }: { form: ChannelFormState; maskedKey?: string; onChange: (p: Partial<ChannelFormState>) => void }) {
+function ChannelEndpointFields(props: {
+  form: ChannelFormState;
+  maskedKey?: string;
+  fetchingModels: boolean;
+  remoteModelsResult: FetchChannelModelsResult | null;
+  onChange: (p: Partial<ChannelFormState>) => void;
+  onFetchModels: () => void;
+  onClearRemoteModels: () => void;
+}) {
   const [showKey, setShowKey] = useState(false);
   return (
     <div className="space-y-3">
       <label className="block space-y-1">
         <span className="text-xs font-medium text-text-secondary">API Base URL</span>
-        <input type="url" value={form.baseUrl} onChange={(e) => onChange({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" className={CHANNEL_INPUT_CLASS} />
+        <input type="url" value={props.form.baseUrl} onChange={(e) => props.onChange({ baseUrl: e.target.value })} placeholder="https://api.example.com/v1" className={CHANNEL_INPUT_CLASS} />
       </label>
       <label className="block space-y-1">
         <div className="flex items-center justify-between gap-2">
@@ -125,59 +136,30 @@ function ChannelEndpointFields({ form, maskedKey, onChange }: { form: ChannelFor
           <Badge tone="success"><Lock className="h-3 w-3" />已加密存储</Badge>
         </div>
         <div className="relative">
-          <input type={showKey ? 'text' : 'password'} value={form.apiKey} onChange={(e) => onChange({ apiKey: e.target.value })} placeholder={maskedKey || 'sk-xxxx-placeholder'} className={`${CHANNEL_INPUT_CLASS} pr-9`} />
+          <input type={showKey ? 'text' : 'password'} value={props.form.apiKey} onChange={(e) => props.onChange({ apiKey: e.target.value })} placeholder={props.maskedKey || 'sk-xxxx-placeholder'} className={`${CHANNEL_INPUT_CLASS} pr-9`} />
           <button type="button" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? '隐藏密钥' : '显示密钥'} className="absolute right-2 top-1.5 h-6 w-6 rounded-md inline-flex items-center justify-center text-text-muted hover:text-text-primary cursor-pointer">
             {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </button>
         </div>
       </label>
-      <div className="grid grid-cols-3 gap-2.5">
-        <label className="block space-y-1 col-span-3 sm:col-span-1"><span className="text-xs font-medium text-text-secondary">模型 ID</span><input value={form.modelId} onChange={(e) => onChange({ modelId: e.target.value })} placeholder="model-id" className={CHANNEL_INPUT_CLASS} /></label>
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">路由权重</span><input type="number" min={1} max={1000} value={form.weight} onChange={(e) => onChange({ weight: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
-        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">并发上限</span><input type="number" min={1} max={200} value={form.maxConcurrency} onChange={(e) => onChange({ maxConcurrency: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
+      <ChannelModelPicker
+        modelId={props.form.modelId}
+        fetching={props.fetchingModels}
+        remoteResult={props.remoteModelsResult}
+        onModelIdChange={(modelId) => props.onChange({ modelId })}
+        onFetchModels={props.onFetchModels}
+        onClearRemoteModels={props.onClearRemoteModels}
+      />
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">路由权重</span><input type="number" min={1} max={1000} value={props.form.weight} onChange={(e) => props.onChange({ weight: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
+        <label className="block space-y-1"><span className="text-xs font-medium text-text-secondary">并发上限</span><input type="number" min={1} max={200} value={props.form.maxConcurrency} onChange={(e) => props.onChange({ maxConcurrency: Number(e.target.value) })} className={CHANNEL_INPUT_CLASS} /></label>
       </div>
       <div className="flex items-center justify-between pt-1">
         <span className="text-xs text-text-secondary">启用该渠道参与全站路由</span>
-        <Switch checked={form.enabled} onChange={(enabled) => onChange({ enabled })} ariaLabel="启用该渠道参与全站路由" />
+        <Switch checked={props.form.enabled} onChange={(enabled) => props.onChange({ enabled })} ariaLabel="启用该渠道参与全站路由" />
       </div>
     </div>
   );
-}
-
-async function triggerProbe(props: ChannelConfigDrawerProps, form: ChannelFormState): Promise<void> {
-  if (!form.baseUrl.trim()) { notifyToast('warning', '请先填写 API Base URL'); return; }
-  if (!form.modelId.trim()) { notifyToast('warning', '请先填写模型 ID'); return; }
-  if (!props.channel && !form.apiKey.trim()) { notifyToast('warning', '测通前请先填写 API 密钥'); return; }
-  await props.onProbeDraft({
-    capability: form.capability,
-    driver: form.driver,
-    baseUrl: form.baseUrl.trim(),
-    modelId: form.modelId.trim(),
-    capabilitiesMeta: buildCapabilitiesMeta(form),
-    ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
-    ...(props.channel ? { channelId: props.channel.id } : {}),
-  });
-}
-
-async function submitChannel(props: ChannelConfigDrawerProps, form: ChannelFormState): Promise<void> {
-  if (!form.name.trim()) { notifyToast('warning', '请填写渠道显示名称'); return; }
-  if (!form.baseUrl.trim()) { notifyToast('warning', '请填写 API Base URL'); return; }
-  if (!form.modelId.trim()) { notifyToast('warning', '请填写模型 ID'); return; }
-  if (!props.channel && !form.apiKey.trim()) { notifyToast('warning', '新增渠道必须填写 API 密钥'); return; }
-  const capabilitiesMeta = buildCapabilitiesMeta(form);
-  if (props.channel) {
-    await props.onUpdate(props.channel.id, {
-      name: form.name.trim(), driver: form.driver, baseUrl: form.baseUrl.trim(), modelId: form.modelId.trim(),
-      weight: form.weight, maxConcurrency: form.maxConcurrency, enabled: form.enabled, capabilitiesMeta,
-      ...(form.apiKey.trim() ? { apiKey: form.apiKey.trim() } : {}),
-    });
-  } else {
-    await props.onCreate({
-      capability: form.capability, driver: form.driver, name: form.name.trim(),
-      baseUrl: form.baseUrl.trim(), apiKey: form.apiKey.trim(), modelId: form.modelId.trim(),
-      extraModels: [], capabilitiesMeta, weight: form.weight, maxConcurrency: form.maxConcurrency, enabled: form.enabled,
-    });
-  }
 }
 
 function ProbeResultBanner({ result }: { result: TestChannelConnectivityResult }) {
@@ -200,32 +182,35 @@ export function ChannelConfigDrawer(props: ChannelConfigDrawerProps) {
     setForm(toChannelFormState(props.channel, props.defaultCapability));
     setShowEditPresets(false);
   }, [props.channel, props.open, props.defaultCapability]);
-  const patch = (p: Partial<ChannelFormState>) => { setForm((prev) => ({ ...prev, ...p })); props.onClearTestResult?.(); };
-  const handleCapabilityChange = (nextCap: ChannelCapability) => { setForm((prev) => resetFormForCapability(prev, nextCap)); props.onClearTestResult?.(); };
-  const handleFormSubmit = (e: FormEvent) => { e.preventDefault(); void submitChannel(props, form); };
+  const patch = (p: Partial<ChannelFormState>) => {
+    setForm((prev) => ({ ...prev, ...p }));
+    props.onClearTestResult?.();
+    if (shouldClearRemoteModelsOnPatch(p)) props.onClearRemoteModels?.();
+  };
+  const handleApplyPreset = (preset: ProviderPreset) => { setForm((prev) => ({ ...prev, ...applyPresetToForm(preset) })); props.onClearTestResult?.(); props.onClearRemoteModels?.(); };
+  const handleCapabilityChange = (nextCap: ChannelCapability) => { setForm((prev) => resetFormForCapability(prev, nextCap)); props.onClearTestResult?.(); props.onClearRemoteModels?.(); };
+  const handleFormSubmit = (e: FormEvent) => { e.preventDefault(); void submitChannelForm(props, form); };
 
   return (
     <Drawer
       open={props.open}
       title={props.channel ? `编辑渠道 · ${props.channel.name}` : '新增全局 AI 模型渠道'}
-      subtitle="支持主流官方与中转协议一键填充、保存前实时测通与熔断降级"
+      subtitle="支持主流官方与中转协议一键填充、在线拉取模型、保存前测通与熔断降级"
       onClose={props.onClose}
       footer={
         <>
-          <Button variant="outline" size="sm" loading={props.probing} icon={<PlugZap className="h-3.5 w-3.5" />} onClick={() => void triggerProbe(props, form)}>立即测通</Button>
+          <Button variant="outline" size="sm" loading={props.probing} icon={<PlugZap className="h-3.5 w-3.5" />} onClick={() => void triggerChannelProbe(props, form)}>立即测通</Button>
           <Button type="submit" form="channel-config-form" size="sm" loading={props.saving} icon={<Save className="h-3.5 w-3.5" />}>保存渠道</Button>
         </>
       }
     >
       <form id="channel-config-form" onSubmit={handleFormSubmit} className="space-y-4">
         <ChannelCapabilityPicker capability={form.capability} isEditing={isEditing} showEditPresets={showEditPresets} onToggleEditPresets={() => setShowEditPresets((v) => !v)} onSelectCapability={handleCapabilityChange} />
-        {(!isEditing || showEditPresets) && (
-          <ChannelPresetPicker capability={form.capability} form={form} onSelectPreset={(preset) => patch(applyPresetToForm(preset))} />
-        )}
+        {(!isEditing || showEditPresets) && <ChannelPresetPicker capability={form.capability} form={form} onSelectPreset={handleApplyPreset} />}
         <ChannelIdentityFields form={form} onChange={patch} />
         {form.capability === 'VIDEO' && <VideoCapabilityChips form={form} onChange={patch} />}
         {form.capability === 'AUDIO' && <AudioCapabilityFields form={form} onChange={patch} />}
-        <ChannelEndpointFields form={form} maskedKey={props.channel?.apiKeyMask} onChange={patch} />
+        <ChannelEndpointFields form={form} maskedKey={props.channel?.apiKeyMask} fetchingModels={props.fetchingModels} remoteModelsResult={props.remoteModelsResult} onChange={patch} onFetchModels={() => void triggerChannelModelsFetch(props, form)} onClearRemoteModels={() => props.onClearRemoteModels?.()} />
         <ChannelAdvancedFields form={form} onChange={patch} />
         {props.testResult && <ProbeResultBanner result={props.testResult} />}
       </form>

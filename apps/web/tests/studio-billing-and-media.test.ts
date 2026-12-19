@@ -8,6 +8,8 @@ import {
   resetFormForCapability,
   toChannelFormState,
 } from '../src/components/admin/ChannelCapabilitySections';
+import { filterRemoteModels } from '../src/components/admin/ChannelModelPicker';
+import { shouldClearRemoteModelsOnPatch } from '../src/components/admin/channel-drawer-actions';
 import {
   buildMultiImageSegments,
   computeStudioBilling,
@@ -234,5 +236,24 @@ describe('admin channel presets, first/last frame, and advanced meta', () => {
     expect(switchedToVideo.chatPath).toBe('');
     expect(switchedToVideo.healthPath).toBe('');
     expect(switchedToVideo.audioProtocol).toBe('openai');
+  });
+
+  it('filters remote models case-insensitively and preserves list on modelId updates', () => {
+    const models = [
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', ownedBy: 'anthropic' },
+      { id: 'gpt-6.2-sol', ownedBy: 'openai' },
+      { id: 'veo-3.1-generate-preview', label: 'Veo 3.1' },
+    ];
+    expect(filterRemoteModels(models, '')).toHaveLength(3);
+    expect(filterRemoteModels(models, 'CLAUDE').map((m) => m.id)).toEqual(['claude-sonnet-5-5']);
+    expect(filterRemoteModels(models, 'openai').map((m) => m.id)).toEqual(['gpt-6.2-sol']);
+    expect(filterRemoteModels(models, 'veo 3.1').map((m) => m.id)).toEqual(['veo-3.1-generate-preview']);
+    expect(filterRemoteModels(models, 'nonexistent')).toEqual([]);
+
+    expect(shouldClearRemoteModelsOnPatch({ modelId: 'gpt-6.2-sol' })).toBe(false);
+    expect(shouldClearRemoteModelsOnPatch({ weight: 50 })).toBe(false);
+    expect(shouldClearRemoteModelsOnPatch({ baseUrl: 'https://api.openai.com/v1' })).toBe(true);
+    expect(shouldClearRemoteModelsOnPatch({ driver: 'anthropic-compat' })).toBe(true);
+    expect(shouldClearRemoteModelsOnPatch({ apiKey: 'sk-new' })).toBe(true);
   });
 });

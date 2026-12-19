@@ -13,6 +13,8 @@ import {
   ChannelDriverSchema,
   type Channel,
   type CreateChannelInput,
+  type FetchChannelModelsInput,
+  type FetchChannelModelsResult,
   type ProbeChannelInput,
   type TestChannelConnectivityResult,
   type UpdateChannelInput,
@@ -125,81 +127,103 @@ export class ChannelService {
     const plainKey = this.decryptStoredApiKey(row.apiKeyEncrypted);
     const probe = await this.router.testChannelConnectivity(this.toHubConfig(row, plainKey));
     const checkedAt = new Date();
-    const healthStatus = probe.ok
-      ? 'HEALTHY'
-      : probe.statusCode === 429
-        ? 'DEGRADED'
-        : 'CIRCUIT_OPEN';
+    const healthStatus = probe.ok ? 'HEALTHY' : probe.statusCode === 429 ? 'DEGRADED' : 'CIRCUIT_OPEN';
     await this.prisma.aiChannel.update({
       where: { id: row.id },
-      data: {
-        healthStatus,
-        lastLatencyMs: Math.max(0, Math.round(probe.latencyMs)),
-        lastCheckedAt: checkedAt,
-      },
+      data: { healthStatus, lastLatencyMs: Math.max(0, Math.round(probe.latencyMs)), lastCheckedAt: checkedAt },
     });
+    return this.formatProbeResult(probe, checkedAt);
+  }
+
+  async probeDraftChannel(input: ProbeChannelInput): Promise<TestChannelConnectivityResult> {
+    const config = await this.resolveTransientChannelConfig(
+      input,
+      '请先填写 API 密钥后再测试连通性。',
+      '修改渠道域名/地址时，请重新填写 API 密钥后再测通。',
+    );
+    return this.formatProbeResult(await this.router.testChannelConnectivity(config), new Date());
+  }
+
+  private formatProbeResult(
+    probe: { ok: boolean; latencyMs: number; statusCode?: number; message?: string },
+    checkedAt: Date,
+  ): TestChannelConnectivityResult {
     return {
       ok: probe.ok,
       latencyMs: Math.max(0, Math.round(probe.latencyMs)),
       statusCode: probe.statusCode,
-      messageZh: probe.ok
-        ? '通道连通性正常，鉴权与接口响应通过。'
-        : probe.message || '通道连通性测试失败。',
+      messageZh: probe.ok ? '通道连通性正常，鉴权与接口响应通过。' : probe.message || '通道连通性测试失败。',
       checkedAt: checkedAt.toISOString(),
     };
   }
 
-  async probeDraftChannel(input: ProbeChannelInput): Promise<TestChannelConnectivityResult> {
+  async fetchChannelModels(input: FetchChannelModelsInput): Promise<FetchChannelModelsResult> {
+    const config = await this.resolveTransientChannelConfig(
+      input,
+      '请先填写 API 密钥后再拉取模型列表。',
+      '修改渠道域名/地址时，请重新填写 API 密钥后再拉取模型列表。',
+    );
+    const result = await this.router.fetchChannelModels(config);
+    return {
+      ok: result.ok,
+      supported: result.supported,
+      models: result.models,
+      latencyMs: Math.max(0, Math.round(result.latencyMs)),
+      statusCode: result.statusCode,
+      messageZh: result.message,
+    };
+  }
+
+  private async resolveTransientChannelConfig(
+    input: FetchChannelModelsInput,
+    missingKeyMessage: string,
+    originMismatchMessage: string,
+  ): Promise<ChannelConfig> {
     let existingRow: AiChannel | null = null;
     let plainKey = input.apiKey?.trim() ?? '';
     if (!plainKey && input.channelId) {
       existingRow = await this.prisma.aiChannel.findUnique({ where: { id: input.channelId } });
       if (!existingRow) throw new AppError('CHANNEL_NOT_FOUND');
-      this.assertSameProbeOrigin(input.baseUrl, existingRow.baseUrl);
+      this.assertSameProbeOrigin(input.baseUrl, existingRow.baseUrl, originMismatchMessage);
       plainKey = this.decryptStoredApiKey(existingRow.apiKeyEncrypted);
     }
     if (!plainKey) {
-      throw new AppError('VALIDATION_ERROR', '请先填写 API 密钥后再测试连通性。');
+      throw new AppError('VALIDATION_ERROR', missingKeyMessage);
     }
     const extraConfig = this.buildExtraConfig({
       capabilitiesMeta: input.capabilitiesMeta,
       extraHeaders: input.extraHeaders ?? existingRow?.extraHeaders ?? null,
     });
-    const probe = await this.router.testChannelConnectivity({
+    return {
       id: input.channelId ?? 'draft-probe',
       name: `draft:${input.driver}`,
       capability: input.capability,
       driver: input.driver,
       baseUrl: input.baseUrl,
       apiKey: plainKey,
-      model: input.modelId,
+      model: input.modelId?.trim() || '',
       enabled: true,
       weight: 100,
       maxConcurrency: 1,
       featureTags: [],
       timeoutMs: 15000,
       ...(extraConfig ? { extraConfig } : {}),
-    });
-    return {
-      ok: probe.ok,
-      latencyMs: Math.max(0, Math.round(probe.latencyMs)),
-      statusCode: probe.statusCode,
-      messageZh: probe.ok
-        ? '通道连通性正常，鉴权与接口响应通过。'
-        : probe.message || '通道连通性测试失败。',
-      checkedAt: new Date().toISOString(),
     };
   }
 
-  private assertSameProbeOrigin(inputBaseUrl: string, storedBaseUrl: string): void {
+  private assertSameProbeOrigin(
+    inputBaseUrl: string,
+    storedBaseUrl: string,
+    errorMessage: string,
+  ): void {
     try {
       const inputOrigin = new URL(inputBaseUrl).origin.toLowerCase();
       const storedOrigin = new URL(storedBaseUrl).origin.toLowerCase();
       if (inputOrigin !== 'null' && inputOrigin === storedOrigin) return;
     } catch {
-      throw new AppError('VALIDATION_ERROR', '修改渠道域名/地址时，请重新填写 API 密钥后再测通。');
+      throw new AppError('VALIDATION_ERROR', errorMessage);
     }
-    throw new AppError('VALIDATION_ERROR', '修改渠道域名/地址时，请重新填写 API 密钥后再测通。');
+    throw new AppError('VALIDATION_ERROR', errorMessage);
   }
 
   private decryptStoredApiKey(ciphertext: string): string {

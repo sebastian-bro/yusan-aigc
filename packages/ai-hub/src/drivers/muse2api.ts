@@ -10,6 +10,7 @@ import type {
   VideoSubmitResult,
 } from '../types.js';
 import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import { parseImageAssets, runOpenAiLlm, runOpenAiVlm } from './openai-compat.js';
 import {
   collectUniqueImageUrls,
@@ -229,5 +230,13 @@ export const muse2ApiDriver: ChannelDriverAdapter = {
   },
   checkConnectivity(channel, options) {
     return probeEndpoint(channel, readExtraString(channel, 'healthPath') ?? '/healthz', options);
+  },
+  listModels(channel, options) {
+    return fetchModelsEndpoint({
+      channel,
+      path: readExtraString(channel, 'healthPath') ?? '/v1/models',
+      options,
+      unsupportedOn404Message: '当前网关未开放模型列表接口，请手动填写模型 ID。',
+    });
   },
 };

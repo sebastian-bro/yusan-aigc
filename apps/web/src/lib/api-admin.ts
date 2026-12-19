@@ -7,6 +7,8 @@ import type {
   AdminUpdateUserInput,
   Channel,
   CreateChannelInput,
+  FetchChannelModelsInput,
+  FetchChannelModelsResult,
   MenuGroup,
   MenuItem,
   ProbeChannelInput,
@@ -39,6 +41,8 @@ export const adminApi = {
     apiRequest<TestChannelConnectivityResult>(`/v1/admin/channels/${id}/test`, { method: 'POST' }),
   probeChannel: (input: ProbeChannelInput) =>
     apiRequest<TestChannelConnectivityResult>('/v1/admin/channels/probe', { method: 'POST', body: input }),
+  fetchChannelModels: (input: FetchChannelModelsInput) =>
+    apiRequest<FetchChannelModelsResult>('/v1/admin/channels/models', { method: 'POST', body: input }),
 
   listUsers: () => apiRequest<UserProfile[]>('/v1/admin/users'),
   createUser: (input: AdminCreateUserInput) =>

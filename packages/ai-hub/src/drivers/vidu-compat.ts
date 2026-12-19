@@ -8,6 +8,7 @@ import type {
   VideoSubmitResult,
 } from '../types.js';
 import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
+import { fetchModelsEndpoint, unsupportedModelList } from './model-list.js';
 import {
   collectUniqueImageUrls,
   isRecord,
@@ -102,5 +103,14 @@ export const viduCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/ent/v2/tasks?page_size=1';
     return probeEndpoint(channel, healthPath, options, undefined, 'token');
+  },
+  listModels(channel, options) {
+    const customHealth = readExtraString(channel, 'healthPath');
+    if (customHealth !== undefined) {
+      return fetchModelsEndpoint({ channel, path: customHealth, options, defaultAuthMode: 'token' });
+    }
+    return Promise.resolve(
+      unsupportedModelList('该厂商原生视频接口暂不提供在线模型列表，请点选上方 2026 预设或手动填写模型 ID。'),
+    );
   },
 };

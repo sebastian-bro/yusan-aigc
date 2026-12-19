@@ -3,12 +3,8 @@ import {
   getChannelDriverLabel,
   type Channel,
   type ChannelCapability,
-  type CreateChannelInput,
-  type ProbeChannelInput,
-  type TestChannelConnectivityResult,
-  type UpdateChannelInput,
 } from '@yusan/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Cpu, PlugZap, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AdminChannelMobileList } from '../../components/admin/AdminChannelMobileList';
@@ -24,6 +20,7 @@ import { adminApi } from '../../lib/api-admin';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { notifyToast } from '../../stores/toast.store';
 import { CAPABILITY_LABELS_ZH } from './admin-fallbacks';
+import { useChannelMutations, useRemoteModelsFetch } from './use-channel-mutations';
 
 type CapFilter = 'ALL' | ChannelCapability;
 
@@ -84,52 +81,6 @@ function ChannelRow(props: { ch: Channel; testing: boolean; onEdit: () => void; 
   );
 }
 
-function useChannelMutations(onCloseDrawer: () => void) {
-  const queryClient = useQueryClient();
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [probing, setProbing] = useState(false);
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<TestChannelConnectivityResult | null>(null);
-  const refresh = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['admin-channels'] }),
-    queryClient.invalidateQueries({ queryKey: ['catalog'] }),
-  ]);
-
-  const testChannel = async (id: string) => {
-    setTestingId(id);
-    try { const res = await adminApi.testChannel(id); setTestResult(res); await refresh(); notifyToast(res.ok ? 'success' : 'error', `${res.messageZh}（${res.latencyMs}ms）`); }
-    catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setTestingId(null); }
-  };
-
-  const probeChannel = async (input: ProbeChannelInput) => {
-    setProbing(true);
-    try { const res = await adminApi.probeChannel(input); setTestResult(res); notifyToast(res.ok ? 'success' : 'error', `${res.messageZh}（${res.latencyMs}ms）`); }
-    catch (e) { const msg = resolveFriendlyErrorZh(e); setTestResult({ ok: false, latencyMs: 0, messageZh: msg, checkedAt: new Date().toISOString() }); notifyToast('error', msg); }
-    finally { setProbing(false); }
-  };
-
-  const createChannel = async (input: CreateChannelInput) => {
-    setSaving(true);
-    try { await adminApi.createChannel(input); await refresh(); onCloseDrawer(); notifyToast('success', '渠道已加密保存'); }
-    catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setSaving(false); }
-  };
-
-  const updateChannel = async (id: string, input: UpdateChannelInput) => {
-    setSaving(true);
-    try { await adminApi.updateChannel(id, input); await refresh(); onCloseDrawer(); notifyToast('success', '渠道配置已更新'); }
-    catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setSaving(false); }
-  };
-
-  const removeChannel = async (id: string, onDone: () => void) => {
-    setDeleting(true);
-    try { await adminApi.deleteChannel(id); await refresh(); onDone(); notifyToast('info', '渠道已移除'); }
-    catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setDeleting(false); }
-  };
-
-  return { saving, deleting, probing, testingId, testResult, setTestResult, testChannel, probeChannel, createChannel, updateChannel, removeChannel, refresh };
-}
-
 function ChannelTableSection(props: {
   channels: readonly Channel[]; cap: CapFilter; testingId: string | null;
   onResetFilter: () => void; onAdd: () => void; onEdit: (ch: Channel) => void;
@@ -185,9 +136,12 @@ export function AdminChannelsTab() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Channel | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Channel | null>(null);
-  const mut = useChannelMutations(() => setDrawerOpen(false));
+  const remote = useRemoteModelsFetch();
+  const onSaved = () => { setDrawerOpen(false); remote.clear(); };
+  const mut = useChannelMutations(onSaved);
+  const closeDrawer = () => { setDrawerOpen(false); mut.clearTestResult(); remote.clear(); };
   const filtered = cap === 'ALL' ? (query.data ?? []) : (query.data ?? []).filter((c) => c.capability === cap);
-  const openCreate = () => { setEditing(null); mut.setTestResult(null); setDrawerOpen(true); };
+  const openCreate = () => { setEditing(null); mut.clearTestResult(); remote.clear(); setDrawerOpen(true); };
 
   return (
     <div className="space-y-4">
@@ -204,12 +158,12 @@ export function AdminChannelsTab() {
         testingId={mut.testingId}
         onResetFilter={() => setCap('ALL')}
         onAdd={openCreate}
-        onEdit={(ch) => { setEditing(ch); mut.setTestResult(null); setDrawerOpen(true); }}
+        onEdit={(ch) => { setEditing(ch); mut.clearTestResult(); remote.clear(); setDrawerOpen(true); }}
         onToggle={(ch, enabled) => void adminApi.updateChannel(ch.id, { enabled }).then(mut.refresh).catch((e) => notifyToast('error', resolveFriendlyErrorZh(e)))}
         onTest={(id) => void mut.testChannel(id)}
         onDelete={setDeleteTarget}
       />
-      <ChannelConfigDrawer open={drawerOpen} channel={editing} defaultCapability={cap === 'ALL' ? 'VIDEO' : cap} saving={mut.saving} probing={mut.probing} testResult={mut.testResult} onClose={() => setDrawerOpen(false)} onClearTestResult={() => mut.setTestResult(null)} onProbeDraft={mut.probeChannel} onCreate={mut.createChannel} onUpdate={mut.updateChannel} />
+      <ChannelConfigDrawer open={drawerOpen} channel={editing} defaultCapability={cap === 'ALL' ? 'VIDEO' : cap} saving={mut.saving} probing={mut.probing} fetchingModels={remote.fetching} testResult={mut.testResult} remoteModelsResult={remote.result} onClose={closeDrawer} onClearTestResult={mut.clearTestResult} onClearRemoteModels={remote.clear} onProbeDraft={mut.probeChannel} onFetchModels={remote.fetchModels} onCreate={mut.createChannel} onUpdate={mut.updateChannel} />
       <ConfirmModal open={Boolean(deleteTarget)} title="确认移除模型渠道" description="移除后该渠道将停止参与全站模型路由，且存储的加密密钥会被彻底清除。" highlightLabel={deleteTarget ? `${deleteTarget.name} · ${CAPABILITY_LABELS_ZH[deleteTarget.capability]}` : undefined} confirmText="确认移除渠道" busy={mut.deleting} onCancel={() => setDeleteTarget(null)} onConfirm={() => deleteTarget ? mut.removeChannel(deleteTarget.id, () => setDeleteTarget(null)) : undefined} />
     </div>
   );

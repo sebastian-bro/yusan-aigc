@@ -11,6 +11,7 @@ import type {
   VideoSubmitResult,
 } from '../types.js';
 import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import {
   collectUniqueImageUrls,
   detectImageMime,
@@ -195,5 +196,9 @@ export const dashScopeCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/compatible-mode/v1/models';
     return probeEndpoint(channel, healthPath, options);
+  },
+  listModels(channel, options) {
+    const path = readExtraString(channel, 'healthPath') ?? '/compatible-mode/v1/models';
+    return fetchModelsEndpoint({ channel, path, options });
   },
 };

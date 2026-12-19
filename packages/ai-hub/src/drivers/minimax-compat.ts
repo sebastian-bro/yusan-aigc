@@ -8,6 +8,7 @@ import type {
   VideoSubmitResult,
 } from '../types.js';
 import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import {
   collectUniqueImageUrls,
   isRecord,
@@ -117,5 +118,13 @@ export const miniMaxCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/v1/models';
     return probeEndpoint(channel, healthPath, options);
+  },
+  listModels(channel, options) {
+    return fetchModelsEndpoint({
+      channel,
+      path: readExtraString(channel, 'healthPath') ?? '/v1/models',
+      options,
+      unsupportedOn404Message: 'MiniMax 该端点暂未返回模型列表，请使用上方预设或手动填写模型 ID。',
+    });
   },
 };

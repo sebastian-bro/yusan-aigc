@@ -7,6 +7,7 @@ import type {
   ChannelConfig,
 } from '../types.js';
 import { probeEndpoint, requestBinaryOrJson, requestJson } from './http.js';
+import { fetchModelsEndpoint, unsupportedModelList } from './model-list.js';
 import { isRecord, readExtraString, readNumber, readString } from './parsers.js';
 import { cloneTtsVoice } from './tts-clone.js';
 import type { ChannelDriverAdapter, DriverExecutionOptions } from './types.js';
@@ -186,5 +187,22 @@ export const ttsCompatDriver: ChannelDriverAdapter = {
       protocol === 'fish' ? '/model?page_size=1' : protocol === 'minimax' ? '/v1/models' : '/models';
     const healthPath = readExtraString(channel, 'healthPath') ?? defaultHealth;
     return probeEndpoint(channel, healthPath, options);
+  },
+  listModels(channel, options) {
+    const protocol = readExtraString(channel, 'protocol') ?? 'openai';
+    const customHealth = readExtraString(channel, 'healthPath');
+    if (protocol === 'fish' && customHealth === undefined) {
+      return Promise.resolve(
+        unsupportedModelList('Fish Audio 引擎模型请直接使用预设（如 s3-pro）；如需从自定义中转站拉取请在高级配置填写探测路径。'),
+      );
+    }
+    const path = customHealth ?? (protocol === 'minimax' ? '/v1/models' : '/models');
+    return fetchModelsEndpoint({
+      channel,
+      path,
+      options,
+      unsupportedOn404Message:
+        protocol === 'minimax' ? 'MiniMax 该端点暂未返回模型列表，请使用上方预设或手动填写模型 ID。' : undefined,
+    });
   },
 };

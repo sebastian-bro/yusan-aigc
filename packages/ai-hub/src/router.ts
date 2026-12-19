@@ -1,5 +1,6 @@
 // Global 5-capability multi-model fusion router with weighted selection and circuit failover.
 import { MemoryCircuitBreaker, type CircuitBreakerStore } from './circuit-breaker.js';
+import { unsupportedModelList } from './drivers/model-list.js';
 import { createDefaultDriverRegistry, type DriverRegistry } from './drivers/registry.js';
 import type { ChannelDriverAdapter, DriverExecutionOptions } from './drivers/types.js';
 import { AiHubError, normalizeUpstreamError } from './errors.js';
@@ -11,6 +12,7 @@ import type {
   CapabilityRoutingContext,
   ChannelConfig,
   DriverConnectivityResult,
+  DriverModelListResult,
   ImageGenerateRequest,
   ImageGenerateResult,
   LlmCompleteRequest,
@@ -268,5 +270,16 @@ export class AiHubRouter {
 
   testChannelConnectivity(channel: ChannelConfig, options?: DriverExecutionOptions): Promise<DriverConnectivityResult> {
     return this.driverRegistry.get(channel.driver).checkConnectivity(channel, this.buildDriverOptions(undefined, options));
+  }
+
+  async fetchChannelModels(
+    channel: ChannelConfig,
+    options?: DriverExecutionOptions,
+  ): Promise<DriverModelListResult> {
+    const adapter = this.driverRegistry.get(channel.driver);
+    if (adapter.listModels === undefined) {
+      return unsupportedModelList('当前协议驱动暂不提供在线模型列表，请使用预设或手动填写模型 ID。');
+    }
+    return adapter.listModels(channel, this.buildDriverOptions(undefined, options));
   }
 }

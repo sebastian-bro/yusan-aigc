@@ -9,6 +9,7 @@ import type {
   VlmAnalyzeResult,
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import {
   extractJsonObject,
   isRecord,
@@ -153,5 +154,14 @@ export const anthropicCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/v1/models';
     return probeEndpoint(channel, healthPath, options, buildAnthropicHeaders(channel), 'x-api-key');
+  },
+  listModels(channel, options) {
+    return fetchModelsEndpoint({
+      channel,
+      path: readExtraString(channel, 'healthPath') ?? '/v1/models',
+      options,
+      extraHeaders: buildAnthropicHeaders(channel),
+      defaultAuthMode: 'x-api-key',
+    });
   },
 };

@@ -207,6 +207,21 @@ export interface DriverConnectivityResult {
   model?: string;
 }
 
+export interface RemoteModelItem {
+  id: string;
+  label?: string;
+  ownedBy?: string;
+}
+
+export interface DriverModelListResult {
+  ok: boolean;
+  supported: boolean;
+  models: RemoteModelItem[];
+  latencyMs: number;
+  statusCode?: number;
+  message: string;
+}
+
 export interface RoutingAttempt {
   channelId: string;
   driver: ChannelDriverId;

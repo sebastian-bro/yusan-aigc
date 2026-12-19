@@ -7,6 +7,7 @@ import type {
   ChannelConfig,
   ChannelDriverId,
   DriverConnectivityResult,
+  DriverModelListResult,
   ImageGenerateRequest,
   ImageGenerateResult,
   LlmCompleteRequest,
@@ -92,4 +93,8 @@ export interface ChannelDriverAdapter {
     channel: ChannelConfig,
     options?: DriverExecutionOptions,
   ): Promise<DriverConnectivityResult>;
+  listModels?(
+    channel: ChannelConfig,
+    options?: DriverExecutionOptions,
+  ): Promise<DriverModelListResult>;
 }

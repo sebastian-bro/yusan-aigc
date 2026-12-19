@@ -6,6 +6,7 @@ import type {
   AudioSynthesizeResult,
   ChannelConfig,
   DriverConnectivityResult,
+  DriverModelListResult,
   ImageGenerateRequest,
   ImageGenerateResult,
   LlmCompleteRequest,
@@ -257,19 +258,9 @@ async function mockCloneVoice(
   options?: DriverExecutionOptions,
 ): Promise<VoiceCloneResult> {
   await simulateLatency(channel, options);
-  const hash8 = createHash('sha256')
-    .update(request.voiceName)
-    .update('|')
-    .update(request.fileName)
-    .update(request.audioBuffer)
-    .digest('hex')
-    .slice(0, 8);
+  const hash8 = createHash('sha256').update(request.voiceName).update('|').update(request.fileName).update(request.audioBuffer).digest('hex').slice(0, 8);
   const wavBuffer = buildMockPreviewWav(hash8);
-  return {
-    providerVoiceId: `mock_voice_${hash8}`,
-    previewAudioBase64: wavBuffer.toString('base64'),
-    previewMimeType: 'audio/wav',
-  };
+  return { providerVoiceId: `mock_voice_${hash8}`, previewAudioBase64: wavBuffer.toString('base64'), previewMimeType: 'audio/wav' };
 }
 
 export const mockDriver: ChannelDriverAdapter = {
@@ -283,12 +274,15 @@ export const mockDriver: ChannelDriverAdapter = {
   async checkConnectivity(channel, options): Promise<DriverConnectivityResult> {
     const startedAt = Date.now();
     await simulateLatency(channel, options);
-    return {
-      ok: true,
-      latencyMs: Date.now() - startedAt,
-      statusCode: 200,
-      model: channel.model,
-      message: '模拟渠道连接正常',
-    };
+    return { ok: true, latencyMs: Date.now() - startedAt, statusCode: 200, model: channel.model, message: '模拟渠道连接正常' };
+  },
+  async listModels(channel, options): Promise<DriverModelListResult> {
+    const startedAt = Date.now();
+    await simulateLatency(channel, options);
+    const cap = channel.capability.toLowerCase();
+    const id = channel.model || `mock-${cap}-v1`;
+    const alt = `mock-${cap}-pro`;
+    const models = id === alt ? [{ id, label: `${id} (仿真)` }] : [{ id, label: `${id} (仿真)` }, { id: alt, label: '仿真 Pro' }];
+    return { ok: true, supported: true, models, latencyMs: Date.now() - startedAt, statusCode: 200, message: `已拉取 ${models.length} 个可用模型` };
   },
 };

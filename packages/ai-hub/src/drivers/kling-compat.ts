@@ -8,6 +8,7 @@ import type {
   VideoSubmitResult,
 } from '../types.js';
 import { probeEndpoint, requestJson, resolveTemplatePath } from './http.js';
+import { fetchModelsEndpoint, unsupportedModelList } from './model-list.js';
 import {
   collectUniqueImageUrls,
   isRecord,
@@ -156,5 +157,14 @@ export const klingCompatDriver: ChannelDriverAdapter = {
     const healthPath =
       readExtraString(channel, 'healthPath') ?? `${DEFAULT_T2V_PATH}?pageNum=1&pageSize=1`;
     return probeEndpoint(channel, healthPath, options);
+  },
+  listModels(channel, options) {
+    const customHealth = readExtraString(channel, 'healthPath');
+    if (customHealth !== undefined) {
+      return fetchModelsEndpoint({ channel, path: customHealth, options });
+    }
+    return Promise.resolve(
+      unsupportedModelList('该厂商原生视频接口暂不提供在线模型列表，请点选上方 2026 预设或手动填写模型 ID。'),
+    );
   },
 };

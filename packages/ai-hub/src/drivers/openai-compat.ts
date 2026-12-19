@@ -11,6 +11,7 @@ import type {
   VlmAnalyzeResult,
 } from '../types.js';
 import { probeEndpoint, requestJson } from './http.js';
+import { fetchModelsEndpoint } from './model-list.js';
 import { pollOpenAiVideo, submitOpenAiVideo } from './openai-video.js';
 import {
   collectUniqueImageUrls,
@@ -189,5 +190,9 @@ export const openAiCompatDriver: ChannelDriverAdapter = {
   checkConnectivity(channel, options) {
     const healthPath = readExtraString(channel, 'healthPath') ?? '/models';
     return probeEndpoint(channel, healthPath, options);
+  },
+  listModels(channel, options) {
+    const path = readExtraString(channel, 'healthPath') ?? '/models';
+    return fetchModelsEndpoint({ channel, path, options });
   },
 };
