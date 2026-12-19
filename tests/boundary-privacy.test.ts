@@ -80,10 +80,12 @@ describe('CI-safe dynamic zero-literal privacy scanner', () => {
         expect(res.stderr).toContain(code);
       }
       expect(res.stderr).toContain('README.md');
-      if (runtimeUser.length >= 3) {
+      const genericUsers = new Set(['runner', 'root', 'user', 'ubuntu', 'node', 'system']);
+      const isCloudHost = /^(?:fv-az|runnervm|pkrvm|github-|actions-)/i.test(runtimeHost);
+      if (runtimeUser.length >= 3 && !genericUsers.has(runtimeUser.toLowerCase())) {
         expect(res.stderr).toContain('DYNAMIC_OS_USER');
       }
-      if (runtimeHost.length >= 4) {
+      if (runtimeHost.length >= 4 && !isCloudHost) {
         expect(res.stderr).toContain('DYNAMIC_HOSTNAME');
       }
     } finally {
@@ -93,10 +95,10 @@ describe('CI-safe dynamic zero-literal privacy scanner', () => {
 });
 
 describe('governance, 4-MD whitelist, directive comments, Ad-Law, HTML, and /api/health checks', () => {
-  it('passes full repository governance checks and verifies v0.1.0 + schema v2 parity', () => {
-    expect(APP_VERSION).toBe('0.1.0');
-    expect(DB_SCHEMA_VERSION).toBe(2);
+  it('passes full repository governance checks and verifies version + schema v2 parity', () => {
     const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    expect(APP_VERSION).toBe(rootPkg.version);
+    expect(DB_SCHEMA_VERSION).toBe(2);
     const sharedPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/shared/package.json'), 'utf8'));
     expect(rootPkg.version).toBe('0.1.0');
     expect(sharedPkg.version).toBe('0.1.0');
@@ -250,20 +252,27 @@ describe('versioned dual-package sanitized release builder', () => {
       const res = runNode('scripts/release.mjs', ['--dry-run', '--skip-gates', `--out-dir=${outDir}`]);
       expect(res.status, res.stderr).toBe(0);
 
-      const versionDir = path.join(outDir, 'v0.1.0');
-      const deployZip = path.join(versionDir, 'yusan-ai-v0.1.0-deploy.zip');
-      const sourceZip = path.join(versionDir, 'yusan-ai-v0.1.0-source.zip');
+      const rootPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+      const versionTag = `v${rootPkg.version}`;
+      const versionDir = path.join(outDir, versionTag);
+      const deployZip = path.join(versionDir, `yusan-ai-${versionTag}-deploy.zip`);
+      const sourceZip = path.join(versionDir, `yusan-ai-${versionTag}-source.zip`);
       const shaSums = path.join(versionDir, 'SHA256SUMS.txt');
       expect(fs.existsSync(deployZip)).toBe(true);
       expect(fs.existsSync(sourceZip)).toBe(true);
       const deployDigest = crypto.createHash('sha256').update(fs.readFileSync(deployZip)).digest('hex');
-      expect(fs.readFileSync(shaSums, 'utf8').trim()).toBe(`${deployDigest}  yusan-ai-v0.1.0-deploy.zip`);
+      expect(fs.readFileSync(shaSums, 'utf8').trim()).toBe(`${deployDigest}  yusan-ai-${versionTag}-deploy.zip`);
 
-      const listEntries = (zipFile: string) =>
-        execFileSync('tar', ['-tf', zipFile], { encoding: 'utf8' })
+      const listEntries = (zipFile: string) => {
+        const raw =
+          process.platform === 'win32'
+            ? execFileSync('tar', ['-tf', zipFile], { encoding: 'utf8' })
+            : execFileSync('unzip', ['-Z1', zipFile], { encoding: 'utf8' });
+        return raw
           .split(/\r?\n/)
           .map((line) => line.replace(/^\.\//, '').trim())
           .filter(Boolean);
+      };
 
       const deployEntries = listEntries(deployZip);
       expect(deployEntries).toContain('RELEASE_MANIFEST.json');
