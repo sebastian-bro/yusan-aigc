@@ -84,7 +84,7 @@
 
 ## 8. 强制自动化验收门禁与交付核验
 
-- `.github/workflows/ci.yml` 在每次 `push` / `pull_request` 自动拦截：四份根目录 `.md` 白名单校验、`prisma:generate`、`typecheck`、`lint`、`boundary:check`、`privacy-scan`、`test`、`boundary:test`、`build`、零 `.map` 校验、`bash -n deploy/*.sh` 与 `pnpm release:dry`。
+- `.github/workflows/ci.yml` 在每次 `push` / `pull_request` 自动拦截：四份根目录 `.md` 白名单校验、`prisma:generate`、`typecheck`、`lint`、`boundary:check`、`privacy-scan`、`test`、`boundary:test`、`build`、零 `.map` 校验、`bash -n deploy/*.sh` 与 `pnpm release:dry`；本地交付前可直接运行一键八门禁汇总命令 `pnpm check:audit`（`node scripts/check-audit.mjs`）。
 - 每次里程碑交付必须核验四项实测结果：
   1. `git ls-files '*.md'` 仅含 4 份根目录白名单文档；
   2. `git status --short` 无遗留垃圾、产物或密钥；
