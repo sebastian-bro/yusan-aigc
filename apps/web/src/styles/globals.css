@@ -40,6 +40,10 @@
 }
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
   html,
   body {
     background-color: var(--ys-bg-canvas);
@@ -56,6 +60,42 @@
 
   * {
     border-color: var(--ys-border-subtle);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--ys-scrollbar-thumb) var(--ys-scrollbar-track);
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--ys-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--ys-scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background-color 150ms ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ys-scrollbar-thumb-hover);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--ys-primary);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }
 
@@ -104,4 +144,83 @@
   background-color: var(--ys-sub-pill-bg);
   padding: 0.2rem 0.6rem;
   border-radius: 0.45rem;
+}
+
+.ys-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    var(--ys-primary) 0%,
+    var(--ys-primary) var(--ys-range-pct, 0%),
+    var(--ys-border-strong) var(--ys-range-pct, 0%),
+    var(--ys-border-strong) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.ys-range:focus-visible {
+  box-shadow: 0 0 0 3px var(--ys-primary-soft);
+}
+
+.ys-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+.ys-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: var(--ys-bg-surface);
+  border: 2.5px solid var(--ys-primary);
+  box-shadow: var(--ys-range-thumb-shadow);
+  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.ys-range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.ys-range:active::-webkit-slider-thumb {
+  transform: scale(1.04);
+  background: var(--ys-primary);
+}
+
+.ys-range::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ys-border-strong);
+}
+
+.ys-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--ys-primary);
+}
+
+.ys-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--ys-bg-surface);
+  border: 2.5px solid var(--ys-primary);
+  box-shadow: var(--ys-range-thumb-shadow);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.ys-range:hover::-moz-range-thumb {
+  transform: scale(1.12);
+}
+
+.ys-range:active::-moz-range-thumb {
+  transform: scale(1.04);
+  background: var(--ys-primary);
 }

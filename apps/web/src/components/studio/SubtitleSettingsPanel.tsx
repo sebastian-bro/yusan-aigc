@@ -6,6 +6,7 @@ import {
   type SubtitlePositionPreset,
   type SubtitleStylePreset,
 } from '@yusan/shared';
+import type { CSSProperties } from 'react';
 import { Type } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 import { Chip } from '../ui/Chip';
@@ -64,6 +65,8 @@ export function SubtitleSettingsPanel({ value, onChange }: SubtitleSettingsPanel
     onChange({ ...value, enabled: true, positionPreset: preset, marginBottomPct: SUBTITLE_PRESET_MARGIN_PCT[preset] });
   const changeMargin = (pct: number) =>
     onChange({ ...value, enabled: true, positionPreset: 'CUSTOM', marginBottomPct: pct });
+  const rangePct = `${Math.max(0, Math.min(100, ((value.marginBottomPct - 8) / (82 - 8)) * 100)).toFixed(1)}%`;
+  const rangeStyle = { '--ys-range-pct': rangePct } as CSSProperties;
 
   return (
     <div className="p-3.5 rounded-2xl bg-elevated/70 border border-border-subtle space-y-3">
@@ -85,7 +88,7 @@ export function SubtitleSettingsPanel({ value, onChange }: SubtitleSettingsPanel
           <label className="text-[11px] font-medium text-text-secondary shrink-0">
             精准高度：距底部 <span className="font-mono font-semibold text-text-primary">{value.marginBottomPct}%</span>
           </label>
-          <input type="range" min={8} max={82} step={1} aria-label="字幕距底部百分比" value={value.marginBottomPct} onChange={(e) => changeMargin(Number(e.target.value))} className="flex-1 min-w-[140px] accent-primary cursor-pointer" />
+          <input type="range" min={8} max={82} step={1} aria-label="字幕距底部百分比" value={value.marginBottomPct} onChange={(e) => changeMargin(Number(e.target.value))} style={rangeStyle} className="ys-range flex-1 min-w-[140px]" />
           <span className="text-[11px] text-text-muted">数值越大字幕越靠上</span>
         </div>
       </div>

@@ -1,6 +1,6 @@
 // Interactive 9:16 stage supporting both Image and Video HTML5 Canvas multi-box annotation drawing.
 import { Pause, Play, RotateCcw, SquareDashedMousePointer } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { readAnnotationCssColor } from '../../lib/theme-engine';
 import { Button } from '../ui/Button';
 import { clampNormalizedBox, type StageAnnotation } from './types';
@@ -49,6 +49,10 @@ function StageControlBar(props: {
   mode: 'IMAGE' | 'VIDEO'; playing: boolean; currentTimeSec: number; durationSec: number;
   onTogglePlay: () => void; onSeek: (val: number) => void; onClear: () => void;
 }) {
+  const maxSec = Math.max(1, props.durationSec);
+  const rangePct = `${Math.max(0, Math.min(100, (props.currentTimeSec / maxSec) * 100)).toFixed(1)}%`;
+  const rangeStyle = { '--ys-range-pct': rangePct } as CSSProperties;
+
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-surface border-t border-border-subtle">
       {props.mode === 'VIDEO' ? (
@@ -56,7 +60,7 @@ function StageControlBar(props: {
           <button type="button" onClick={props.onTogglePlay} aria-label={props.playing ? '暂停画面' : '播放画面'} className="h-8 w-8 rounded-lg bg-muted text-text-primary hover:bg-hover inline-flex items-center justify-center cursor-pointer">
             {props.playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </button>
-          <input type="range" min={0} max={Math.max(1, props.durationSec)} step={0.1} value={props.currentTimeSec} onChange={(e) => props.onSeek(Number(e.target.value))} aria-label="镜头时间进度" className="flex-1 accent-primary cursor-pointer" />
+          <input type="range" min={0} max={maxSec} step={0.1} value={props.currentTimeSec} onChange={(e) => props.onSeek(Number(e.target.value))} aria-label="镜头时间进度" style={rangeStyle} className="ys-range flex-1" />
           <span className="text-xs font-mono text-text-secondary shrink-0">{props.currentTimeSec.toFixed(1)}s / {props.durationSec.toFixed(1)}s</span>
         </>
       ) : (

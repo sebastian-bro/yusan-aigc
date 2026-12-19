@@ -1,6 +1,7 @@
 /* Semantic Light/Dark and 4-palette CSS custom properties synchronized with @yusan/shared tokens. */
 :root,
 :root[data-theme='light'] {
+  color-scheme: light;
   --ys-bg-canvas: #f6f7fb;
   --ys-bg-surface: #ffffff;
   --ys-bg-elevated: #f8f9fb;
@@ -39,9 +40,15 @@
   --ys-sub-gold: #ffd438;
   --ys-sub-stroke: rgba(16, 16, 16, 0.92);
   --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
+  --ys-scrollbar-track: transparent;
+  --ys-scrollbar-thumb: rgba(15, 23, 42, 0.16);
+  --ys-scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
+  --ys-scrollbar-thumb-active: rgba(15, 23, 42, 0.5);
+  --ys-range-thumb-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --ys-bg-canvas: #0b0f17;
   --ys-bg-surface: #131a26;
   --ys-bg-elevated: #1a2434;
@@ -80,6 +87,11 @@
   --ys-sub-gold: #ffd438;
   --ys-sub-stroke: rgba(16, 16, 16, 0.92);
   --ys-sub-pill-bg: rgba(10, 13, 20, 0.78);
+  --ys-scrollbar-track: transparent;
+  --ys-scrollbar-thumb: rgba(148, 163, 184, 0.24);
+  --ys-scrollbar-thumb-hover: rgba(148, 163, 184, 0.44);
+  --ys-scrollbar-thumb-active: rgba(148, 163, 184, 0.62);
+  --ys-range-thumb-shadow: 0 2px 6px rgba(2, 6, 23, 0.55);
 }
 
 :root[data-theme='light'][data-palette='vermilion'],
