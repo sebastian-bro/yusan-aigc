@@ -1,4 +1,4 @@
-// Zero-config single-command launcher for standalone production API (13101) and Web (13100).
+// Zero-config single-command launcher for SQLite API (13101) and Web (13100) using repo-root data/.
 import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
@@ -23,9 +23,6 @@ function buildIsolatedEnv() {
     API_PORT: process.env.API_PORT ?? '13101',
     WEB_PORT: process.env.WEB_PORT ?? '13100',
     DATA_DIR: process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data'),
-    REDIS_PREFIX: process.env.REDIS_PREFIX ?? 'yusan:',
-    BULL_PREFIX: process.env.BULL_PREFIX ?? 'yusan:bull',
-    S3_BUCKET: process.env.S3_BUCKET ?? 'yusan-media',
     AI_HUB_MOCK_MODE: process.env.AI_HUB_MOCK_MODE ?? 'false',
   };
 }
@@ -81,7 +78,7 @@ function main() {
       }
     });
   }
-  console.log('[dev:zero] Starting isolated API (:13101) and Web (:13100) in standalone production mode...');
+  console.log('[dev:zero] Starting isolated SQLite API (:13101) and Web (:13100) with repo-root data/...');
 }
 
 main();

@@ -94,7 +94,7 @@ describe('WorkflowOrchestrator (SINGLE_CLIP + MULTI_SEGMENT)', () => {
       new DriverRegistry([spyDriver]),
     );
     const chosen1 = `${TEST_S3_ORIGIN}/users/usr_demo/keyframes/seg-1.png`;
-    const chosen2 = '/api/v1/sandbox-media/seg-2.png';
+    const chosen2 = '/api/v1/media/files/users/usr_demo/keyframes/seg-2.png';
     const result = await orchestrator.execute(
       buildVideoGeneratePayload({
         structureMode: 'MULTI_SEGMENT',

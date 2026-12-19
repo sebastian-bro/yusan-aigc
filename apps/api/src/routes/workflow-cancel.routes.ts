@@ -1,7 +1,7 @@
-// Atomic workflow cancellation route with FOR UPDATE quota refund and Redis SSE cancellation push.
+// Atomic workflow cancellation route with serialized SQLite quota refund and SSE cancellation push.
 import type { Prisma } from '@prisma/client';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createSuccessResponse } from '@yusan/shared';
+import { createSuccessResponse, runSerializedDbWrite } from '@yusan/shared';
 import { z } from 'zod';
 import type { AppServices } from '../app-context.js';
 import { AppError } from '../lib/errors.js';
@@ -78,22 +78,29 @@ async function refundLockedWorkflowInTx(
 async function handleCancelWorkflow(services: AppServices, request: FastifyRequest) {
   const { user } = await requireAuthenticatedUser(services, request);
   const { id } = parseBody(IdParamsSchema, request.params);
-  const updated = await services.prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
-    const rows = await tx.$queryRaw<LockedWorkflowRow[]>`
-      SELECT id, status, "idempotencyKey", "videoCostCount", "refundedCount", title
-      FROM "Workflow" WHERE id = ${id} AND "userId" = ${user.id} FOR UPDATE
-    `;
-    const wf = rows[0];
-    if (!wf) throw new AppError('WORKFLOW_NOT_FOUND');
-    if (!CANCELLABLE_STATUSES.has(wf.status)) throw new AppError('WORKFLOW_INVALID_STATE');
-    const actualRefunded = await refundLockedWorkflowInTx(tx, user.id, wf);
-    return tx.workflow.update({
-      where: { id: wf.id },
-      data: { status: 'CANCELLED', refundedCount: wf.refundedCount + actualRefunded },
-      include: { jobs: true },
-    });
-  });
+  const updated = await runSerializedDbWrite(services.prisma, () =>
+    services.prisma.$transaction(async (tx) => {
+      const wf = await tx.workflow.findFirst({
+        where: { id, userId: user.id },
+        select: {
+          id: true,
+          status: true,
+          idempotencyKey: true,
+          videoCostCount: true,
+          refundedCount: true,
+          title: true,
+        },
+      });
+      if (!wf) throw new AppError('WORKFLOW_NOT_FOUND');
+      if (!CANCELLABLE_STATUSES.has(wf.status)) throw new AppError('WORKFLOW_INVALID_STATE');
+      const actualRefunded = await refundLockedWorkflowInTx(tx, user.id, wf);
+      return tx.workflow.update({
+        where: { id: wf.id },
+        data: { status: 'CANCELLED', refundedCount: wf.refundedCount + actualRefunded },
+        include: { jobs: true },
+      });
+    }),
+  );
   await services.redis
     .publish(
       `wf:${updated.id}`,

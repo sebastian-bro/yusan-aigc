@@ -38,7 +38,7 @@ describe('Real app security headers, sanitized v0.1.0 public routes, and no-SVG/
       expect(health.json().data.mode).toBe('standalone');
       expect(health.json().data.services).toEqual({
         api: 'up',
-        database: 'embedded',
+        database: 'sqlite',
         redis: 'local',
         storage: 'local',
       });

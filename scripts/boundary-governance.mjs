@@ -228,13 +228,16 @@ function auditDeployScripts(rootDir, violations) {
       }
     }
     if (scriptRel === 'deploy/upgrade.sh') {
-      const dumpIdx = text.indexOf('pg_dump');
-      const migrateIdx = Math.min(
-        text.includes('migrate') ? text.indexOf('migrate') : Number.MAX_SAFE_INTEGER,
-        text.includes('db push') ? text.indexOf('db push') : Number.MAX_SAFE_INTEGER,
-      );
-      if (dumpIdx < 0 || (migrateIdx < Number.MAX_SAFE_INTEGER && dumpIdx > migrateIdx)) {
-        violations.push({ file: scriptRel, line: 0, rule: 'UPGRADE_BACKUP_ORDER', detail: 'pg_dump must run before migration' });
+      const backupIdx = text.indexOf('VACUUM INTO');
+      const hasBackups = text.includes('backups');
+      const rebuildIdx = text.indexOf('up -d');
+      if (backupIdx < 0 || !hasBackups || (rebuildIdx >= 0 && backupIdx > rebuildIdx)) {
+        violations.push({
+          file: scriptRel,
+          line: 0,
+          rule: 'UPGRADE_BACKUP_ORDER',
+          detail: 'SQLite VACUUM INTO backup into backups/ must run before upgrade restart',
+        });
       }
     }
   }
@@ -273,7 +276,7 @@ export function auditDeployAndGovernance(rootDir, violations) {
   const composePath = path.join(rootDir, 'deploy/docker-compose.yml');
   if (fs.existsSync(composePath)) {
     const compose = fs.readFileSync(composePath, 'utf8');
-    for (const token of ['yusan_pg_data', 'yusan_redis_data', 'yusan_minio_data', 'yusan_net']) {
+    for (const token of ['yusan_net', '/app/data', '13100', '13101']) {
       if (!compose.includes(token)) {
         violations.push({ file: 'deploy/docker-compose.yml', line: 0, rule: 'COMPOSE_ISOLATION', detail: `Missing ${token}` });
       }

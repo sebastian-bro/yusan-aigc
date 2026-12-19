@@ -7,6 +7,7 @@ import {
   AdminUpdateUserInputSchema,
   createSuccessResponse,
   PaginationQuerySchema,
+  runSerializedDbWrite,
 } from '@yusan/shared';
 import { z } from 'zod';
 import type { AppServices } from '../app-context.js';
@@ -50,34 +51,36 @@ async function handleAdminCreateUser(
   const exists = await services.prisma.user.findUnique({ where: { username } });
   if (exists) throw new AppError('USERNAME_TAKEN');
   const passwordHash = await hashPassword(body.password);
-  const created = await services.prisma.$transaction(async (tx) => {
-    const user = await tx.user.create({
-      data: {
-        username,
-        displayName: body.displayName.trim(),
-        passwordHash,
-        role: body.role,
-        status: 'ACTIVE',
-        videoQuotaRemaining: body.videoQuotaInitial,
-        videoQuotaUnlimited: body.videoQuotaUnlimited,
-        maxConcurrency: body.maxConcurrency,
-        expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
-      },
-    });
-    if (body.videoQuotaInitial > 0) {
-      await tx.quotaLedger.create({
+  const created = await runSerializedDbWrite(services.prisma, () =>
+    services.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
         data: {
-          userId: user.id,
-          idempotencyKey: `admin-init:${user.id}`,
-          action: 'ADMIN_ADJUST',
-          deltaVideos: body.videoQuotaInitial,
-          balanceAfter: body.videoQuotaInitial,
-          reason: '管理员开户初始视频次数',
+          username,
+          displayName: body.displayName.trim(),
+          passwordHash,
+          role: body.role,
+          status: 'ACTIVE',
+          videoQuotaRemaining: body.videoQuotaInitial,
+          videoQuotaUnlimited: body.videoQuotaUnlimited,
+          maxConcurrency: body.maxConcurrency,
+          expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
         },
       });
-    }
-    return user;
-  });
+      if (body.videoQuotaInitial > 0) {
+        await tx.quotaLedger.create({
+          data: {
+            userId: user.id,
+            idempotencyKey: `admin-init:${user.id}`,
+            action: 'ADMIN_ADJUST',
+            deltaVideos: body.videoQuotaInitial,
+            balanceAfter: body.videoQuotaInitial,
+            reason: '管理员开户初始视频次数',
+          },
+        });
+      }
+      return user;
+    }),
+  );
   return reply.status(201).send(createSuccessResponse(mapUserProfile(created)));
 }
 

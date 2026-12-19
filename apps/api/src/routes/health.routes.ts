@@ -10,12 +10,11 @@ function resolveHealthServices(
   dbOk: boolean,
   redisOk: boolean,
 ): PublicHealthServices {
-  const isEmbeddedDb = !services.env.DATABASE_URL;
   const isLocalRedis = !services.env.REDIS_URL;
   const isLocalStorage = !services.env.S3_ENDPOINT;
   return {
     api: 'up',
-    database: dbOk ? (isEmbeddedDb ? 'embedded' : 'up') : 'down',
+    database: dbOk ? 'sqlite' : 'down',
     redis: redisOk ? (isLocalRedis ? 'local' : 'up') : 'down',
     storage: isLocalStorage ? 'local' : 'up',
   };

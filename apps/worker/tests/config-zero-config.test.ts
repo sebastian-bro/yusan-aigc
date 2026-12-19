@@ -48,12 +48,12 @@ describe('parseWorkerConfig zero-config boot', () => {
         NODE_ENV: 'production',
         DATA_DIR: tempDir,
         ENCRYPTION_MASTER_KEY: explicitKey,
-        DATABASE_URL: 'postgresql://yusan:secret@postgres:5432/yusan_ai',
+        DATABASE_URL: 'file:./data/yusan.db',
         S3_SECRET_KEY: 'mock-prod-storage-secret-value',
       });
       expect(prod.masterKeySource).toBe('env');
       expect(prod.encryptionMasterKey).toBe(explicitKey);
-      expect(prod.databaseUrl).toBe('postgresql://yusan:secret@postgres:5432/yusan_ai');
+      expect(prod.databaseUrl).toBe('file:./data/yusan.db');
       expect(prod.s3.secretKey).toBe('mock-prod-storage-secret-value');
 
       expect(() =>

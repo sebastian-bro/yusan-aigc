@@ -55,10 +55,12 @@ describe('Wave 3B Audit Follow-up Regressions', () => {
     let jobCreateCalls = 0;
 
     const tx = {
-      $executeRaw: async () => 1,
-      $queryRaw: async (_strings: TemplateStringsArray, id: string) => {
-        const row = createdChildren.get(id);
-        return row ? [row] : [];
+      generationJob: {
+        create: async () => { jobCreateCalls += 1; return { id: 'j1' }; },
+      },
+      workflow: {
+        findFirst: async ({ where }: { where: { id: string } }) => createdChildren.get(where.id) ?? null,
+        updateMany: async () => ({ count: 0 }),
       },
     };
     const services = {

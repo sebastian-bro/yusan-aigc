@@ -25,6 +25,7 @@ export function resolveHealthEntries(
 export function formatHealthBadge(state: string): { tone: BadgeTone; label: string } {
   const normalized = state.toLowerCase();
   if (normalized === 'checking') return { tone: 'neutral', label: '检测中' };
+  if (normalized === 'sqlite') return { tone: 'success', label: 'SQLite 内置' };
   if (normalized === 'embedded') return { tone: 'success', label: '内置运行' };
   if (normalized === 'local') return { tone: 'success', label: '本地运行' };
   if (normalized === 'up' || normalized === 'ok' || normalized === 'healthy') {

@@ -1,4 +1,4 @@
-// Unified production API entrypoint supporting standalone embedded PGlite/local-disk and clustered Docker modes.
+// Unified production API entrypoint powered by SQLite WAL, independent media/secret dirs, and real worker.
 import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { AiHubRouter } from '@yusan/ai-hub';
@@ -12,10 +12,14 @@ import {
   RedisPurgeCacheAdapter,
 } from './repositories/purge.repository.js';
 import { PrismaQuotaRepository } from './repositories/quota.repository.js';
-import { startEmbeddedPostgres, type EmbeddedPostgresHandle } from './standalone/embedded-postgres.js';
 import { InProcessQueueService } from './standalone/in-process-queue.js';
 import { LocalEventRedisStore } from './standalone/local-redis.js';
 import { LocalDiskStorageService } from './standalone/local-storage.js';
+import {
+  initializeSqliteDatabase,
+  resolveSqliteDbPath,
+  toSqliteFileUrl,
+} from './standalone/sqlite-database.js';
 import { runSeed } from './seed/run-seed.js';
 import { AuthService } from './services/auth.service.js';
 import { ChannelService } from './services/channel.service.js';
@@ -30,10 +34,6 @@ import { VoiceService } from './services/voice.service.js';
 export interface RuntimeServicesHandle {
   services: AppServices;
   close: () => Promise<void>;
-}
-
-export interface CreateRuntimeOptions {
-  memoryDb?: boolean;
 }
 
 export async function ensureSeeded(prisma: PrismaClient): Promise<void> {
@@ -101,19 +101,15 @@ function assembleDomainServices(
 
 export async function createRuntimeServices(
   rawEnv: Record<string, string | undefined> = process.env,
-  options: CreateRuntimeOptions = {},
 ): Promise<RuntimeServicesHandle> {
   const env = loadApiEnv(rawEnv);
-  let embeddedPg: EmbeddedPostgresHandle | null = null;
-  let databaseUrl = env.DATABASE_URL;
-  if (!databaseUrl) {
-    embeddedPg = await startEmbeddedPostgres({
-      dataDir: options.memoryDb ? ':memory:' : env.DATA_DIR,
-    });
-    databaseUrl = embeddedPg.databaseUrl;
-  }
-  const prisma = createPrismaClient(databaseUrl);
+  const dbFilePath = resolveSqliteDbPath(env.DATA_DIR, env.DATABASE_URL);
+  const prisma = createPrismaClient(toSqliteFileUrl(dbFilePath));
   try {
+    await initializeSqliteDatabase(prisma, {
+      dbFilePath,
+      backupsDir: path.join(env.DATA_DIR, 'backups'),
+    });
     await ensureSeeded(prisma);
     const redis: RedisStore = env.REDIS_URL
       ? new IoRedisStore(env.REDIS_URL, env.REDIS_PREFIX)
@@ -125,12 +121,10 @@ export async function createRuntimeServices(
       await queue.close().catch(() => undefined);
       await redis.quit().catch(() => undefined);
       await prisma.$disconnect().catch(() => undefined);
-      if (embeddedPg) await embeddedPg.close().catch(() => undefined);
     };
     return { services, close };
   } catch (err) {
     await prisma.$disconnect().catch(() => undefined);
-    if (embeddedPg) await embeddedPg.close().catch(() => undefined);
     throw err;
   }
 }

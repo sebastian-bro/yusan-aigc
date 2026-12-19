@@ -72,7 +72,7 @@ describe('Wave 2 Audit Remediation Regression Suite', () => {
     }
   });
 
-  it('enforces atomic FOR UPDATE cancel (1-video refine refund + SSE publish), refine guard, active delete block, and fission DB-failure refund', async () => {
+  it('enforces atomic serialized cancel (1-video refine refund + SSE publish), refine guard, active delete block, and fission DB-failure refund', async () => {
     const published: Array<{ ch: string; payload: string }> = [];
     const ledgerKeys: string[] = [];
     const refundedCalls: Array<{ idempotencyKey: string; count: number }> = [];
@@ -85,8 +85,6 @@ describe('Wave 2 Audit Remediation Regression Suite', () => {
       videoCostCount: 3, refundedCount: 0, title: '精修作品',
     };
     const tx = {
-      $executeRaw: async () => 1,
-      $queryRaw: async () => [lockedWf],
       quotaLedger: {
         findFirst: async () => null,
         create: async ({ data }: { data: { idempotencyKey: string } }) => {
@@ -103,7 +101,7 @@ describe('Wave 2 Audit Remediation Regression Suite', () => {
         },
       },
       workflow: {
-        findFirst: async () => ({ id: 'wf_ref', status: 'PROCESSING' }),
+        findFirst: async () => lockedWf,
         deleteMany: async () => ({ count: 0 }),
         update: async ({ data }: { data: { status: string; refundedCount: number } }) => ({
           id: 'wf_ref', userId: 'u1', title: '精修作品', status: data.status, structureMode: 'SINGLE_CLIP',

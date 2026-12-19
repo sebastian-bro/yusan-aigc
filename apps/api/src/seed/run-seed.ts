@@ -4,11 +4,13 @@ import { DEFAULT_SITE_FOOTER, DEFAULT_SITE_NAME, DEFAULT_SITE_SUBTITLE } from '@
 import { SEED_MENU_GROUPS } from './menus.js';
 import { SEED_TEMPLATES } from './templates-more.js';
 
+export type SeedDbClient = PrismaClient | Prisma.TransactionClient;
+
 function toJson(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
-async function seedSiteBranding(prisma: PrismaClient): Promise<void> {
+async function seedSiteBranding(prisma: SeedDbClient): Promise<void> {
   await prisma.siteBranding.upsert({
     where: { id: 'default' },
     update: {},
@@ -25,7 +27,7 @@ async function seedSiteBranding(prisma: PrismaClient): Promise<void> {
   });
 }
 
-async function seedMenuCatalog(prisma: PrismaClient): Promise<void> {
+async function seedMenuCatalog(prisma: SeedDbClient): Promise<void> {
   for (const group of SEED_MENU_GROUPS) {
     const groupData = {
       dimension: group.dimension,
@@ -67,7 +69,7 @@ async function seedMenuCatalog(prisma: PrismaClient): Promise<void> {
   }
 }
 
-async function seedVideoTemplates(prisma: PrismaClient): Promise<void> {
+async function seedVideoTemplates(prisma: SeedDbClient): Promise<void> {
   for (const tpl of SEED_TEMPLATES) {
     const tplData = {
       name: tpl.name,
@@ -93,7 +95,7 @@ async function seedVideoTemplates(prisma: PrismaClient): Promise<void> {
   }
 }
 
-export async function runSeed(prisma: PrismaClient): Promise<void> {
+export async function runSeed(prisma: SeedDbClient): Promise<void> {
   await seedMenuCatalog(prisma);
   await seedVideoTemplates(prisma);
   await seedSiteBranding(prisma);

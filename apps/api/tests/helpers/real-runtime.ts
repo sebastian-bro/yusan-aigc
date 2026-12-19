@@ -1,4 +1,4 @@
-// Isolated real production runtime helper (embedded PGlite + local disk + real buildApp) for tests.
+// Isolated real production runtime helper (SQLite WAL + local disk + real buildApp) for tests.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,15 +37,12 @@ export async function createTestRuntime(
   const ownsDir = !options.persistentDataDir;
   const dataDir =
     options.persistentDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-api-rt-'));
-  const runtime = await createRuntimeServices(
-    {
-      DATA_DIR: dataDir,
-      LOG_LEVEL: 'silent',
-      AI_HUB_MOCK_MODE: 'false',
-      ...options.envOverrides,
-    },
-    { memoryDb: !options.persistentDataDir },
-  );
+  const runtime = await createRuntimeServices({
+    DATA_DIR: dataDir,
+    LOG_LEVEL: 'silent',
+    AI_HUB_MOCK_MODE: 'false',
+    ...options.envOverrides,
+  });
   if (options.stubQueue) {
     await runtime.services.queue.close();
     runtime.services.queue = createNoopQueue();
@@ -59,7 +56,7 @@ export async function createTestRuntime(
       await app.close().catch(() => undefined);
       await runtime.close().catch(() => undefined);
       if (ownsDir) {
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     },
   };

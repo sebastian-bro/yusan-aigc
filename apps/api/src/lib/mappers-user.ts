@@ -13,6 +13,8 @@ import {
   LedgerActionSchema,
   ThemeModeSchema,
   ThemePaletteSchema,
+  UserRoleSchema,
+  UserStatusSchema,
   type Channel,
   type QuotaLedgerEntry,
   type SiteBranding,
@@ -23,12 +25,14 @@ import { z } from 'zod';
 const StringArraySchema = z.array(z.string());
 
 export function mapUserProfile(user: PrismaUser): UserProfile {
+  const role = UserRoleSchema.safeParse(user.role);
+  const status = UserStatusSchema.safeParse(user.status);
   return {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
-    role: user.role,
-    status: user.status,
+    role: role.success ? role.data : 'USER',
+    status: status.success ? status.data : 'ACTIVE',
     videoQuotaRemaining: user.videoQuotaRemaining,
     videoQuotaFrozen: user.videoQuotaFrozen,
     videoQuotaUsed: user.videoQuotaUsed,

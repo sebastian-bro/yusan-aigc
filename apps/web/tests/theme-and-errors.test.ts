@@ -268,6 +268,7 @@ describe('copy duration gauge, download filename parser, and draft storage', () 
     expect(resolveHealthEntries(true, false, undefined).every(([, st]) => st === 'checking')).toBe(true);
     expect(resolveHealthEntries(false, true, undefined).every(([, st]) => st === 'down')).toBe(true);
     expect(formatHealthBadge('checking')).toEqual({ tone: 'neutral', label: '检测中' });
+    expect(formatHealthBadge('sqlite')).toEqual({ tone: 'success', label: 'SQLite 内置' });
     expect(formatHealthBadge('embedded')).toEqual({ tone: 'success', label: '内置运行' });
     expect(formatHealthBadge('local')).toEqual({ tone: 'success', label: '本地运行' });
     expect(formatHealthBadge('up')).toEqual({ tone: 'success', label: '正常' });

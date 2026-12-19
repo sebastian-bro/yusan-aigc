@@ -1,5 +1,6 @@
-// Prisma and Redis adapters implementing PurgeDatabasePort and PurgeCachePort for 11-table atomic purge.
+// Prisma SQLite and cache adapters implementing PurgeDatabasePort and PurgeCachePort for 11-table atomic purge.
 import type { PrismaClient } from '@prisma/client';
+import { runSerializedDbWrite, UserRoleSchema } from '@yusan/shared';
 import type { RedisStore } from '../lib/redis.js';
 import { runSeed } from '../seed/run-seed.js';
 import type {
@@ -16,38 +17,67 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
   }
 
   async findUserCredential(userId: string): Promise<PurgeUserCredential | null> {
-    return this.prisma.user.findUnique({
+    const row = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, role: true, passwordHash: true },
     });
+    if (!row) return null;
+    const role = UserRoleSchema.safeParse(row.role);
+    return { id: row.id, role: role.success ? role.data : 'USER', passwordHash: row.passwordHash };
   }
 
   async purgeUserRecords(userId: string): Promise<number> {
-    return this.prisma.$transaction(async (tx) => {
-      const jobs = await tx.generationJob.deleteMany({ where: { workflow: { userId } } });
-      const workflows = await tx.workflow.deleteMany({ where: { userId } });
-      const voices = await tx.userVoiceProfile.deleteMany({ where: { userId } });
-      const assets = await tx.mediaAsset.deleteMany({ where: { userId } });
-      return jobs.count + workflows.count + voices.count + assets.count;
-    });
+    return runSerializedDbWrite(this.prisma, () =>
+      this.prisma.$transaction(async (tx) => {
+        const jobs = await tx.generationJob.deleteMany({ where: { workflow: { userId } } });
+        const workflows = await tx.workflow.deleteMany({ where: { userId } });
+        const voices = await tx.userVoiceProfile.deleteMany({ where: { userId } });
+        const assets = await tx.mediaAsset.deleteMany({ where: { userId } });
+        return jobs.count + workflows.count + voices.count + assets.count;
+      }),
+    );
   }
 
   async truncateBusinessTables(): Promise<number> {
-    await this.prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "GenerationJob", "Workflow", "UserVoiceProfile", "MediaAsset", "QuotaLedger" RESTART IDENTITY CASCADE`,
+    return runSerializedDbWrite(this.prisma, () =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await tx.generationJob.deleteMany();
+          await tx.workflow.deleteMany();
+          await tx.userVoiceProfile.deleteMany();
+          await tx.mediaAsset.deleteMany();
+          await tx.quotaLedger.deleteMany();
+          const nonAdminUsers = await tx.user.deleteMany({
+            where: { role: { not: 'ADMIN' } },
+          });
+          return nonAdminUsers.count + 5;
+        },
+        { timeout: 15000 },
+      ),
     );
-    const nonAdminUsers = await this.prisma.user.deleteMany({
-      where: { role: { not: 'ADMIN' } },
-    });
-    return nonAdminUsers.count + 5;
   }
 
   async truncateAllTablesAndResetFactory(): Promise<number> {
-    await this.prisma.$executeRawUnsafe(
-      `TRUNCATE TABLE "GenerationJob", "Workflow", "UserVoiceProfile", "MediaAsset", "AiChannel", "QuotaLedger", "VideoTemplate", "MenuItem", "MenuGroup", "User", "SiteBranding" RESTART IDENTITY CASCADE`,
+    return runSerializedDbWrite(this.prisma, () =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await tx.generationJob.deleteMany();
+          await tx.workflow.deleteMany();
+          await tx.userVoiceProfile.deleteMany();
+          await tx.mediaAsset.deleteMany();
+          await tx.aiChannel.deleteMany();
+          await tx.quotaLedger.deleteMany();
+          await tx.videoTemplate.deleteMany();
+          await tx.menuItem.deleteMany();
+          await tx.menuGroup.deleteMany();
+          await tx.user.deleteMany();
+          await tx.siteBranding.deleteMany();
+          await runSeed(tx);
+          return 11;
+        },
+        { timeout: 15000 },
+      ),
     );
-    await runSeed(this.prisma);
-    return 11;
   }
 }
 

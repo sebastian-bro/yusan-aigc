@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 御三万象跨版本零数据丢失平滑升级脚本，执行一致性在线快照备份、增量迁移与持久化卷平滑重启
+# 御三万象跨版本零数据丢失平滑升级脚本，升级前通过 SQLite VACUUM INTO 执行一致性在线快照备份
 
 set -euo pipefail
 
@@ -7,10 +7,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.yml"
 ENV_FILE="${PROJECT_ROOT}/.env"
-DATA_DIR="${PROJECT_ROOT}/data"
-BACKUP_DIR="${DATA_DIR}/backups"
+DATA_DIR=""
+BACKUP_DIR=""
+BACKUP_FILE=""
 
 log_info() { printf '[INFO] %s\n' "$*"; }
+log_warn() { printf '[WARN] %s\n' "$*" >&2; }
 log_error() { printf '[ERROR] %s\n' "$*" >&2; }
 
 dc() {
@@ -18,6 +20,31 @@ dc() {
     docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
   else
     docker compose -f "${COMPOSE_FILE}" "$@"
+  fi
+}
+
+resolve_data_dir() {
+  local raw_dir="${DATA_HOST_DIR:-}"
+  if [ -z "${raw_dir}" ]; then
+    DATA_DIR="${PROJECT_ROOT}/data"
+  elif [[ "${raw_dir}" = /* ]]; then
+    DATA_DIR="${raw_dir}"
+  else
+    DATA_DIR="$(cd "${SCRIPT_DIR}" && mkdir -p "${raw_dir}" && cd "${raw_dir}" && pwd)"
+  fi
+  BACKUP_DIR="${DATA_DIR}/backups"
+}
+
+ensure_data_permissions() {
+  mkdir -p "${DATA_DIR}/media" "${BACKUP_DIR}"
+  if [ "$(id -u)" = "0" ]; then
+    chown -R 1000:1000 "${DATA_DIR}"
+    chmod 700 "${BACKUP_DIR}"
+  elif [ "$(id -u)" = "1000" ]; then
+    chmod 700 "${BACKUP_DIR}"
+  else
+    chmod 777 "${DATA_DIR}" "${DATA_DIR}/media" "${BACKUP_DIR}"
+    log_warn "当前宿主机 UID ($(id -u)) 非 1000，已放宽 ${DATA_DIR} 写权限以供容器 node (UID 1000) 写入；生产建议执行 sudo chown -R 1000:1000 \"${DATA_DIR}\" && chmod 700 \"${BACKUP_DIR}\"。"
   fi
 }
 
@@ -31,12 +58,66 @@ check_prerequisites() {
     source "${ENV_FILE}"
     set +a
   fi
-  mkdir -p "${BACKUP_DIR}"
-  chmod 700 "${BACKUP_DIR}"
+  resolve_data_dir
+  ensure_data_permissions
+}
+
+copy_static_sqlite_files() {
+  local host_snapshot="$1"
+  log_warn "容器与宿主机 sqlite3 均不可用，回退复制静态 SQLite 文件（含 WAL/SHM）。"
+  cp "${DATA_DIR}/yusan.db" "${host_snapshot}"
+  if [ -f "${DATA_DIR}/yusan.db-wal" ]; then
+    cp "${DATA_DIR}/yusan.db-wal" "${host_snapshot}-wal"
+    chmod 600 "${host_snapshot}-wal"
+  fi
+  if [ -f "${DATA_DIR}/yusan.db-shm" ]; then
+    cp "${DATA_DIR}/yusan.db-shm" "${host_snapshot}-shm"
+    chmod 600 "${host_snapshot}-shm"
+  fi
+}
+
+backup_sqlite_database() {
+  local timestamp snapshot_name container_snapshot host_snapshot escaped_container escaped_host running api_image
+  timestamp="$(date +%Y%m%d_%H%M%S)"
+  snapshot_name="yusan-pre-upgrade-${timestamp}.db"
+  container_snapshot="/app/data/backups/${snapshot_name}"
+  host_snapshot="${BACKUP_DIR}/${snapshot_name}"
+  escaped_container="${container_snapshot//\'/\'\'}"
+  escaped_host="${host_snapshot//\'/\'\'}"
+  running="$(docker inspect --format '{{.State.Running}}' yusan_api 2>/dev/null || printf 'false')"
+  api_image="$(dc images -q api 2>/dev/null | awk 'NR==1{print; exit}' || true)"
+
+  if [ "${running}" = "true" ] && dc exec -T api test -f /app/data/yusan.db; then
+    log_info "通过运行中容器执行 SQLite 一致性在线快照（VACUUM INTO）..."
+    dc exec -T api sqlite3 -cmd ".timeout 10000" /app/data/yusan.db "VACUUM INTO '${escaped_container}'"
+  elif [ -f "${DATA_DIR}/yusan.db" ]; then
+    if command -v sqlite3 >/dev/null 2>&1; then
+      log_info "容器已停止，使用宿主机 sqlite3 执行一致性快照（VACUUM INTO）..."
+      sqlite3 -cmd ".timeout 10000" "${DATA_DIR}/yusan.db" "VACUUM INTO '${escaped_host}'"
+    elif [ -n "${api_image}" ]; then
+      log_info "容器已停止，使用现有 API 镜像内 sqlite3 执行一致性快照（VACUUM INTO）..."
+      dc run --rm --no-deps --entrypoint sqlite3 api -cmd ".timeout 10000" /app/data/yusan.db "VACUUM INTO '${escaped_container}'"
+    else
+      copy_static_sqlite_files "${host_snapshot}"
+    fi
+  else
+    log_info "未检测到存量 yusan.db（首次部署环境），跳过升级前快照。"
+    return 0
+  fi
+
+  if [ ! -s "${host_snapshot}" ]; then
+    rm -f "${host_snapshot}" "${host_snapshot}-wal" "${host_snapshot}-shm"
+    log_error "SQLite 快照文件为空，升级已中止以保护存量数据。"
+    exit 1
+  fi
+  [ "$(id -u)" = "0" ] && chown 1000:1000 "${host_snapshot}"
+  chmod 600 "${host_snapshot}"
+  BACKUP_FILE="${host_snapshot}"
+  log_info "SQLite 一致性快照已完成：${BACKUP_FILE}"
 }
 
 wait_for_container_healthy() {
-  local container="$1" timeout="${2:-60}" elapsed=0 status=""
+  local container="$1" timeout="${2:-90}" elapsed=0 status=""
   while [ "${elapsed}" -lt "${timeout}" ]; do
     status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${container}" 2>/dev/null || true)"
     [ "${status}" = "healthy" ] && return 0
@@ -47,39 +128,8 @@ wait_for_container_healthy() {
   return 1
 }
 
-backup_database() {
-  local timestamp backup_file
-  timestamp="$(date +%Y%m%d_%H%M%S)"
-  backup_file="${BACKUP_DIR}/yusan_pg_${timestamp}.sql.gz"
-
-  log_info "确保 PostgreSQL 就绪并执行一致性在线快照备份..."
-  dc up -d postgres
-  wait_for_container_healthy yusan_postgres 60
-  dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --single-transaction --clean --if-exists' | gzip > "${backup_file}"
-
-  if [ ! -s "${backup_file}" ]; then
-    rm -f "${backup_file}"
-    log_error "数据库快照备份文件为空，升级已中止以保护存量数据。"
-    exit 1
-  fi
-  chmod 600 "${backup_file}"
-  BACKUP_FILE="${backup_file}"
-  log_info "一致性快照备份完成：${BACKUP_FILE}"
-}
-
-rebuild_and_restart() {
-  log_info "重新构建应用镜像..."
-  dc build
-
-  log_info "执行非破坏性 Prisma 增量迁移..."
-  dc run --rm --no-deps api sh -c "if [ -d apps/api/prisma/migrations ]; then pnpm --filter ./apps/api exec prisma migrate deploy; else pnpm --filter ./apps/api exec prisma db push --skip-generate; fi"
-
-  log_info "完整保留 data 目录与持久化卷（yusan_pg_data / yusan_redis_data / yusan_minio_data）平滑重启服务..."
-  dc up -d --remove-orphans
-}
-
 wait_for_http() {
-  local url="$1" timeout="${2:-90}" elapsed=0
+  local url="$1" timeout="${2:-60}" elapsed=0
   if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
     return 0
   fi
@@ -93,7 +143,9 @@ wait_for_http() {
   return 1
 }
 
-verify_health() {
+rebuild_and_restart() {
+  log_info "完整保留 ${DATA_DIR} 目录（yusan.db / media / .secret / backups），重建并平滑重启容器..."
+  dc up -d --build --remove-orphans
   wait_for_container_healthy yusan_api 90
   wait_for_container_healthy yusan_web 60
   wait_for_http "http://127.0.0.1:${API_PORT:-13101}/api/health" 30
@@ -103,11 +155,12 @@ verify_health() {
 
 main() {
   check_prerequisites
-  backup_database
+  backup_sqlite_database
   rebuild_and_restart
-  verify_health
-  printf '\n[DONE] 跨版本平滑升级完成，存量数据、data 目录与持久化卷已完整保留。\n'
-  printf '[DONE] 如需回滚数据库，可使用本次一致性快照：%s\n' "${BACKUP_FILE}"
+  printf '\n[DONE] 跨版本平滑升级完成，data 目录与历史数据已完整保留。\n'
+  if [ -n "${BACKUP_FILE}" ]; then
+    printf '[DONE] 升级前一致性快照路径：%s\n' "${BACKUP_FILE}"
+  fi
 }
 
 main "$@"

@@ -1,5 +1,6 @@
 // Public barrel exports for @yusan/shared domain types, schemas, errors, themes, version, and compiler.
 export * from './version.js';
+export * from './db-lock.js';
 export * from './enums.js';
 export * from './errors.js';
 export * from './theme/tokens.js';

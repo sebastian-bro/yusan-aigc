@@ -1,13 +1,11 @@
-// Regression tests covering standalone runtime health, queue teardown, persister timeouts, sidecar guards, and backups.
+// Regression tests covering standalone health, queue teardown, persister timeouts, SSE isolation, and sidecar guards.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
 import type { PrismaClient } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 import { createMinimalValidPngBuffer } from '../src/lib/demo-pack.js';
 import { validateProxyStorageKey } from '../src/lib/storage-url.js';
-import { startEmbeddedPostgres } from '../src/standalone/embedded-postgres.js';
 import { InProcessQueueService } from '../src/standalone/in-process-queue.js';
 import { LocalDiskMediaPersister } from '../src/standalone/local-media-persister.js';
 import { LocalEventRedisStore } from '../src/standalone/local-redis.js';
@@ -60,15 +58,15 @@ function createAbortAwareFetch(): typeof fetch {
     })) as typeof fetch;
 }
 
-describe('Standalone runtime audit remediations', () => {
-  it('reports real services map in /api/health for standalone embedded/local and degraded down states', async () => {
+describe('Standalone SQLite runtime audit remediations', () => {
+  it('reports real services map in /api/health for sqlite/local and degraded down states', async () => {
     const rt = await createTestRuntime();
     try {
       const okRes = await rt.app.inject({ method: 'GET', url: '/api/health' });
       expect(okRes.statusCode).toBe(200);
       expect(okRes.json().data.services).toEqual({
         api: 'up',
-        database: 'embedded',
+        database: 'sqlite',
         redis: 'local',
         storage: 'local',
       });
@@ -83,7 +81,7 @@ describe('Standalone runtime audit remediations', () => {
       expect(degradedRes.json().data.status).toBe('degraded');
       expect(degradedRes.json().data.services).toEqual({
         api: 'up',
-        database: 'embedded',
+        database: 'sqlite',
         redis: 'down',
         storage: 'local',
       });
@@ -249,31 +247,5 @@ describe('Standalone runtime audit remediations', () => {
     expect(received).toEqual(['{"progress":88}']);
     await sub.quit();
     await redis.quit();
-  });
-
-  it('excludes postmaster.pid from PGlite schema upgrade backups', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-pg-upgrade-'));
-    try {
-      const first = await startEmbeddedPostgres({ dataDir: tmpDir });
-      await first.close();
-
-      const pgDataDir = path.join(tmpDir, 'pgdata');
-      const rawDb = await PGlite.create(pgDataDir);
-      await rawDb.query('UPDATE "_yusan_schema_meta" SET "version" = 1 WHERE "id" = 1');
-      await rawDb.close();
-
-      const upgraded = await startEmbeddedPostgres({ dataDir: tmpDir });
-      await upgraded.close();
-
-      const backupsRoot = path.join(tmpDir, 'backups');
-      const entries = fs.readdirSync(backupsRoot);
-      const upgradeDir = entries.find((name) => name.startsWith('pgdata-v1-to-v2-'));
-      expect(upgradeDir).toBeDefined();
-      const fullBackupDir = path.join(backupsRoot, upgradeDir!);
-      expect(fs.existsSync(path.join(fullBackupDir, 'PG_VERSION'))).toBe(true);
-      expect(fs.existsSync(path.join(fullBackupDir, 'postmaster.pid'))).toBe(false);
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    }
   });
 });

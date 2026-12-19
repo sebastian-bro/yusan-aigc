@@ -10,10 +10,10 @@ import { Button } from '../ui/Button';
 type AdminPurgeTier = 'ADMIN_BUSINESS' | 'ADMIN_FACTORY';
 
 const CHECKLIST_STEPS = [
-  { icon: OctagonX, text: '① 立即中止并清空 BullMQ 任务队列' },
-  { icon: HardDrive, text: '② 物理清空对象存储（素材 / 成片 / 封面零残留）' },
-  { icon: Database, text: '③ 数据库 TRUNCATE CASCADE 清理业务表' },
-  { icon: LogOut, text: '④ 清空 Redis 缓存并强制全员登出' },
+  { icon: OctagonX, text: '① 立即中止并清空视频任务队列' },
+  { icon: HardDrive, text: '② 物理清空媒体存储（素材 / 成片 / 封面零残留）' },
+  { icon: Database, text: '③ 原子事务清空 SQLite 业务数据表' },
+  { icon: LogOut, text: '④ 清空在线会话缓存并强制全员登出' },
 ] as const;
 
 const INPUT_CLASS =

@@ -31,7 +31,7 @@ const FORBIDDEN_RELEASE_COMMON = new Set([
 ]);
 
 const FORBIDDEN_DEPLOY_ONLY = new Set(['CONTRIBUTING.md', 'tests']);
-const FORBIDDEN_RELEASE_EXTS = ['.tar.gz', '.tgz', '.zip', '.db', '.sqlite', '.sqlite3', '.audit.md', '.plan.md'];
+const FORBIDDEN_RELEASE_EXTS = ['.tar.gz', '.tgz', '.zip', '.db', '.db-wal', '.db-shm', '.db-journal', '.sqlite', '.sqlite3', '.audit.md', '.plan.md'];
 const SAFE_PLACEHOLDER_TOKEN = /(?:placeholder|example|dummy|mock|fake|change_me|your_|xxxx|000000)/i;
 
 const STATIC_CONTENT_RULES = [

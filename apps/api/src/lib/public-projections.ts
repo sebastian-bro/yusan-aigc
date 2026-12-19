@@ -8,7 +8,7 @@ import {
 
 export interface PublicHealthServices {
   api: 'up' | 'down';
-  database: 'up' | 'embedded' | 'down';
+  database: 'sqlite' | 'down';
   redis: 'up' | 'local' | 'down';
   storage: 'up' | 'local' | 'down';
 }

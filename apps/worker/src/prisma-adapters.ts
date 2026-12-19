@@ -1,10 +1,11 @@
-// Real PostgreSQL Prisma adapters with FOR UPDATE locks, atomic CANCELLED guards, and extraHeaders.
+// SQLite-safe Prisma adapters with serialized write mutex, atomic CANCELLED guards, and extraHeaders.
 import type { Prisma } from '@prisma/client';
 import { decryptApiKey, type ChannelConfig } from '@yusan/ai-hub';
 import {
   ChannelCapabilitySchema,
   ChannelDriverSchema,
   WorkflowShotSchema,
+  runSerializedDbWrite,
   type VisualPlan,
   type WorkflowShot,
 } from '@yusan/shared';
@@ -152,47 +153,48 @@ async function recordJobSafely(
 
 export function createPrismaWorkflowStateStore(prisma: WorkerPrismaLike): WorkflowStateStore {
   const notCancelled = (id: string) => ({ id, status: { not: 'CANCELLED' } });
+  const write = <T>(fn: () => Promise<T>): Promise<T> => runSerializedDbWrite(prisma, fn);
   return {
-    async markStatus(workflowId, status, progress) {
-      await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { status, progress } });
-    },
-    async saveVlmAnalysis(workflowId, vlmTags) {
-      await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { vlmTags: toJsonValue(vlmTags) } });
-    },
-    async saveVisualPlan(workflowId, copyText, visualPlan, trafficPack) {
-      await prisma.workflow.updateMany({
-        where: notCancelled(workflowId),
-        data: { copyText, visualPlan: toJsonValue(visualPlan), trafficPack: toJsonValue(trafficPack), shots: buildPlannedShots(visualPlan) },
-      });
-    },
-    recordJob: (job) => recordJobSafely(prisma, job),
-    async markCompleted(workflowId, record) {
-      const existing =
-        record.segmentVideos.length > 0
-          ? await prisma.workflow.findUnique({ where: { id: workflowId }, select: { status: true, shots: true } })
-          : null;
-      await prisma.workflow.updateMany({
-        where: notCancelled(workflowId),
-        data: {
-          status: 'COMPLETED', progress: 100, finalVideoUrl: record.finalVideoUrl, coverUrl: record.coverUrl,
-          unseen: true, errorCode: null, errorMsg: null,
-          ...(record.trafficPack ? { trafficPack: toJsonValue(record.trafficPack) } : {}),
-          ...(record.segmentVideos.length > 0 ? { shots: mergeCompletedShots(existing?.shots, record.segmentVideos) } : {}),
-        },
-      });
-    },
-    async markFailed(workflowId, failure) {
-      await prisma.workflow.updateMany({
-        where: notCancelled(workflowId),
-        data: { status: 'FAILED', errorCode: failure.errorCode, errorMsg: failure.errorMessage, refundedCount: failure.refundedVideos },
-      });
-    },
+    markStatus: (workflowId, status, progress) =>
+      write(async () => {
+        await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { status, progress } });
+      }),
+    saveVlmAnalysis: (workflowId, vlmTags) =>
+      write(async () => {
+        await prisma.workflow.updateMany({ where: notCancelled(workflowId), data: { vlmTags: toJsonValue(vlmTags) } });
+      }),
+    saveVisualPlan: (workflowId, copyText, visualPlan, trafficPack) =>
+      write(async () => {
+        await prisma.workflow.updateMany({
+          where: notCancelled(workflowId),
+          data: { copyText, visualPlan: toJsonValue(visualPlan), trafficPack: toJsonValue(trafficPack), shots: buildPlannedShots(visualPlan) },
+        });
+      }),
+    recordJob: (job) => write(() => recordJobSafely(prisma, job)),
+    markCompleted: (workflowId, record) =>
+      write(async () => {
+        const existing =
+          record.segmentVideos.length > 0
+            ? await prisma.workflow.findUnique({ where: { id: workflowId }, select: { status: true, shots: true } })
+            : null;
+        await prisma.workflow.updateMany({
+          where: notCancelled(workflowId),
+          data: {
+            status: 'COMPLETED', progress: 100, finalVideoUrl: record.finalVideoUrl, coverUrl: record.coverUrl,
+            unseen: true, errorCode: null, errorMsg: null,
+            ...(record.trafficPack ? { trafficPack: toJsonValue(record.trafficPack) } : {}),
+            ...(record.segmentVideos.length > 0 ? { shots: mergeCompletedShots(existing?.shots, record.segmentVideos) } : {}),
+          },
+        });
+      }),
+    markFailed: (workflowId, failure) =>
+      write(async () => {
+        await prisma.workflow.updateMany({
+          where: notCancelled(workflowId),
+          data: { status: 'FAILED', errorCode: failure.errorCode, errorMsg: failure.errorMessage, refundedCount: failure.refundedVideos },
+        });
+      }),
   };
-}
-
-async function lockUserAndWorkflow(tx: WorkerPrismaTxLike, userId: string, workflowId: string) {
-  await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
-  await tx.$executeRaw`SELECT id, status FROM "Workflow" WHERE id = ${workflowId} FOR UPDATE`;
 }
 
 async function hasAnySettlementLedger(tx: WorkerPrismaTxLike, key: string): Promise<boolean> {
@@ -211,7 +213,6 @@ async function commitInTransaction(
   workflowId: string,
   key: string,
 ): Promise<void> {
-  await lockUserAndWorkflow(tx, userId, workflowId);
   const wf = await tx.workflow.findUnique({ where: { id: workflowId }, select: { status: true } });
   if (!wf || wf.status === 'CANCELLED' || (await hasAnySettlementLedger(tx, key))) return;
   const user = await tx.user.findUnique({ where: { id: userId }, select: USER_QUOTA_SELECT });
@@ -237,7 +238,6 @@ async function refundInTransaction(
   reason: string,
   key: string,
 ): Promise<void> {
-  await lockUserAndWorkflow(tx, userId, workflowId);
   if (await hasAnySettlementLedger(tx, key)) return;
   const user = await tx.user.findUnique({ where: { id: userId }, select: USER_QUOTA_SELECT });
   if (!user) return;
@@ -261,13 +261,17 @@ export function createPrismaQuotaCallback(prisma: WorkerPrismaLike): QuotaCallba
       const count = Math.max(0, Math.trunc(videoCount));
       if (count === 0) return;
       const key = idempotencyKey?.trim() || workflowId;
-      await prisma.$transaction((tx) => commitInTransaction(tx, userId, count, workflowId, key));
+      await runSerializedDbWrite(prisma, () =>
+        prisma.$transaction((tx) => commitInTransaction(tx, userId, count, workflowId, key)),
+      );
     },
     async refund(userId, videoCount, workflowId, reason, idempotencyKey) {
       const count = Math.max(0, Math.trunc(videoCount));
       if (count === 0) return;
       const key = idempotencyKey?.trim() || workflowId;
-      await prisma.$transaction((tx) => refundInTransaction(tx, userId, count, workflowId, reason, key));
+      await runSerializedDbWrite(prisma, () =>
+        prisma.$transaction((tx) => refundInTransaction(tx, userId, count, workflowId, reason, key)),
+      );
     },
   };
 }

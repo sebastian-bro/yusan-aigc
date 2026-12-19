@@ -56,7 +56,6 @@ export interface GenerationJobCreatePayload {
 }
 
 export interface WorkerPrismaTxLike {
-  $executeRaw(query: TemplateStringsArray | Prisma.Sql, ...values: unknown[]): Promise<number>;
   user: {
     findUnique(args: {
       where: { id: string };

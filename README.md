@@ -7,16 +7,16 @@
 ## 运行环境要求
 
 - **本地开发**：`Node.js >= 20.0.0`、`pnpm >= 10.0.0`（推荐安装本机 `FFmpeg` 用于真实视频合成与 ASS 字幕烧录）
-- **生产部署**：`Docker >= 24` 与 `Docker Compose v2`（镜像内已内置 `FFmpeg`、非 root Nginx 及可选 MinIO / Caddy）
+- **生产部署**：`Docker >= 24` 与 `Docker Compose v2`（单机轻量编排：`api` 容器内置 `SQLite`、`FFmpeg` 与 Noto CJK 字体 + 非 root `web` Nginx + 可选 `caddy` HTTPS；默认使用独立 `data/media/` 本地磁盘，亦支持接入阿里云 OSS / 腾讯云 COS / Cloudflare R2）
 
 ## 目录与核心文件用途表
 
 | 目录 / 文件 | 核心职责 |
 | --- | --- |
 | `apps/web` | React 19 + Vite + Tailwind CSS 前端工作台与管理后台（三态主题、防爬虫、生产禁 Sourcemap） |
-| `apps/api` | Fastify + Prisma + PostgreSQL 统一生产后端（零配置单机嵌入式 PG/本地磁盘/进程内 Worker 与外置 PG/Redis/MinIO 集群双模合一） |
-| `apps/worker` | BullMQ + Redis + FFmpeg 异步编排执行器（单镜直出/多段拼接、SSRF 防护媒体转存） |
-| `packages/shared` | 前后端共享唯一真相源（`APP_VERSION`、`DB_SCHEMA_VERSION`、Zod 契约、错误码、主题 Tokens、编译器） |
+| `apps/api` | Fastify + Prisma + SQLite（WAL）统一生产后端（`/api/health`、鉴权与会话吊销、CSRF、串行写锁账本、SSE、进程内 Worker 与本地/S3 媒体代理） |
+| `apps/worker` | FFmpeg + 多模型异步视频编排引擎（单镜直出/多段拼接、智能断句 ASS 字幕、克隆配音、SSRF 防护媒体转存） |
+| `packages/shared` | 前后端共享唯一真相源（`APP_VERSION`、`DB_SCHEMA_VERSION`、SQLite 串行写锁 `runSerializedDbWrite`、Zod 契约、错误码、主题 Tokens、编译器） |
 | `packages/ai-hub` | 厂商协议隔离的多模型路由 SDK（5 类驱动、AES-256-GCM 密文、熔断降级、SSRF 防护与响应限流） |
 | `deploy/` | 独立命名空间 `yusan_ai` 容器编排、Nginx/Caddy 安全反代、零配置安装、在线快照升级与发版入口 |
 | `scripts/` | `dev-zero.mjs`、`bump-version.mjs`、`boundary-check.mjs`、`privacy-scan.mjs` 与双包发版 `release.mjs` |
@@ -33,7 +33,7 @@ pnpm install
 pnpm dev:zero
 ```
 
-无需 `.env` 或 Docker，直接启动真实生产后端（自动启用嵌入式 PostgreSQL `data/pgdata/`、本地磁盘存储 `data/media/`、`data/.secret` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导；监听 `http://127.0.0.1:13101`，健康检查 `GET /api/health`）与前端（`http://127.0.0.1:13100`）。当环境变量显式配置了 `DATABASE_URL`、`REDIS_URL` 与 `S3_ENDPOINT` 时自动切换至外置 PostgreSQL + Redis/BullMQ + MinIO/S3 集群模式。
+无需 `.env` 或 Docker，直接启动 100% 真实生产后端（SQLite WAL 数据库 `data/yusan.db`、独立本地大文件目录 `data/media/`、独立密钥文件 `data/.secret`、在线备份目录 `data/backups/` 与进程内 `@yusan/worker`，默认 `AI_HUB_MOCK_MODE=false`，首次访问自动进入一次性管理员初始化向导；监听 `http://127.0.0.1:13101`，健康检查 `GET /api/health`）与前端（`http://127.0.0.1:13100`）；如需外部对象存储，可选配置 `S3_ENDPOINT` 接入 OSS / COS / R2。
 
 ```bash
 pnpm typecheck
@@ -66,7 +66,7 @@ bash deploy/upgrade.sh
 ```
 
 - 首次部署全新空库访问首页即自动进入一次性初始化向导，生成管理员账号与高强度随机密码；未写 `.env` 时主密钥自动持久化至独立 `data/.secret`。
-- 跨版本升级通过 `bash deploy/upgrade.sh` 先执行 `pg_dump --single-transaction` 一致性在线快照备份至 `data/backups/`，再增量迁移并保留 `data/` 与持久化卷，随后探测 `/api/health`。
+- 跨版本升级通过 `bash deploy/upgrade.sh` 先执行 SQLite `VACUUM INTO` 一致性在线快照备份至 `data/backups/`，完整保留 `./data/` 目录（`yusan.db`、`media/`、`.secret`、`backups/`）并重建重启容器，随后探测 `/api/health`。
 - 紧急数据销毁 CLI（需显式确认口令）：
 
 ```bash

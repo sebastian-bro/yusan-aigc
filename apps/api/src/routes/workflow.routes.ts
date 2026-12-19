@@ -1,6 +1,6 @@
 // User-owned workflow listing, detail, metadata update, deletion, and Redis Pub/Sub SSE progress routes.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { createSuccessResponse, PaginationQuerySchema } from '@yusan/shared';
+import { createSuccessResponse, PaginationQuerySchema, runSerializedDbWrite } from '@yusan/shared';
 import { z } from 'zod';
 import type { AppServices } from '../app-context.js';
 import { AppError } from '../lib/errors.js';
@@ -89,22 +89,24 @@ const ACTIVE_DELETE_BLOCKED_STATUSES = ['QUEUED', 'PROCESSING'];
 async function handleDeleteWorkflow(services: AppServices, request: FastifyRequest) {
   const { user } = await requireAuthenticatedUser(services, request);
   const { id } = parseBody(IdParamsSchema, request.params);
-  await services.prisma.$transaction(async (tx) => {
-    const existing = await tx.workflow.findFirst({
-      where: { id, userId: user.id },
-      select: { id: true, status: true },
-    });
-    if (!existing) throw new AppError('WORKFLOW_NOT_FOUND');
-    if (ACTIVE_DELETE_BLOCKED_STATUSES.includes(existing.status)) {
-      throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
-    }
-    const deleted = await tx.workflow.deleteMany({
-      where: { id, userId: user.id, status: { notIn: ACTIVE_DELETE_BLOCKED_STATUSES } },
-    });
-    if (deleted.count === 0) {
-      throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
-    }
-  });
+  await runSerializedDbWrite(services.prisma, () =>
+    services.prisma.$transaction(async (tx) => {
+      const existing = await tx.workflow.findFirst({
+        where: { id, userId: user.id },
+        select: { id: true, status: true },
+      });
+      if (!existing) throw new AppError('WORKFLOW_NOT_FOUND');
+      if (ACTIVE_DELETE_BLOCKED_STATUSES.includes(existing.status)) {
+        throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
+      }
+      const deleted = await tx.workflow.deleteMany({
+        where: { id, userId: user.id, status: { notIn: ACTIVE_DELETE_BLOCKED_STATUSES } },
+      });
+      if (deleted.count === 0) {
+        throw new AppError('WORKFLOW_INVALID_STATE', '任务正在生成中，请先取消任务后再删除。');
+      }
+    }),
+  );
   await services.storage.deletePrefix(`users/${user.id}/outputs/${id}/`).catch(() => 0);
   return createSuccessResponse({ deleted: true });
 }

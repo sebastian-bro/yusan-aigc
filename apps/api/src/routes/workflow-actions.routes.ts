@@ -5,6 +5,7 @@ import {
   createSuccessResponse,
   RefineVideoShotInputSchema,
   RerollShotInputSchema,
+  runSerializedDbWrite,
   SubtitleConfigSchema,
   VlmImageTagsSchema,
   type SubtitleConfig,
@@ -92,28 +93,38 @@ interface SegmentOpPersistParams {
 
 async function persistSegmentOpWithRefund(services: AppServices, params: SegmentOpPersistParams) {
   try {
-    const transitioned = await services.prisma.workflow.updateMany({
-      where: { id: params.workflowId, userId: params.userId, status: 'COMPLETED' },
-      data: {
-        status: 'PROCESSING', progress: 25,
-        idempotencyKey: params.opKey, videoCostCount: { increment: 1 },
-      },
-    });
-    if (transitioned.count === 0) {
-      throw new AppError('WORKFLOW_INVALID_STATE', '当前作品正在处理或状态已变更，请刷新后再试。');
-    }
-    await services.prisma.generationJob.create({
-      data: {
-        workflowId: params.workflowId, segmentIndex: params.segmentIndex, kind: 'VIDEO',
-        promptFinal: params.promptFinal, displayPrompt: params.displayPrompt, status: 'QUEUED',
-      },
-    });
-    const updated = await services.prisma.workflow.findFirst({
-      where: { id: params.workflowId, userId: params.userId },
-      include: { jobs: true },
-    });
-    if (!updated) throw new AppError('WORKFLOW_NOT_FOUND');
-    return updated;
+    return await runSerializedDbWrite(services.prisma, () =>
+      services.prisma.$transaction(async (tx) => {
+        const transitioned = await tx.workflow.updateMany({
+          where: { id: params.workflowId, userId: params.userId, status: 'COMPLETED' },
+          data: {
+            status: 'PROCESSING',
+            progress: 25,
+            idempotencyKey: params.opKey,
+            videoCostCount: { increment: 1 },
+          },
+        });
+        if (transitioned.count === 0) {
+          throw new AppError('WORKFLOW_INVALID_STATE', '当前作品正在处理或状态已变更，请刷新后再试。');
+        }
+        await tx.generationJob.create({
+          data: {
+            workflowId: params.workflowId,
+            segmentIndex: params.segmentIndex,
+            kind: 'VIDEO',
+            promptFinal: params.promptFinal,
+            displayPrompt: params.displayPrompt,
+            status: 'QUEUED',
+          },
+        });
+        const updated = await tx.workflow.findFirst({
+          where: { id: params.workflowId, userId: params.userId },
+          include: { jobs: true },
+        });
+        if (!updated) throw new AppError('WORKFLOW_NOT_FOUND');
+        return updated;
+      }),
+    );
   } catch (err) {
     await services.quota
       .refundVideos({

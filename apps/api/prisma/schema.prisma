@@ -3,18 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
-}
-
-enum UserRole {
-  ADMIN
-  USER
-}
-
-enum UserStatus {
-  ACTIVE
-  SUSPENDED
 }
 
 model User {
@@ -22,8 +12,8 @@ model User {
   username            String        @unique
   passwordHash        String
   displayName         String
-  role                UserRole      @default(USER)
-  status              UserStatus    @default(ACTIVE)
+  role                String        @default("USER")
+  status              String        @default("ACTIVE")
   sessionVersion      Int           @default(1)
   videoQuotaRemaining Int           @default(0)
   videoQuotaFrozen    Int           @default(0)
@@ -67,8 +57,8 @@ model AiChannel {
   apiKeyEncrypted  String
   apiKeyMask       String
   modelId          String
-  extraModels      Json            @default("[]")
-  capabilitiesMeta Json            @default("{}")
+  extraModels      Json            @default(dbgenerated("'[]'"))
+  capabilitiesMeta Json            @default(dbgenerated("'{}'"))
   extraHeaders     Json?
   weight           Int             @default(100)
   maxConcurrency   Int             @default(5)
@@ -111,8 +101,8 @@ model MenuItem {
   badge                   String?
   promptFragment          String
   negativeFragment        String    @default("")
-  applicableTemplateSlugs Json      @default("[]")
-  recommendedParams       Json      @default("{}")
+  applicableTemplateSlugs Json      @default(dbgenerated("'[]'"))
+  recommendedParams       Json      @default(dbgenerated("'{}'"))
   sortOrder               Int       @default(0)
   enabled                 Boolean   @default(true)
   group                   MenuGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -182,15 +172,15 @@ model Workflow {
   businessName        String?
   productHighlights   String?
   promoHook           String?
-  sourceAssetIds      Json            @default("[]")
-  selectedMenuItemIds Json            @default("[]")
+  sourceAssetIds      Json            @default(dbgenerated("'[]'"))
+  selectedMenuItemIds Json            @default(dbgenerated("'[]'"))
   voiceProfileId      String?
   subtitleConfig      Json?
   vlmTags             Json?
   visualPlan          Json?
-  generatedImages     Json            @default("[]")
+  generatedImages     Json            @default(dbgenerated("'[]'"))
   trafficPack         Json?
-  shots               Json            @default("[]")
+  shots               Json            @default(dbgenerated("'[]'"))
   finalVideoUrl       String?
   coverUrl            String?
   videoCostCount      Int             @default(0)

@@ -3,8 +3,11 @@ import type { PrismaClient, User as PrismaUser } from '@prisma/client';
 import {
   DEFAULT_SITE_NAME,
   DEFAULT_SITE_SUBTITLE,
+  runSerializedDbWrite,
   ThemeModeSchema,
   ThemePaletteSchema,
+  UserRoleSchema,
+  UserStatusSchema,
 } from '@yusan/shared';
 import type { RedisStore } from '../lib/redis.js';
 import type {
@@ -16,13 +19,15 @@ import type {
 } from '../services/auth-types.js';
 
 function mapUserRecord(user: PrismaUser): AuthUserRecord {
+  const role = UserRoleSchema.safeParse(user.role);
+  const status = UserStatusSchema.safeParse(user.status);
   return {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
     passwordHash: user.passwordHash,
-    role: user.role,
-    status: user.status,
+    role: role.success ? role.data : 'USER',
+    status: status.success ? status.data : 'ACTIVE',
     sessionVersion: user.sessionVersion,
     videoQuotaRemaining: user.videoQuotaRemaining,
     videoQuotaFrozen: user.videoQuotaFrozen,
@@ -78,39 +83,41 @@ export class PrismaAuthRepository implements AuthRepository {
   }
 
   async initializeAdminAccount(params: InitializeAdminParams): Promise<AuthUserRecord> {
-    const created = await this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          username: params.username,
-          displayName: params.displayName,
-          passwordHash: params.passwordHash,
-          role: 'ADMIN',
-          status: 'ACTIVE',
-          videoQuotaRemaining: 0,
-          videoQuotaUnlimited: true,
-          maxConcurrency: 10,
-        },
-      });
-      await tx.siteBranding.upsert({
-        where: { id: 'default' },
-        update: {
-          initialized: true,
-          siteName: params.siteName,
-          ...(params.logoUrl !== null ? { logoUrl: params.logoUrl } : {}),
-        },
-        create: {
-          id: 'default',
-          initialized: true,
-          siteName: params.siteName,
-          siteSubtitle: DEFAULT_SITE_SUBTITLE,
-          logoUrl: params.logoUrl,
-          defaultThemeMode: 'system',
-          defaultThemePalette: 'vermilion',
-          footerText: `${params.siteName} · ${DEFAULT_SITE_SUBTITLE}`,
-        },
-      });
-      return user;
-    });
+    const created = await runSerializedDbWrite(this.prisma, () =>
+      this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            username: params.username,
+            displayName: params.displayName,
+            passwordHash: params.passwordHash,
+            role: 'ADMIN',
+            status: 'ACTIVE',
+            videoQuotaRemaining: 0,
+            videoQuotaUnlimited: true,
+            maxConcurrency: 10,
+          },
+        });
+        await tx.siteBranding.upsert({
+          where: { id: 'default' },
+          update: {
+            initialized: true,
+            siteName: params.siteName,
+            ...(params.logoUrl !== null ? { logoUrl: params.logoUrl } : {}),
+          },
+          create: {
+            id: 'default',
+            initialized: true,
+            siteName: params.siteName,
+            siteSubtitle: DEFAULT_SITE_SUBTITLE,
+            logoUrl: params.logoUrl,
+            defaultThemeMode: 'system',
+            defaultThemePalette: 'vermilion',
+            footerText: `${params.siteName} · ${DEFAULT_SITE_SUBTITLE}`,
+          },
+        });
+        return user;
+      }),
+    );
     return mapUserRecord(created);
   }
 

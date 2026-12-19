@@ -119,7 +119,7 @@ function shouldSkipFile(name, kind) {
   if ((name.startsWith('.env') && name !== '.env.example') || name === '.secret' || name.startsWith('.secret.')) {
     return true;
   }
-  if (name.endsWith('.audit.md') || name.endsWith('.plan.md') || name.endsWith('.map') || name.endsWith('.log') || name.endsWith('.zip') || name.endsWith('.tar.gz') || name.endsWith('.tgz') || name.endsWith('.db') || name.endsWith('.sqlite') || name.endsWith('.sqlite3')) {
+  if (name.endsWith('.audit.md') || name.endsWith('.plan.md') || name.endsWith('.map') || name.endsWith('.log') || name.endsWith('.zip') || name.endsWith('.tar.gz') || name.endsWith('.tgz') || name.endsWith('.db') || name.endsWith('.db-wal') || name.endsWith('.db-shm') || name.endsWith('.db-journal') || name.endsWith('.sqlite') || name.endsWith('.sqlite3')) {
     return true;
   }
   if (kind === 'deploy') {

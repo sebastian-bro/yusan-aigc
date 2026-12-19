@@ -1,4 +1,4 @@
-// Offline unit tests for Prisma adapters: extraHeaders, decrypt resilience, atomic updateMany, FOR UPDATE locks.
+// Offline unit tests for SQLite Prisma adapters: extraHeaders, decrypt resilience, serialized mutex, CANCELLED guard.
 import { encryptApiKey } from '@yusan/ai-hub';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,29 +18,36 @@ interface MockDbState {
   jobs: GenerationJobCreatePayload[];
   users: Map<string, PrismaUserQuotaRow>;
   ledgers: Map<string, { action: string; deltaVideos: number; balanceAfter: number; reason: string }>;
-  executedRawSql: string[];
+  inFlightTx: number;
+  maxConcurrentTx: number;
 }
 
-function createMockPrisma(initial?: Partial<MockDbState>): { prisma: WorkerPrismaLike; state: MockDbState } {
+function tickDelay(ms: number): Promise<void> {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+function createMockPrisma(
+  initial?: Partial<MockDbState>,
+  txDelayMs = 0,
+): { prisma: WorkerPrismaLike; state: MockDbState } {
   const state: MockDbState = {
     channels: initial?.channels ?? [],
     workflows: initial?.workflows ?? new Map(),
     jobs: initial?.jobs ?? [],
     users: initial?.users ?? new Map(),
     ledgers: initial?.ledgers ?? new Map(),
-    executedRawSql: [],
+    inFlightTx: 0,
+    maxConcurrentTx: 0,
   };
   const tx = {
-    async $executeRaw(query: TemplateStringsArray | { sql?: string }) {
-      state.executedRawSql.push(Array.isArray(query) ? query.join('?') : String(query));
-      return 1;
-    },
     user: {
       async findUnique({ where }: { where: { id: string } }) {
+        await tickDelay(txDelayMs);
         const u = state.users.get(where.id);
         return u ? { ...u } : null;
       },
       async update({ where, data }: { where: { id: string }; data: Partial<PrismaUserQuotaRow> }) {
+        await tickDelay(txDelayMs);
         const prev = state.users.get(where.id);
         if (prev) state.users.set(where.id, { ...prev, ...data });
       },
@@ -90,13 +97,21 @@ function createMockPrisma(initial?: Partial<MockDbState>): { prisma: WorkerPrism
         state.jobs.push(data);
       },
     },
-    async $transaction(fn) { return fn(tx); },
+    async $transaction(fn) {
+      state.inFlightTx += 1;
+      state.maxConcurrentTx = Math.max(state.maxConcurrentTx, state.inFlightTx);
+      try {
+        return await fn(tx);
+      } finally {
+        state.inFlightTx -= 1;
+      }
+    },
     async $disconnect() {},
   };
   return { prisma, state };
 }
 
-describe('Worker Prisma production adapters', () => {
+describe('Worker Prisma SQLite adapters', () => {
   it('merges extraHeaders into extraConfig.headers, sets 60s timeout, and skips bad encrypted keys', async () => {
     const masterKey = 'a'.repeat(64);
     const { prisma } = createMockPrisma({
@@ -168,43 +183,42 @@ describe('Worker Prisma production adapters', () => {
     expect(state.workflows.get('wf_active')?.status).toBe('COMPLETED');
   });
 
-  it('acquires User->Workflow FOR UPDATE locks, skips deleted/cancelled commits, and checks all 3 opKey ledgers', async () => {
+  it('serializes concurrent commit/refund without lost updates, skips deleted/cancelled commits, and enforces 3 opKey ledgers', async () => {
     const users = new Map<string, PrismaUserQuotaRow>([
-      ['u1', { id: 'u1', videoQuotaRemaining: 5, videoQuotaFrozen: 3, videoQuotaUsed: 1, videoQuotaUnlimited: false }],
+      ['u1', { id: 'u1', videoQuotaRemaining: 5, videoQuotaFrozen: 4, videoQuotaUsed: 1, videoQuotaUnlimited: false }],
     ]);
     const workflows = new Map([
-      ['wf_ok', { status: 'PROCESSING', shots: [], updates: [] as WorkflowUpdatePayload[] }],
+      ['wf_ok_1', { status: 'PROCESSING', shots: [], updates: [] as WorkflowUpdatePayload[] }],
+      ['wf_ok_2', { status: 'PROCESSING', shots: [], updates: [] as WorkflowUpdatePayload[] }],
       ['wf_fail', { status: 'PROCESSING', shots: [], updates: [] as WorkflowUpdatePayload[] }],
       ['wf_cancelled', { status: 'CANCELLED', shots: [], updates: [] as WorkflowUpdatePayload[] }],
     ]);
     const ledgers = new Map([
       ['cancel:idem_cancel_1', { action: 'REFUND', deltaVideos: 1, balanceAfter: 5, reason: '用户主动取消' }],
     ]);
-    const { prisma, state } = createMockPrisma({ users, workflows, ledgers });
+    const { prisma, state } = createMockPrisma({ users, workflows, ledgers }, 12);
     const quota = createPrismaQuotaCallback(prisma);
 
-    await quota.commit('u1', 1, 'wf_deleted', 'idem_deleted_1');
-    expect(state.executedRawSql[0]).toContain('"User"');
-    expect(state.executedRawSql[0]).toContain('FOR UPDATE');
-    expect(state.executedRawSql[1]).toContain('"Workflow"');
-    expect(state.executedRawSql[1]).toContain('FOR UPDATE');
-    expect(state.ledgers.has('settle:idem_deleted_1')).toBe(false);
+    await Promise.all([
+      quota.commit('u1', 1, 'wf_deleted', 'idem_deleted_1'),
+      quota.commit('u1', 1, 'wf_ok_1', 'idem_ok_1'),
+      quota.commit('u1', 1, 'wf_ok_1', 'idem_ok_1'),
+      quota.refund('u1', 1, 'wf_ok_1', '竞态退还应被跳过', 'idem_ok_1'),
+      quota.commit('u1', 1, 'wf_ok_2', 'idem_ok_2'),
+      quota.commit('u1', 1, 'wf_cancelled', 'idem_cancel_1'),
+      quota.refund('u1', 1, 'wf_cancelled', '取消后重复退还应被跳过', 'idem_cancel_1'),
+      quota.refund('u1', 1, 'wf_fail', '生成失败自动退还', 'idem_fail_1'),
+      quota.refund('u1', 1, 'wf_fail', '重复退还', 'idem_fail_1'),
+    ]);
 
-    await quota.commit('u1', 1, 'wf_ok', 'idem_ok_1');
-    await quota.commit('u1', 1, 'wf_ok', 'idem_ok_1');
-    await quota.refund('u1', 1, 'wf_ok', '竞态退还应被跳过', 'idem_ok_1');
-    expect(state.users.get('u1')).toMatchObject({ videoQuotaRemaining: 5, videoQuotaFrozen: 2, videoQuotaUsed: 2 });
+    expect(state.maxConcurrentTx).toBe(1);
+    expect(state.ledgers.has('settle:idem_deleted_1')).toBe(false);
     expect(state.ledgers.has('settle:idem_ok_1')).toBe(true);
     expect(state.ledgers.has('refund:idem_ok_1')).toBe(false);
-
-    await quota.commit('u1', 1, 'wf_cancelled', 'idem_cancel_1');
-    await quota.refund('u1', 1, 'wf_cancelled', '失败退还', 'idem_cancel_1');
-    expect(state.users.get('u1')).toMatchObject({ videoQuotaRemaining: 5, videoQuotaFrozen: 2, videoQuotaUsed: 2 });
+    expect(state.ledgers.has('settle:idem_ok_2')).toBe(true);
+    expect(state.ledgers.has('settle:idem_cancel_1')).toBe(false);
     expect(state.ledgers.has('refund:idem_cancel_1')).toBe(false);
-
-    await quota.refund('u1', 1, 'wf_fail', '生成失败自动退还', 'idem_fail_1');
-    await quota.refund('u1', 1, 'wf_fail', '重复退还', 'idem_fail_1');
-    expect(state.users.get('u1')).toMatchObject({ videoQuotaRemaining: 6, videoQuotaFrozen: 1, videoQuotaUsed: 2 });
     expect(state.ledgers.get('refund:idem_fail_1')?.action).toBe('REFUND');
+    expect(state.users.get('u1')).toMatchObject({ videoQuotaRemaining: 6, videoQuotaFrozen: 1, videoQuotaUsed: 3 });
   });
 });

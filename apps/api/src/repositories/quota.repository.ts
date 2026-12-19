@@ -1,6 +1,6 @@
-// Prisma PostgreSQL transactional QuotaRepository with row-level FOR UPDATE lock on User.
+// Prisma SQLite transactional QuotaRepository serialized via shared write mutex.
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { LedgerActionSchema } from '@yusan/shared';
+import { LedgerActionSchema, runSerializedDbWrite, UserStatusSchema } from '@yusan/shared';
 import type {
   QuotaLedgerRecord,
   QuotaRepository,
@@ -38,16 +38,16 @@ class PrismaQuotaTxContext implements QuotaTransactionContext {
   }
 
   async lockUserQuota(userId: string): Promise<UserQuotaSnapshot | null> {
-    await this.tx.$executeRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
     const user = await this.tx.user.findUnique({ where: { id: userId } });
     if (!user) return null;
     const activeConcurrency = await this.tx.workflow.count({
       where: { userId, status: { in: ACTIVE_WORKFLOW_STATUSES } },
     });
+    const parsedStatus = UserStatusSchema.safeParse(user.status);
     return {
       userId: user.id,
       username: user.username,
-      status: user.status,
+      status: parsedStatus.success ? parsedStatus.data : 'ACTIVE',
       videoQuotaRemaining: user.videoQuotaRemaining,
       videoQuotaFrozen: user.videoQuotaFrozen,
       videoQuotaUsed: user.videoQuotaUsed,
@@ -86,6 +86,8 @@ export class PrismaQuotaRepository implements QuotaRepository {
   }
 
   async runInTransaction<T>(fn: (tx: QuotaTransactionContext) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction((tx) => fn(new PrismaQuotaTxContext(tx)));
+    return runSerializedDbWrite(this.prisma, () =>
+      this.prisma.$transaction((tx) => fn(new PrismaQuotaTxContext(tx))),
+    );
   }
 }

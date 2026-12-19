@@ -23,7 +23,7 @@ function buildMultipartPng(fieldName: string, fileName: string, buf: Buffer) {
   };
 }
 
-describe('Real Production API E2E (Embedded PGlite + Local Disk + Real buildApp)', () => {
+describe('Real Production API E2E (SQLite WAL + Local Disk + Real buildApp)', () => {
   it('runs Setup Wizard -> empty-channel 503 guard -> channel config -> Copy/Plan/Submit/Cancel -> Factory Reset', async () => {
     const rt = await createTestRuntime({ stubQueue: true });
     try {
@@ -151,8 +151,8 @@ describe('Real Production API E2E (Embedded PGlite + Local Disk + Real buildApp)
     }
   });
 
-  it('persists embedded PostgreSQL data, admin session, and encrypted channels across restarts in the same DATA_DIR', async () => {
-    const persistentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-pg-persist-'));
+  it('persists SQLite DB, independent .secret/media/backups dirs, and encrypted channels across restarts', async () => {
+    const persistentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-sqlite-persist-'));
     try {
       const rt1 = await createTestRuntime({ persistentDataDir: persistentDir });
       try {
@@ -170,6 +170,10 @@ describe('Real Production API E2E (Embedded PGlite + Local Disk + Real buildApp)
           },
         });
         expect(chRes.statusCode).toBe(201);
+        expect(fs.existsSync(path.join(persistentDir, 'yusan.db'))).toBe(true);
+        expect(fs.existsSync(path.join(persistentDir, '.secret'))).toBe(true);
+        expect(fs.existsSync(path.join(persistentDir, 'media'))).toBe(true);
+        expect(fs.existsSync(path.join(persistentDir, 'backups'))).toBe(true);
       } finally {
         await rt1.close();
       }
@@ -198,7 +202,7 @@ describe('Real Production API E2E (Embedded PGlite + Local Disk + Real buildApp)
         await rt2.close();
       }
     } finally {
-      fs.rmSync(persistentDir, { recursive: true, force: true });
+      fs.rmSync(persistentDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

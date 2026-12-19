@@ -121,7 +121,7 @@ export function loadApiEnv(rawEnv: Record<string, string | undefined> = process.
     secretFilePath: secrets.secretFilePath,
     resolvedPort: parsed.PORT ?? parsed.API_PORT,
     uploadMaxBytes: parsed.UPLOAD_MAX_SIZE_MB * 1024 * 1024,
-    runtimeMode: parsed.DATABASE_URL && parsed.REDIS_URL && parsed.S3_ENDPOINT ? 'clustered' : 'standalone',
+    runtimeMode: parsed.REDIS_URL && parsed.S3_ENDPOINT ? 'clustered' : 'standalone',
   };
 }
 
