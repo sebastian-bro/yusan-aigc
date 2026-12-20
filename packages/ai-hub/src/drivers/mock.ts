@@ -20,6 +20,7 @@ import type {
   VoiceCloneRequest,
   VoiceCloneResult,
 } from '../types.js';
+import { buildMockDirectorScript, buildMockOralEditScript } from './mock-oral.js';
 import { readExtraNumber } from './parsers.js';
 import type { ChannelDriverAdapter, DriverExecutionOptions } from './types.js';
 
@@ -96,35 +97,16 @@ async function mockCompleteLlm(
   options?: DriverExecutionOptions,
 ): Promise<LlmCompleteResult> {
   await simulateLatency(channel, options);
-  const userText = request.messages.map((m) => m.content).join('\n');
-  const scriptObj: Record<string, unknown> = {
-    title: '3秒黄金钩子门店引流爆款分镜',
-    hook: '别再刷了，这家宝藏门店的新品质感直接拉满！',
-    shots: [
-      {
-        index: 1,
-        durationSeconds: 3,
-        camera: '急速推进特写',
-        visual: '高清近景展现核心爆品质感与光影层次',
-        voiceover: '同城刷到这条先别划走，看看这份真实质感！',
-      },
-      {
-        index: 2,
-        durationSeconds: 4,
-        camera: '环绕慢镜微距',
-        visual: '展示使用细节与核心卖点特写，节奏明快',
-        voiceover: '细节经得起放大看，品质和性价比全都在线。',
-      },
-      {
-        index: 3,
-        durationSeconds: 3,
-        camera: '微拉全景定格',
-        visual: '呈现门店氛围与限时福利引导字幕',
-        voiceover: '点击左下角预约到店，限时福利先到先得！',
-      },
-    ],
-    inputDigest: digestShort(userText),
-  };
+  const digest = digestShort(request.messages.map((m) => m.content).join('\n'));
+  if (channel.capability === 'CODE_VIDEO' && request.responseFormat === 'json') {
+    const oralScript = buildMockOralEditScript(digest);
+    return {
+      content: JSON.stringify(oralScript),
+      parsedJson: oralScript,
+      usage: { promptTokens: 420, completionTokens: 310, totalTokens: 730 },
+    };
+  }
+  const scriptObj = buildMockDirectorScript(digest);
   const content =
     request.responseFormat === 'json'
       ? JSON.stringify(scriptObj)
@@ -265,7 +247,7 @@ async function mockCloneVoice(
 
 export const mockDriver: ChannelDriverAdapter = {
   id: 'mock',
-  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'],
+  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO', 'CODE_VIDEO'],
   vlm: { analyzeImage: mockAnalyzeImage },
   llm: { complete: mockCompleteLlm },
   image: { generateImage: mockGenerateImage },

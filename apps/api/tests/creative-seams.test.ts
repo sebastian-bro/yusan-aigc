@@ -15,6 +15,7 @@ function createStubStorage() {
   const uploadedFiles: string[] = [];
   const pngBytes = createMinimalValidPngBuffer();
   const storage: StoragePort = {
+    async putRawObject(storageKey) { return `/api/v1/media/files/${storageKey}`; },
     async uploadValidatedAsset(userId, fileName, buffer) {
       const storageKey = `users/${userId}/assets/saved-${uploadedFiles.length + 1}-${fileName}`;
       uploadedFiles.push(fileName);

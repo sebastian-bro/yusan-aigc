@@ -32,7 +32,7 @@ function PathInput(props: { label: string; value: string; placeholder: string; m
 }
 
 function AdvancedPathGrid({ form, onChange }: ChannelAdvancedFieldsProps) {
-  const isChatCap = form.capability === 'VLM' || form.capability === 'LLM';
+  const isChatCap = form.capability === 'VLM' || form.capability === 'LLM' || form.capability === 'CODE_VIDEO';
   const healthFull = form.capability === 'VIDEO' || form.capability === 'AUDIO';
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-border-subtle">

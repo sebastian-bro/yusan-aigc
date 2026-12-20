@@ -22,6 +22,7 @@ import {
 } from './lib/url-nav';
 import { AuthPage } from './pages/AuthPage';
 import { MyWorksPage } from './pages/MyWorksPage';
+import { OralEditPage } from './pages/OralEditPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
 import { StudioPage } from './pages/StudioPage';
 import { AdminConsolePage } from './pages/admin/AdminConsolePage';
@@ -154,6 +155,9 @@ function AuthenticatedWorkspace(props: {
           onConsumePrefill={() => setPrefill(null)}
           onOpenChannels={isAdmin ? () => nav.selectAdminTab('channels') : undefined}
         />
+      )}
+      {safeTab === 'oral-edit' && (
+        <OralEditPage onOpenChannels={isAdmin ? () => nav.selectAdminTab('channels') : undefined} />
       )}
       {safeTab === 'works' && (
         <MyWorksPage

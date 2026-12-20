@@ -168,6 +168,7 @@ describe('url-nav SPA pathname & query routing', () => {
     expect(parseAppLocation('/studio/render/')).toEqual({ tab: 'studio', studioStep: 'render', adminTab: 'channels', worksFilter: 'ALL' });
     expect(parseAppLocation('/studio/unknown')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
     expect(parseAppLocation('/unknown/path')).toEqual({ tab: 'studio', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
+    expect(parseAppLocation('/oral-edit')).toEqual({ tab: 'oral-edit', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
     expect(parseAppLocation('/works')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' });
     expect(parseAppLocation('/works', '?filter=STARRED')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'STARRED' });
     expect(parseAppLocation('/works/', '?filter=unseen')).toEqual({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'UNSEEN' });
@@ -184,6 +185,7 @@ describe('url-nav SPA pathname & query routing', () => {
     expect(buildAppPath({ tab: 'studio', studioStep: 'copy', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/copy');
     expect(buildAppPath({ tab: 'studio', studioStep: 'visual', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/visual');
     expect(buildAppPath({ tab: 'studio', studioStep: 'render', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/studio/render');
+    expect(buildAppPath({ tab: 'oral-edit', studioStep: 'render', adminTab: 'users', worksFilter: 'ALL' })).toBe('/oral-edit');
     expect(buildAppPath({ tab: 'works', studioStep: 'copy', adminTab: 'channels', worksFilter: 'ALL' })).toBe('/works');
     expect(buildAppPath({ tab: 'works', studioStep: 'template', adminTab: 'channels', worksFilter: 'PROCESSING' })).toBe('/works?filter=PROCESSING');
     expect(buildAppPath({ tab: 'admin', studioStep: 'render', adminTab: 'branding', worksFilter: 'ALL' })).toBe('/admin/branding');

@@ -7,6 +7,7 @@ export const CAPABILITY_LABELS_ZH: Record<ChannelCapability, string> = {
   IMAGE: 'AI 图片',
   VIDEO: 'AI 视频',
   AUDIO: 'AI 音频',
+  CODE_VIDEO: 'AI 剪辑/代码',
 };
 
 export const EMPTY_ADMIN_OVERVIEW: AdminOverviewStats = {
@@ -15,7 +16,7 @@ export const EMPTY_ADMIN_OVERVIEW: AdminOverviewStats = {
   totalUsers: 0,
   activeUsers: 0,
   channelAvailabilityPct: 0,
-  enabledChannelsByCapability: { VLM: 0, LLM: 0, IMAGE: 0, VIDEO: 0, AUDIO: 0 },
+  enabledChannelsByCapability: { VLM: 0, LLM: 0, IMAGE: 0, VIDEO: 0, AUDIO: 0, CODE_VIDEO: 0 },
   totalQuotaRemaining: 0,
   totalQuotaUsed: 0,
 };

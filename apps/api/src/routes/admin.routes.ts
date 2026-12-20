@@ -40,6 +40,30 @@ async function handleListUsers(services: AppServices, request: FastifyRequest) {
   });
 }
 
+async function createInitialQuotaLedgers(
+  tx: Parameters<Parameters<AppServices['prisma']['$transaction']>[0]>[0],
+  userId: string,
+  videoInit: number,
+  oralInit: number,
+): Promise<void> {
+  if (videoInit > 0) {
+    await tx.quotaLedger.create({
+      data: {
+        userId, quotaKind: 'VIDEO', idempotencyKey: `admin-init:${userId}`,
+        action: 'ADMIN_ADJUST', deltaVideos: videoInit, balanceAfter: videoInit, reason: '管理员开户初始视频次数',
+      },
+    });
+  }
+  if (oralInit > 0) {
+    await tx.quotaLedger.create({
+      data: {
+        userId, quotaKind: 'ORAL_EDIT', idempotencyKey: `admin-init-oral:${userId}`,
+        action: 'ADMIN_ADJUST', deltaVideos: oralInit, balanceAfter: oralInit, reason: '管理员开户初始口播剪辑次数',
+      },
+    });
+  }
+}
+
 async function handleAdminCreateUser(
   services: AppServices,
   request: FastifyRequest,
@@ -48,8 +72,9 @@ async function handleAdminCreateUser(
   await requireAdminUser(services, request);
   const body = parseBody(AdminCreateUserInputSchema, request.body);
   const username = body.username.trim().toLowerCase();
-  const exists = await services.prisma.user.findUnique({ where: { username } });
-  if (exists) throw new AppError('USERNAME_TAKEN');
+  if (await services.prisma.user.findUnique({ where: { username } })) {
+    throw new AppError('USERNAME_TAKEN');
+  }
   const passwordHash = await hashPassword(body.password);
   const created = await runSerializedDbWrite(services.prisma, () =>
     services.prisma.$transaction(async (tx) => {
@@ -62,22 +87,13 @@ async function handleAdminCreateUser(
           status: 'ACTIVE',
           videoQuotaRemaining: body.videoQuotaInitial,
           videoQuotaUnlimited: body.videoQuotaUnlimited,
+          oralEditQuotaRemaining: body.oralEditQuotaInitial,
+          oralEditQuotaUnlimited: body.oralEditQuotaUnlimited,
           maxConcurrency: body.maxConcurrency,
           expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
         },
       });
-      if (body.videoQuotaInitial > 0) {
-        await tx.quotaLedger.create({
-          data: {
-            userId: user.id,
-            idempotencyKey: `admin-init:${user.id}`,
-            action: 'ADMIN_ADJUST',
-            deltaVideos: body.videoQuotaInitial,
-            balanceAfter: body.videoQuotaInitial,
-            reason: '管理员开户初始视频次数',
-          },
-        });
-      }
+      await createInitialQuotaLedgers(tx, user.id, body.videoQuotaInitial, body.oralEditQuotaInitial);
       return user;
     }),
   );
@@ -124,6 +140,7 @@ async function handleAdjustVideoQuota(services: AppServices, request: FastifyReq
   const body = parseBody(AdminAdjustVideoQuotaInputSchema, request.body);
   await services.quota.adminAdjustVideos({
     userId: id,
+    quotaKind: body.quotaKind,
     idempotencyKey: `admin-adjust:${id}:${crypto.randomUUID()}`,
     mode: body.mode,
     amount: body.amount,

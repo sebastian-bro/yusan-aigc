@@ -22,11 +22,13 @@ import {
   resolveSqliteDbPath,
   toSqliteFileUrl,
 } from './standalone/sqlite-database.js';
+import { seedOralEditPresets } from './seed/oral-presets.js';
 import { runSeed } from './seed/run-seed.js';
 import { AuthService } from './services/auth.service.js';
 import { ChannelService } from './services/channel.service.js';
 import { CreativeAssistService } from './services/creative.service.js';
 import { loadApiEnv, parseDurationToSeconds, type ApiEnv } from './services/env.js';
+import { OralEditService } from './services/oral-edit.service.js';
 import { PurgeService } from './services/purge.service.js';
 import { BullQueueService, type QueuePort } from './services/queue.service.js';
 import { QuotaService } from './services/quota.service.js';
@@ -45,6 +47,11 @@ export async function ensureSeeded(prisma: PrismaClient): Promise<void> {
   });
   if (!branding) {
     await runSeed(prisma);
+    return;
+  }
+  const oralPresetCount = await prisma.oralEditPreset.count();
+  if (oralPresetCount === 0) {
+    await seedOralEditPresets(prisma);
   }
 }
 
@@ -92,13 +99,20 @@ function assembleDomainServices(
   const aiHub = new AiHubRouter({ channelProvider: () => channels.getActiveHubChannels() });
   const voices = new VoiceService(prisma, storage, aiHub);
   const creative = new CreativeAssistService(channels, storage);
+  const oralEdit = new OralEditService({ prisma, storage, quota, channels, aiHub, env });
+  const purgeQueue = {
+    removeUserJobs: async (userId: string) =>
+      oralEdit.cancelUserRenders(userId) + (await queue.removeUserJobs(userId)),
+    drainAndObliterate: async () =>
+      oralEdit.cancelAllRenders() + (await queue.drainAndObliterate()),
+  };
   const purge = new PurgeService({
     db: new PrismaPurgeDatabaseAdapter(prisma),
-    queue,
+    queue: purgeQueue,
     storage,
     cache: new RedisPurgeCacheAdapter(redis),
   });
-  return { env, prisma, redis, auth, quota, storage, queue, channels, aiHub, voices, creative, purge };
+  return { env, prisma, redis, auth, quota, storage, queue, channels, aiHub, voices, creative, oralEdit, purge };
 }
 
 export async function createRuntimeServices(
@@ -119,7 +133,9 @@ export async function createRuntimeServices(
     const storage = createStorageAdapter(env);
     const queue = createQueueAdapter(env, prisma, redis, storage);
     const services = assembleDomainServices(env, prisma, redis, storage, queue);
+    await services.oralEdit.recoverStaleProjects();
     const close = async (): Promise<void> => {
+      await services.oralEdit.close().catch(() => undefined);
       await queue.close().catch(() => undefined);
       await redis.quit().catch(() => undefined);
       await prisma.$disconnect().catch(() => undefined);

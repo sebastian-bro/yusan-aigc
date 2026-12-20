@@ -31,9 +31,26 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
       this.prisma.$transaction(async (tx) => {
         const jobs = await tx.generationJob.deleteMany({ where: { workflow: { userId } } });
         const workflows = await tx.workflow.deleteMany({ where: { userId } });
+        const oralProjects = await tx.oralEditProject.deleteMany({ where: { userId } });
         const voices = await tx.userVoiceProfile.deleteMany({ where: { userId } });
         const assets = await tx.mediaAsset.deleteMany({ where: { userId } });
-        return jobs.count + workflows.count + voices.count + assets.count;
+        const user = await tx.user.findUnique({ where: { id: userId } });
+        if (user && (user.videoQuotaFrozen > 0 || user.oralEditQuotaFrozen > 0)) {
+          await tx.user.update({
+            where: { id: userId },
+            data: {
+              videoQuotaRemaining: user.videoQuotaUnlimited
+                ? user.videoQuotaRemaining
+                : user.videoQuotaRemaining + user.videoQuotaFrozen,
+              videoQuotaFrozen: 0,
+              oralEditQuotaRemaining: user.oralEditQuotaUnlimited
+                ? user.oralEditQuotaRemaining
+                : user.oralEditQuotaRemaining + user.oralEditQuotaFrozen,
+              oralEditQuotaFrozen: 0,
+            },
+          });
+        }
+        return jobs.count + workflows.count + oralProjects.count + voices.count + assets.count;
       }),
     );
   }
@@ -44,13 +61,18 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
         async (tx) => {
           await tx.generationJob.deleteMany();
           await tx.workflow.deleteMany();
+          await tx.oralEditProject.deleteMany();
           await tx.userVoiceProfile.deleteMany();
           await tx.mediaAsset.deleteMany();
           await tx.quotaLedger.deleteMany();
+          await tx.user.updateMany({
+            where: { role: 'ADMIN' },
+            data: { videoQuotaFrozen: 0, oralEditQuotaFrozen: 0 },
+          });
           const nonAdminUsers = await tx.user.deleteMany({
             where: { role: { not: 'ADMIN' } },
           });
-          return nonAdminUsers.count + 5;
+          return nonAdminUsers.count + 6;
         },
         { timeout: 15000 },
       ),
@@ -63,6 +85,8 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
         async (tx) => {
           await tx.generationJob.deleteMany();
           await tx.workflow.deleteMany();
+          await tx.oralEditProject.deleteMany();
+          await tx.oralEditPreset.deleteMany();
           await tx.userVoiceProfile.deleteMany();
           await tx.mediaAsset.deleteMany();
           await tx.aiChannel.deleteMany();
@@ -73,7 +97,7 @@ export class PrismaPurgeDatabaseAdapter implements PurgeDatabasePort {
           await tx.user.deleteMany();
           await tx.siteBranding.deleteMany();
           await runSeed(tx);
-          return 11;
+          return 13;
         },
         { timeout: 15000 },
       ),

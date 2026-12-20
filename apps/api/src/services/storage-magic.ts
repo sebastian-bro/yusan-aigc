@@ -42,7 +42,7 @@ function detectIsoBmff(buf: Buffer): DetectedSignature | null {
   if (buf.length < 12 || buf.toString('ascii', 4, 8) !== 'ftyp') return null;
   const brand = buf.toString('ascii', 8, 12).trim();
   if (brand === 'qt') return { kind: 'VIDEO', mimeType: 'video/quicktime', extensions: ['mov', 'mp4'] };
-  if (/^(isom|iso2|mp41|mp42|avc1|M4V|MSNV|f4v|dash|3gp)/i.test(brand)) {
+  if (/^(isom|iso2|iso5|iso6|mp41|mp42|avc1|M4V|MSNV|f4v|dash|3gp)/i.test(brand)) {
     return { kind: 'VIDEO', mimeType: 'video/mp4', extensions: ['mp4', 'mov'] };
   }
   return null;
@@ -118,7 +118,7 @@ export function validateLogoBuffer(buffer: Buffer, fileName: string, maxBytes = 
 
 export function buildSafeStorageKey(
   userId: string,
-  folder: 'assets' | 'outputs',
+  folder: 'assets' | 'outputs' | 'uploads',
   extension: string,
 ): string {
   const cleanUser = userId.trim();

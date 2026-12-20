@@ -89,7 +89,7 @@ describe('errors, auth, users, and dynamic video model capabilities', () => {
       AdminOverviewStatsSchema.parse({
         todayVideos: 12, totalVideos: 200, totalUsers: 25, activeUsers: 24,
         channelAvailabilityPct: 100,
-        enabledChannelsByCapability: { VLM: 1, LLM: 1, IMAGE: 1, VIDEO: 2, AUDIO: 1 },
+        enabledChannelsByCapability: { VLM: 1, LLM: 1, IMAGE: 1, VIDEO: 2, AUDIO: 1, CODE_VIDEO: 1 },
         totalQuotaRemaining: 500, totalQuotaUsed: 200,
       }).enabledChannelsByCapability.VIDEO,
     ).toBe(2);
@@ -259,8 +259,8 @@ describe('purge confirmation and light/dark theme tokens', () => {
     }
   });
 
-  it('validates VoiceProfile, SubtitleConfig, LockedPortSchema, and DB_SCHEMA_VERSION=2', () => {
-    expect(DB_SCHEMA_VERSION).toBe(2);
+  it('validates VoiceProfile, SubtitleConfig, LockedPortSchema, and DB_SCHEMA_VERSION=3', () => {
+    expect(DB_SCHEMA_VERSION).toBe(3);
     expect(SUBTITLE_PRESET_MARGIN_PCT).toEqual({ BOTTOM_SAFE: 22, LOWER_MID: 35, CENTER: 50, TOP_SAFE: 74 });
     expect(SubtitleConfigSchema.parse({})).toEqual(DEFAULT_SUBTITLE_CONFIG);
     expect(SubtitleConfigSchema.safeParse({ marginBottomPct: 5 }).success).toBe(false);

@@ -2,7 +2,7 @@
 
 > 必读文档：**[CONTRIBUTING.md](./CONTRIBUTING.md)**（唯一治理与安全约束源） · **[ARCHITECTURE.md](./ARCHITECTURE.md)**（系统架构与数据表契约） · **[CHANGELOG.md](./CHANGELOG.md)**（版本变更记录）
 
-「御三万象」是面向商家的多模态 AIGC 商业影像引擎，采用 `pnpm workspace` + `Turborepo` 全栈 TypeScript Monorepo 架构，贯通「选风格模板 → 写/生成核心文案 → 动态模型规格与画面润色 → 可选首帧定妆图 → 视频音频合成与拉框微调」一站式工作流，并内置管理员全局 5 类多模型渠道、用户视频次数管控、网站品牌配置与三档原子数据销毁。
+「御三万象」是面向商家的多模态 AIGC 商业影像引擎，采用 `pnpm workspace` + `Turborepo` 全栈 TypeScript Monorepo 架构，内置「AI 视频创作工作台（5 步分步向导）」与独立「口播剪辑（实拍上传 → 自动剪气口 → 第 6 类 `CODE_VIDEO` 模型生成代码/图解叠加 → 程序化 FFmpeg + ASS 渲染直出 MP4）」双创作中心，并配备管理员全局 6 类多模型渠道、视频与口播独立次数管控、预设提示词库、网站品牌配置与三档原子数据销毁。
 
 ## 运行环境要求
 

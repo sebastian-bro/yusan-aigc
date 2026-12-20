@@ -217,6 +217,7 @@ describe('Wave 2 Audit Remediation Regression Suite', () => {
     const uploadedNames: string[] = [];
     const wavBuf = buildPlayableDemoWavBuffer(1, 350);
     const voiceStorage: StoragePort = {
+      async putRawObject(storageKey) { return `/api/v1/media/files/${storageKey}`; },
       async uploadValidatedAsset(userId, fileName, buffer) {
         uploadedNames.push(fileName);
         const key = `users/${userId}/assets/${uploadedNames.length}-${fileName}`;

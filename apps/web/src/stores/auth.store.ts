@@ -39,3 +39,9 @@ export function formatVideoQuotaLabel(
 ): string {
   return user.videoQuotaUnlimited ? '不限次数' : `剩余 ${user.videoQuotaRemaining} 次`;
 }
+
+export function formatOralEditQuotaLabel(
+  user: Pick<UserProfile, 'oralEditQuotaRemaining' | 'oralEditQuotaUnlimited'>,
+): string {
+  return user.oralEditQuotaUnlimited ? '口播不限' : `口播 ${user.oralEditQuotaRemaining} 次`;
+}

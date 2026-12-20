@@ -1,6 +1,6 @@
 // Simplified two-role (ADMIN/USER) account profile and admin user provisioning schemas.
 import { z } from 'zod';
-import { UserRoleSchema, UserStatusSchema } from '../enums.js';
+import { QuotaKindSchema, UserRoleSchema, UserStatusSchema } from '../enums.js';
 
 export const UserProfileSchema = z.object({
   id: z.string().min(1),
@@ -12,6 +12,10 @@ export const UserProfileSchema = z.object({
   videoQuotaFrozen: z.number().int().min(0),
   videoQuotaUsed: z.number().int().min(0),
   videoQuotaUnlimited: z.boolean(),
+  oralEditQuotaRemaining: z.number().int().min(0).default(0),
+  oralEditQuotaFrozen: z.number().int().min(0).default(0),
+  oralEditQuotaUsed: z.number().int().min(0).default(0),
+  oralEditQuotaUnlimited: z.boolean().default(false),
   maxConcurrency: z.number().int().min(1).max(50),
   expiresAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),
@@ -25,6 +29,8 @@ export const AdminCreateUserInputSchema = z.object({
   role: UserRoleSchema.default('USER'),
   videoQuotaInitial: z.number().int().min(0).max(1000000).default(10),
   videoQuotaUnlimited: z.boolean().default(false),
+  oralEditQuotaInitial: z.number().int().min(0).max(100000).default(10),
+  oralEditQuotaUnlimited: z.boolean().default(false),
   maxConcurrency: z.number().int().min(1).max(50).default(2),
   expiresAt: z.string().datetime().nullable().optional(),
 });
@@ -44,6 +50,7 @@ export const VideoQuotaAdjustModeSchema = z.enum(VIDEO_QUOTA_ADJUST_MODES);
 export type VideoQuotaAdjustMode = z.infer<typeof VideoQuotaAdjustModeSchema>;
 
 export const AdminAdjustVideoQuotaInputSchema = z.object({
+  quotaKind: QuotaKindSchema.default('VIDEO'),
   mode: VideoQuotaAdjustModeSchema,
   amount: z.number().int().min(0).max(1000000),
   unlimited: z.boolean().optional(),

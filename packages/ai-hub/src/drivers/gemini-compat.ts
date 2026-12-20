@@ -44,17 +44,52 @@ function extractGeminiUsage(payload: Record<string, unknown>): TokenUsage | unde
   };
 }
 
+function cleanInlineBase64(raw: string): string {
+  const match = /^data:[^;]+;base64,([\s\S]+)$/i.exec(raw.trim());
+  return (match?.[1] ?? raw).replace(/\s+/g, '');
+}
+
+function buildGeminiLlmContents(
+  request: LlmCompleteRequest,
+): Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> {
+  const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+  for (const msg of request.messages) {
+    if (msg.role !== 'system') {
+      contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts: [{ text: msg.content }] });
+    }
+  }
+  const mediaParts: Array<Record<string, unknown>> = [];
+  for (const img of request.inlineImages ?? []) {
+    mediaParts.push({ inline_data: { mime_type: img.mimeType, data: cleanInlineBase64(img.base64) } });
+  }
+  if (request.inlineAudio !== undefined) {
+    mediaParts.push({
+      inline_data: { mime_type: request.inlineAudio.mimeType, data: cleanInlineBase64(request.inlineAudio.base64) },
+    });
+  }
+  if (mediaParts.length === 0) return contents;
+  let targetIdx = -1;
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    if (contents[i]?.role === 'user') {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx >= 0) {
+    contents[targetIdx]?.parts.push(...mediaParts);
+  } else {
+    contents.push({ role: 'user', parts: mediaParts });
+  }
+  return contents;
+}
+
 async function runGeminiLlm(
   channel: ChannelConfig,
   request: LlmCompleteRequest,
   options?: DriverExecutionOptions,
 ): Promise<LlmCompleteResult> {
-  const systemParts: string[] = [];
-  const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
-  for (const msg of request.messages) {
-    if (msg.role === 'system') systemParts.push(msg.content);
-    else contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts: [{ text: msg.content }] });
-  }
+  const systemParts = request.messages.filter((m) => m.role === 'system').map((m) => m.content);
+  const contents = buildGeminiLlmContents(request);
   const generationConfig: Record<string, unknown> = {
     temperature: request.temperature ?? 0.7,
     maxOutputTokens: request.maxTokens ?? 2048,
@@ -126,7 +161,7 @@ async function runGeminiVlm(
 
 export const geminiCompatDriver: ChannelDriverAdapter = {
   id: 'gemini-compat',
-  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO'],
+  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'CODE_VIDEO'],
   vlm: { analyzeImage: runGeminiVlm },
   llm: { complete: runGeminiLlm },
   image: { generateImage: runGeminiImage },

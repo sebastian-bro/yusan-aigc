@@ -6,6 +6,7 @@ import type { AuthService } from './services/auth.service.js';
 import type { ChannelService } from './services/channel.service.js';
 import type { CreativeAssistService } from './services/creative.service.js';
 import type { ApiEnv } from './services/env.js';
+import type { OralEditService } from './services/oral-edit.service.js';
 import type { PurgeService } from './services/purge.service.js';
 import type { QueuePort } from './services/queue.service.js';
 import type { QuotaService } from './services/quota.service.js';
@@ -24,5 +25,6 @@ export interface AppServices {
   aiHub: AiHubRouter;
   voices: VoiceService;
   creative: CreativeAssistService;
+  oralEdit: OralEditService;
   purge: PurgeService;
 }

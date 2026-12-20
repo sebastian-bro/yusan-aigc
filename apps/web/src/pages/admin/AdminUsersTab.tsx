@@ -45,8 +45,8 @@ function UserRow(props: {
         <div className="text-[11px] text-text-muted">@{u.username}</div>
       </td>
       <td className="py-3 px-4 font-medium text-text-primary whitespace-nowrap">
-        {u.videoQuotaUnlimited ? '不限次数' : `剩余 ${u.videoQuotaRemaining} 次`}
-        <div className="text-[11px] text-text-muted">已用 {u.videoQuotaUsed} · 冻结 {u.videoQuotaFrozen}</div>
+        <div>视频：{u.videoQuotaUnlimited ? '不限' : `余 ${u.videoQuotaRemaining} 次`} <span className="text-[11px] font-normal text-text-muted">（用 {u.videoQuotaUsed}）</span></div>
+        <div className="text-[11px] text-text-secondary mt-0.5">口播：{u.oralEditQuotaUnlimited ? '不限' : `余 ${u.oralEditQuotaRemaining} 次`} <span className="text-text-muted">（用 {u.oralEditQuotaUsed}）</span></div>
       </td>
       <td className="py-3 px-4 text-text-secondary whitespace-nowrap">
         <Badge tone={u.status === 'ACTIVE' ? 'success' : 'danger'}>{u.status === 'ACTIVE' ? '正常' : '已停用'}</Badge>
@@ -68,16 +68,18 @@ function UserRow(props: {
 
 function GlobalLedgerCard({ ledgers }: { ledgers: readonly QuotaLedgerEntry[] }) {
   return (
-    <Card title="全站视频次数变动账本" subtitle="管理员调额、视频生成预扣、成片结算与失败退还实时记录">
+    <Card title="全站次数变动账本" subtitle="管理员调额、视频生成与口播剪辑预扣、成片结算及失败退还实时记录">
       <div className="divide-y divide-border-subtle max-h-[280px] overflow-y-auto text-xs">
         {ledgers.length === 0 ? (
           <p className="py-6 text-center text-text-muted">暂无全站次数变动记录。</p>
         ) : (
           ledgers.slice(0, 30).map((row) => {
             const meta = LEDGER_ACTION_META[row.action];
+            const isOral = row.quotaKind === 'ORAL_EDIT';
             return (
               <div key={row.id} className="py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Badge tone={isOral ? 'info' : 'neutral'}>{isOral ? '口播' : '视频'}</Badge>
                   <Badge tone={meta.tone}>{meta.label}</Badge>
                   {row.username && <span className="text-text-muted shrink-0">@{row.username}</span>}
                   <span className="text-text-primary truncate">{row.reason || meta.label}</span>
@@ -111,8 +113,12 @@ function useAdminUserActions() {
 
   const adjustQuota = async (userId: string, input: AdminAdjustVideoQuotaInput, onDone: () => void) => {
     setBusy('adjust');
-    try { await adminApi.adjustVideoQuota(userId, input); await refresh(); onDone(); notifyToast('success', '视频次数已更新并写入账本'); }
-    catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setBusy(null); }
+    try {
+      await adminApi.adjustVideoQuota(userId, input);
+      await refresh();
+      onDone();
+      notifyToast('success', input.quotaKind === 'ORAL_EDIT' ? '口播剪辑次数已更新并写入账本' : '视频生成次数已更新并写入账本');
+    } catch (e) { notifyToast('error', resolveFriendlyErrorZh(e)); } finally { setBusy(null); }
   };
 
   const editUser = async (userId: string, input: AdminUpdateUserInput, onDone: () => void) => {
@@ -189,7 +195,7 @@ function UserTableCard(props: UserTableCardProps) {
           <thead className="border-b border-border-subtle text-text-muted bg-elevated">
             <tr>
               <th className="py-3 px-4 font-medium whitespace-nowrap">账号与称呼</th>
-              <th className="py-3 px-4 font-medium whitespace-nowrap">可用视频次数</th>
+              <th className="py-3 px-4 font-medium whitespace-nowrap">可用视频 / 口播次数</th>
               <th className="py-3 px-4 font-medium whitespace-nowrap">状态与有效期</th>
               <th className="py-3 px-4 font-medium text-right whitespace-nowrap">操作</th>
             </tr>

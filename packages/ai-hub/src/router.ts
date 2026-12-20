@@ -158,6 +158,7 @@ export class AiHubRouter {
     context: RoutingContext,
     invoke: DriverInvoker<T>,
     candidateFilter?: (adapter: ChannelDriverAdapter, channel: ChannelConfig) => boolean,
+    optionsOverride?: DriverExecutionOptions,
   ): Promise<RoutedResult<T>> {
     const rawChannels = await this.channelProvider();
     const scopedChannels =
@@ -170,7 +171,7 @@ export class AiHubRouter {
     const candidates = buildOrderedCandidates(scopedChannels, context, { random: this.random });
     const maxAttempts = Math.max(1, context.maxAttempts ?? candidates.length);
     const attempts: RoutingAttempt[] = [];
-    const driverOptions = this.buildDriverOptions(context);
+    const driverOptions = this.buildDriverOptions(context, optionsOverride);
     for (const channel of candidates) {
       if (attempts.length >= maxAttempts) {
         break;
@@ -212,6 +213,20 @@ export class AiHubRouter {
     );
   }
 
+  completeCodeVideo(
+    request: LlmCompleteRequest,
+    context: CapabilityRoutingContext = {},
+    options?: DriverExecutionOptions,
+  ): Promise<RoutedResult<LlmCompleteResult>> {
+    return this.executeRouted(
+      { ...context, capability: 'CODE_VIDEO' },
+      (adapter, channel, execOptions) =>
+        requireSubDriver(adapter.llm, adapter.id, 'CODE_VIDEO', channel.id).complete(channel, request, execOptions),
+      (adapter) => adapter.supportedCapabilities.includes('CODE_VIDEO') && adapter.llm !== undefined,
+      options,
+    );
+  }
+
   generateImage(context: CapabilityRoutingContext, request: ImageGenerateRequest): Promise<RoutedResult<ImageGenerateResult>> {
     return this.executeRouted({ ...context, capability: 'IMAGE' }, (adapter, channel, options) =>
       requireSubDriver(adapter.image, adapter.id, 'IMAGE', channel.id).generateImage(channel, request, options),
@@ -239,25 +254,17 @@ export class AiHubRouter {
     options?: DriverExecutionOptions,
   ): Promise<VideoPollResult> {
     const channel = (await this.channelProvider()).find((item) => item.id === channelId);
-    if (channel === undefined) {
-      throw new AiHubError('NO_AVAILABLE_CHANNEL', `未找到编号为 ${channelId} 的视频渠道`);
-    }
+    if (channel === undefined) throw new AiHubError('NO_AVAILABLE_CHANNEL', `未找到编号为 ${channelId} 的视频渠道`);
     return this.pollVideo(channel, request, options);
   }
 
-  synthesizeAudio(
-    context: CapabilityRoutingContext,
-    request: AudioSynthesizeRequest,
-  ): Promise<RoutedResult<AudioSynthesizeResult>> {
+  synthesizeAudio(context: CapabilityRoutingContext, request: AudioSynthesizeRequest): Promise<RoutedResult<AudioSynthesizeResult>> {
     return this.executeRouted({ ...context, capability: 'AUDIO' }, (adapter, channel, options) =>
       requireSubDriver(adapter.audio, adapter.id, 'AUDIO', channel.id).synthesizeAudio(channel, request, options),
     );
   }
 
-  cloneVoice(
-    context: CapabilityRoutingContext,
-    request: VoiceCloneRequest,
-  ): Promise<RoutedResult<VoiceCloneResult>> {
+  cloneVoice(context: CapabilityRoutingContext, request: VoiceCloneRequest): Promise<RoutedResult<VoiceCloneResult>> {
     return this.executeRouted(
       { ...context, capability: 'AUDIO' },
       (adapter, channel, options) => {
@@ -272,10 +279,7 @@ export class AiHubRouter {
     return this.driverRegistry.get(channel.driver).checkConnectivity(channel, this.buildDriverOptions(undefined, options));
   }
 
-  async fetchChannelModels(
-    channel: ChannelConfig,
-    options?: DriverExecutionOptions,
-  ): Promise<DriverModelListResult> {
+  async fetchChannelModels(channel: ChannelConfig, options?: DriverExecutionOptions): Promise<DriverModelListResult> {
     const adapter = this.driverRegistry.get(channel.driver);
     if (adapter.listModels === undefined) {
       return unsupportedModelList('当前协议驱动暂不提供在线模型列表，请使用预设或手动填写模型 ID。');

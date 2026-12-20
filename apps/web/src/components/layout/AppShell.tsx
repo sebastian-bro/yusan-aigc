@@ -2,7 +2,7 @@
 import { APP_VERSION, type UserProfile } from '@yusan/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { purgeApi } from '../../lib/api-endpoints';
+import { authApi, purgeApi } from '../../lib/api-endpoints';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { useAuthStore } from '../../stores/auth.store';
 import { useThemeStore } from '../../stores/theme.store';
@@ -30,6 +30,7 @@ export interface AppShellProps {
 
 function useSelfPurgeHandler(userId: string, onClosed: () => void) {
   const queryClient = useQueryClient();
+  const setUser = useAuthStore((s) => s.setUser);
   const [purging, setPurging] = useState(false);
 
   const runSelfPurge = async (password: string, confirmPhrase: string) => {
@@ -39,9 +40,12 @@ function useSelfPurgeHandler(userId: string, onClosed: () => void) {
       clearStudioDraft(userId);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['workflows'] }),
+        queryClient.invalidateQueries({ queryKey: ['oral-projects'] }),
+        queryClient.invalidateQueries({ queryKey: ['quota'] }),
         queryClient.invalidateQueries({ queryKey: ['assets'] }),
         queryClient.invalidateQueries({ queryKey: ['voices'] }),
       ]);
+      void authApi.me().then(setUser).catch(() => undefined);
       onClosed();
       notifyToast('success', res.summaryZh);
     } catch (err) {

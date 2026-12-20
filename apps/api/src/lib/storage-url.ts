@@ -6,7 +6,7 @@ import { AppError } from './errors.js';
 export const MEDIA_PROXY_PREFIX = '/api/v1/media/files/';
 
 const SAFE_STORAGE_KEY_RE =
-  /^(?:users\/[a-zA-Z0-9_-]{2,64}\/(?:assets|outputs)\/[^\s\\]+|branding\/logo-[a-f0-9-]+\.[a-z0-9]+)$/;
+  /^(?:users\/[a-zA-Z0-9_-]{2,64}\/(?:assets|outputs|uploads)\/[^\s\\]+|branding\/logo-[a-f0-9-]+\.[a-z0-9]+)$/;
 
 export type StorageUrlEnv = {
   S3_PUBLIC_URL?: string;

@@ -5,7 +5,8 @@ import type { PrismaClient } from '@prisma/client';
 import { DB_SCHEMA_VERSION } from '@yusan/shared';
 import {
   SQLITE_COLUMN_MIGRATIONS,
-  SQLITE_SCHEMA_STATEMENTS,
+  SQLITE_INDEX_STATEMENTS,
+  SQLITE_TABLE_STATEMENTS,
   type SqliteColumnMigration,
 } from './schema-ddl.js';
 
@@ -133,10 +134,18 @@ export async function initializeSqliteDatabase(
   if (hasDomainTables && prevVersion !== null && prevVersion < DB_SCHEMA_VERSION) {
     backupPath = await createVacuumUpgradeBackup(prisma, options.backupsDir, prevVersion);
   }
-  for (const statement of SQLITE_SCHEMA_STATEMENTS) {
+  for (const statement of SQLITE_TABLE_STATEMENTS) {
     await prisma.$executeRawUnsafe(statement);
   }
   await ensureColumnsExist(prisma, SQLITE_COLUMN_MIGRATIONS);
+  for (const statement of SQLITE_INDEX_STATEMENTS) {
+    await prisma.$executeRawUnsafe(statement);
+  }
+  if (prevVersion !== null && prevVersion < 3) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE "User" SET "oralEditQuotaUnlimited" = 1 WHERE "role" = 'ADMIN' AND "oralEditQuotaUnlimited" = 0`,
+    );
+  }
   const nowIso = new Date().toISOString();
   await prisma.$executeRaw`
     INSERT INTO "_yusan_schema_meta" ("id", "version", "updated_at")

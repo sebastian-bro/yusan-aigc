@@ -1,6 +1,11 @@
 // Prisma SQLite transactional QuotaRepository serialized via shared write mutex.
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { LedgerActionSchema, runSerializedDbWrite, UserStatusSchema } from '@yusan/shared';
+import {
+  LedgerActionSchema,
+  QuotaKindSchema,
+  runSerializedDbWrite,
+  UserStatusSchema,
+} from '@yusan/shared';
 import type {
   QuotaLedgerRecord,
   QuotaRepository,
@@ -8,12 +13,14 @@ import type {
   UserQuotaSnapshot,
 } from '../services/quota-types.js';
 
-const ACTIVE_WORKFLOW_STATUSES = ['QUEUED', 'PROCESSING'];
+const ACTIVE_JOB_STATUSES = ['QUEUED', 'PROCESSING'];
 
 function mapLedgerRow(row: {
   id: string;
   userId: string;
+  quotaKind: string;
   workflowId: string | null;
+  oralProjectId: string | null;
   idempotencyKey: string;
   action: string;
   deltaVideos: number;
@@ -21,8 +28,13 @@ function mapLedgerRow(row: {
   reason: string;
   createdAt: Date;
 }): QuotaLedgerRecord {
-  const parsed = LedgerActionSchema.safeParse(row.action);
-  return { ...row, action: parsed.success ? parsed.data : 'RESERVE' };
+  const parsedAction = LedgerActionSchema.safeParse(row.action);
+  const parsedKind = QuotaKindSchema.safeParse(row.quotaKind);
+  return {
+    ...row,
+    quotaKind: parsedKind.success ? parsedKind.data : 'VIDEO',
+    action: parsedAction.success ? parsedAction.data : 'RESERVE',
+  };
 }
 
 class PrismaQuotaTxContext implements QuotaTransactionContext {
@@ -40,9 +52,10 @@ class PrismaQuotaTxContext implements QuotaTransactionContext {
   async lockUserQuota(userId: string): Promise<UserQuotaSnapshot | null> {
     const user = await this.tx.user.findUnique({ where: { id: userId } });
     if (!user) return null;
-    const activeConcurrency = await this.tx.workflow.count({
-      where: { userId, status: { in: ACTIVE_WORKFLOW_STATUSES } },
-    });
+    const [activeWorkflows, activeOralProjects] = await Promise.all([
+      this.tx.workflow.count({ where: { userId, status: { in: ACTIVE_JOB_STATUSES } } }),
+      this.tx.oralEditProject.count({ where: { userId, status: { in: ACTIVE_JOB_STATUSES } } }),
+    ]);
     const parsedStatus = UserStatusSchema.safeParse(user.status);
     return {
       userId: user.id,
@@ -52,8 +65,12 @@ class PrismaQuotaTxContext implements QuotaTransactionContext {
       videoQuotaFrozen: user.videoQuotaFrozen,
       videoQuotaUsed: user.videoQuotaUsed,
       videoQuotaUnlimited: user.videoQuotaUnlimited,
+      oralEditQuotaRemaining: user.oralEditQuotaRemaining,
+      oralEditQuotaFrozen: user.oralEditQuotaFrozen,
+      oralEditQuotaUsed: user.oralEditQuotaUsed,
+      oralEditQuotaUnlimited: user.oralEditQuotaUnlimited,
       maxConcurrency: user.maxConcurrency,
-      activeConcurrency,
+      activeConcurrency: activeWorkflows + activeOralProjects,
       expiresAt: user.expiresAt,
     };
   }
@@ -66,6 +83,10 @@ class PrismaQuotaTxContext implements QuotaTransactionContext {
         videoQuotaFrozen: snapshot.videoQuotaFrozen,
         videoQuotaUsed: snapshot.videoQuotaUsed,
         videoQuotaUnlimited: snapshot.videoQuotaUnlimited,
+        oralEditQuotaRemaining: snapshot.oralEditQuotaRemaining,
+        oralEditQuotaFrozen: snapshot.oralEditQuotaFrozen,
+        oralEditQuotaUsed: snapshot.oralEditQuotaUsed,
+        oralEditQuotaUnlimited: snapshot.oralEditQuotaUnlimited,
         expiresAt: snapshot.expiresAt,
       },
     });

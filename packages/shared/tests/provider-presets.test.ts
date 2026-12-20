@@ -49,10 +49,14 @@ describe('AI protocol driver catalog and Dec 2026 provider presets', () => {
       expect(videoDrivers).toContain(drv);
     }
     expect(getDriversForCapability('AUDIO').map((d) => d.driver)).toEqual(['tts-compat']);
+    const codeVideoDrivers = getDriversForCapability('CODE_VIDEO').map((d) => d.driver);
+    expect(codeVideoDrivers).toEqual(['openai-compat', 'anthropic-compat', 'gemini-compat']);
+    expect(getDriversForCapability('CODE_VIDEO', true).map((d) => d.driver)).toContain('mock');
   });
 
   it('validates every preset against CreateChannelInputSchema and ProbeChannelInputSchema', () => {
-    expect(PROVIDER_PRESETS.length).toBe(36);
+    expect(PROVIDER_PRESETS.length).toBe(43);
+    expect(getPresetsForCapability('CODE_VIDEO')).toHaveLength(7);
     for (const cap of CHANNEL_CAPABILITIES) {
       expect(getPresetsForCapability(cap).length).toBeGreaterThanOrEqual(4);
     }

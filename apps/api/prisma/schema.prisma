@@ -15,18 +15,23 @@ model User {
   role                String        @default("USER")
   status              String        @default("ACTIVE")
   sessionVersion      Int           @default(1)
-  videoQuotaRemaining Int           @default(0)
-  videoQuotaFrozen    Int           @default(0)
-  videoQuotaUsed      Int           @default(0)
-  videoQuotaUnlimited Boolean       @default(false)
-  maxConcurrency      Int           @default(2)
-  expiresAt           DateTime?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-  assets              MediaAsset[]
-  workflows           Workflow[]
-  quotaLedgers        QuotaLedger[]
-  voiceProfiles       UserVoiceProfile[]
+  videoQuotaRemaining    Int                @default(0)
+  videoQuotaFrozen       Int                @default(0)
+  videoQuotaUsed         Int                @default(0)
+  videoQuotaUnlimited    Boolean            @default(false)
+  oralEditQuotaRemaining Int                @default(0)
+  oralEditQuotaFrozen    Int                @default(0)
+  oralEditQuotaUsed      Int                @default(0)
+  oralEditQuotaUnlimited Boolean            @default(false)
+  maxConcurrency         Int                @default(2)
+  expiresAt              DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  assets                 MediaAsset[]
+  workflows              Workflow[]
+  quotaLedgers           QuotaLedger[]
+  voiceProfiles          UserVoiceProfile[]
+  oralProjects           OralEditProject[]
 
   @@index([status])
   @@index([role])
@@ -35,7 +40,9 @@ model User {
 model QuotaLedger {
   id             String   @id @default(cuid())
   userId         String
+  quotaKind      String   @default("VIDEO")
   workflowId     String?
+  oralProjectId  String?
   idempotencyKey String   @unique
   action         String
   deltaVideos    Int      @default(0)
@@ -45,6 +52,7 @@ model QuotaLedger {
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([userId, quotaKind, createdAt])
   @@index([workflowId])
 }
 
@@ -254,4 +262,69 @@ model UserVoiceProfile {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+model OralEditPreset {
+  id                    String            @id @default(cuid())
+  slug                  String            @unique
+  name                  String
+  category              String
+  tagline               String            @default("")
+  visualStyle           String            @default("TECH_DARK")
+  layoutMode            String            @default("BOTTOM_CARD")
+  systemPrompt          String
+  costCount             Int               @default(1)
+  defaultCutSilence     Boolean           @default(true)
+  defaultEnableSubtitle Boolean           @default(true)
+  enabled               Boolean           @default(true)
+  sortOrder             Int               @default(0)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  projects              OralEditProject[]
+
+  @@index([category, enabled, sortOrder])
+}
+
+model OralEditProject {
+  id                    String          @id @default(cuid())
+  userId                String
+  presetId              String?
+  sourceAssetId         String
+  sourceVideoUrl        String
+  title                 String
+  status                String          @default("ANALYZED")
+  progress              Int             @default(0)
+  sourceDurationSec     Float           @default(0)
+  trimmedDurationSec    Float           @default(0)
+  width                 Int             @default(1080)
+  height                Int             @default(1920)
+  aspectRatio           String          @default("9:16")
+  cutSilence            Boolean         @default(true)
+  silenceAggressiveness String          @default("BALANCED")
+  keepSegments          Json            @default(dbgenerated("'[]'"))
+  silenceRemovedSec     Float           @default(0)
+  silenceCount          Int             @default(0)
+  keyframeUrls          Json            @default(dbgenerated("'[]'"))
+  transcriptText        String?
+  transcriptSegments    Json            @default(dbgenerated("'[]'"))
+  visualStyle           String          @default("TECH_DARK")
+  layoutMode            String          @default("BOTTOM_CARD")
+  enableSubtitle        Boolean         @default(true)
+  subtitleConfig        Json?
+  customNote            String?
+  editScript            Json?
+  finalVideoUrl         String?
+  coverUrl              String?
+  costCount             Int             @default(0)
+  refundedCount         Int             @default(0)
+  errorCode             String?
+  errorMsg              String?
+  idempotencyKey        String          @unique
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preset                OralEditPreset? @relation(fields: [presetId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
 }

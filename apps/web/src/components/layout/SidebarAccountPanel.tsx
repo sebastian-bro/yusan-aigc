@@ -2,7 +2,7 @@
 import type { UserProfile } from '@yusan/shared';
 import { ChevronUp, Film, KeyRound, LogOut, Trash2, UserCircle2 } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { formatVideoQuotaLabel } from '../../stores/auth.store';
+import { formatOralEditQuotaLabel, formatVideoQuotaLabel } from '../../stores/auth.store';
 import { useThemeStore } from '../../stores/theme.store';
 import { ThemeModeToggle } from '../ui/ThemeControls';
 
@@ -103,7 +103,10 @@ function SidebarAccountMenu(props: {
 }
 
 export function SidebarAccountPanel(props: SidebarAccountPanelProps) {
-  const quotaLabel = formatVideoQuotaLabel(props.user);
+  const videoShort = props.user.videoQuotaUnlimited ? '不限' : `${props.user.videoQuotaRemaining}次`;
+  const oralShort = props.user.oralEditQuotaUnlimited ? '不限' : `${props.user.oralEditQuotaRemaining}次`;
+  const quotaSummary = `视频 ${videoShort} · 口播 ${oralShort}`;
+  const quotaTip = `${formatVideoQuotaLabel(props.user)} · ${formatOralEditQuotaLabel(props.user)} · 点击查看账本`;
   const mode = useThemeStore((s) => s.mode);
 
   return (
@@ -111,13 +114,13 @@ export function SidebarAccountPanel(props: SidebarAccountPanelProps) {
       <button
         type="button"
         onClick={props.onOpenQuota}
-        title={`${quotaLabel} · 点击查看次数账本`}
-        aria-label={`${quotaLabel}，查看次数账本`}
+        title={quotaTip}
+        aria-label={quotaTip}
         className={`rounded-xl bg-primary-soft/80 border border-primary-border text-primary hover:opacity-90 transition-opacity cursor-pointer flex items-center ${props.collapsed ? 'w-10 h-10 mx-auto justify-center px-0' : 'w-full min-h-[40px] justify-between gap-2 px-3 py-2'}`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Film className="h-4 w-4 shrink-0" />
-          {!props.collapsed && <span className="text-xs font-semibold truncate">{quotaLabel}</span>}
+          {!props.collapsed && <span className="text-[11px] font-semibold truncate">{quotaSummary}</span>}
         </span>
         {!props.collapsed && <span className="text-[10px] opacity-80 whitespace-nowrap shrink-0">账本</span>}
       </button>

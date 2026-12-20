@@ -1,5 +1,5 @@
 // Navigation tabs, 5-step Studio wizard metadata, and 5-module Admin console descriptors.
-export type NavTab = 'studio' | 'works' | 'admin';
+export type NavTab = 'studio' | 'oral-edit' | 'works' | 'admin';
 
 export type StudioStepId = 'template' | 'materials' | 'copy' | 'visual' | 'render';
 
@@ -29,6 +29,7 @@ export interface AdminModuleMeta {
 
 export const NAV_TABS: readonly NavTabMeta[] = [
   { id: 'studio', label: '创作工作台' },
+  { id: 'oral-edit', label: '口播剪辑' },
   { id: 'works', label: '我的作品' },
   { id: 'admin', label: '管理后台', adminOnly: true },
 ];
@@ -85,7 +86,7 @@ export const ADMIN_MODULE_META: readonly AdminModuleMeta[] = [
   {
     id: 'channels',
     label: 'API 模型配置',
-    subtitle: '配置全局 5 类 AI 模型渠道，支持主流官方与中转预设、在线拉取模型、实时测通与熔断降级',
+    subtitle: '配置全局 6 类 AI 模型渠道，支持主流官方与中转预设、在线拉取模型、实时测通与熔断降级',
   },
   {
     id: 'users',

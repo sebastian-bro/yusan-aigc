@@ -31,6 +31,7 @@ const CAP_TABS: readonly TabOption<CapFilter>[] = [
   { id: 'IMAGE', label: 'AI 图片' },
   { id: 'VIDEO', label: 'AI 视频' },
   { id: 'AUDIO', label: 'AI 音频' },
+  { id: 'CODE_VIDEO', label: 'AI 剪辑/代码' },
 ];
 
 function RoutingTopologyStrip({ channels }: { channels: readonly Channel[] }) {

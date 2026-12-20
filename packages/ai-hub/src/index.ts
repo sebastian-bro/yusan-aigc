@@ -83,6 +83,7 @@ export {
   type ImageAsset,
   type ImageGenerateRequest,
   type ImageGenerateResult,
+  type InlineMediaAttachment,
   type LlmCompleteRequest,
   type LlmCompleteResult,
   type LlmMessage,

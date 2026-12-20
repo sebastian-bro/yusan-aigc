@@ -6,6 +6,7 @@ import {
   Cpu,
   Film,
   Palette,
+  Scissors,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
@@ -138,6 +139,7 @@ function StudioSidebarSection(props: {
   onSelectStudioStep: (step: StudioStepId) => void;
 }) {
   const studioActive = props.activeTab === 'studio';
+  const oralActive = props.activeTab === 'oral-edit';
   const worksActive = props.activeTab === 'works';
   return (
     <div className="space-y-1.5">
@@ -151,6 +153,10 @@ function StudioSidebarSection(props: {
           <StudioStepChecklist collapsed={props.collapsed} activeStep={props.activeStudioStep} onSelectStep={props.onSelectStudioStep} />
         )}
       </div>
+      <button type="button" title={props.collapsed ? '口播剪辑' : undefined} aria-current={oralActive ? 'page' : undefined} onClick={() => props.onSelectTab('oral-edit')} className={navItemClass(props.collapsed, oralActive)}>
+        <Scissors className="h-4 w-4 shrink-0" />
+        {!props.collapsed && <span className="truncate">口播剪辑</span>}
+      </button>
       <button type="button" title={props.collapsed ? '我的作品' : undefined} aria-current={worksActive ? 'page' : undefined} onClick={() => props.onSelectTab('works')} className={navItemClass(props.collapsed, worksActive)}>
         <Film className="h-4 w-4 shrink-0" />
         {!props.collapsed && <span className="truncate">我的作品</span>}

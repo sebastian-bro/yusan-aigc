@@ -1,0 +1,80 @@
+// SQLite v3 DDL statements and column migrations for standalone oral-edit and dual quota pools.
+import type { SqliteColumnMigration } from './schema-ddl.js';
+
+export const ORAL_EDIT_COLUMN_MIGRATIONS: readonly SqliteColumnMigration[] = [
+  { table: 'User', column: 'oralEditQuotaRemaining', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'User', column: 'oralEditQuotaFrozen', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'User', column: 'oralEditQuotaUsed', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'User', column: 'oralEditQuotaUnlimited', definition: 'BOOLEAN NOT NULL DEFAULT false' },
+  { table: 'QuotaLedger', column: 'quotaKind', definition: "TEXT NOT NULL DEFAULT 'VIDEO'" },
+  { table: 'QuotaLedger', column: 'oralProjectId', definition: 'TEXT' },
+];
+
+export const ORAL_EDIT_TABLE_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS "OralEditPreset" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "slug" TEXT NOT NULL UNIQUE,
+    "name" TEXT NOT NULL,
+    "category" TEXT NOT NULL,
+    "tagline" TEXT NOT NULL DEFAULT '',
+    "visualStyle" TEXT NOT NULL DEFAULT 'TECH_DARK',
+    "layoutMode" TEXT NOT NULL DEFAULT 'BOTTOM_CARD',
+    "systemPrompt" TEXT NOT NULL,
+    "costCount" INTEGER NOT NULL DEFAULT 1,
+    "defaultCutSilence" BOOLEAN NOT NULL DEFAULT true,
+    "defaultEnableSubtitle" BOOLEAN NOT NULL DEFAULT true,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS "OralEditProject" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "userId" TEXT NOT NULL,
+    "presetId" TEXT,
+    "sourceAssetId" TEXT NOT NULL,
+    "sourceVideoUrl" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'ANALYZED',
+    "progress" INTEGER NOT NULL DEFAULT 0,
+    "sourceDurationSec" REAL NOT NULL DEFAULT 0,
+    "trimmedDurationSec" REAL NOT NULL DEFAULT 0,
+    "width" INTEGER NOT NULL DEFAULT 1080,
+    "height" INTEGER NOT NULL DEFAULT 1920,
+    "aspectRatio" TEXT NOT NULL DEFAULT '9:16',
+    "cutSilence" BOOLEAN NOT NULL DEFAULT true,
+    "silenceAggressiveness" TEXT NOT NULL DEFAULT 'BALANCED',
+    "keepSegments" JSONB NOT NULL DEFAULT '[]',
+    "silenceRemovedSec" REAL NOT NULL DEFAULT 0,
+    "silenceCount" INTEGER NOT NULL DEFAULT 0,
+    "keyframeUrls" JSONB NOT NULL DEFAULT '[]',
+    "transcriptText" TEXT,
+    "transcriptSegments" JSONB NOT NULL DEFAULT '[]',
+    "visualStyle" TEXT NOT NULL DEFAULT 'TECH_DARK',
+    "layoutMode" TEXT NOT NULL DEFAULT 'BOTTOM_CARD',
+    "enableSubtitle" BOOLEAN NOT NULL DEFAULT true,
+    "subtitleConfig" JSONB,
+    "customNote" TEXT,
+    "editScript" JSONB,
+    "finalVideoUrl" TEXT,
+    "coverUrl" TEXT,
+    "costCount" INTEGER NOT NULL DEFAULT 0,
+    "refundedCount" INTEGER NOT NULL DEFAULT 0,
+    "errorCode" TEXT,
+    "errorMsg" TEXT,
+    "idempotencyKey" TEXT NOT NULL UNIQUE,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OralEditProject_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "OralEditProject_presetId_fkey" FOREIGN KEY ("presetId") REFERENCES "OralEditPreset" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+  )`,
+];
+
+export const ORAL_EDIT_INDEX_STATEMENTS: readonly string[] = [
+  `CREATE INDEX IF NOT EXISTS "QuotaLedger_userId_quotaKind_createdAt_idx" ON "QuotaLedger"("userId", "quotaKind", "createdAt")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OralEditPreset_slug_key" ON "OralEditPreset"("slug")`,
+  `CREATE INDEX IF NOT EXISTS "OralEditPreset_category_enabled_sortOrder_idx" ON "OralEditPreset"("category", "enabled", "sortOrder")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OralEditProject_idempotencyKey_key" ON "OralEditProject"("idempotencyKey")`,
+  `CREATE INDEX IF NOT EXISTS "OralEditProject_userId_createdAt_idx" ON "OralEditProject"("userId", "createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "OralEditProject_userId_status_idx" ON "OralEditProject"("userId", "status")`,
+];

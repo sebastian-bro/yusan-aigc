@@ -20,6 +20,10 @@ function createMemoryStorage() {
   const deletedPrefixes: string[] = [];
   let fullReadCalls = 0;
   const storage: StoragePort = {
+    async putRawObject(storageKey, buffer, contentType) {
+      objects.set(storageKey, { buffer, contentType });
+      return `/api/v1/media/files/${storageKey}`;
+    },
     async uploadValidatedAsset(userId, fileName, buffer) {
       const storageKey = `users/${userId}/assets/${fileName}`;
       objects.set(storageKey, { buffer, contentType: 'image/png' });

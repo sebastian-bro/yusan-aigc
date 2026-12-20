@@ -77,20 +77,51 @@ function buildAnthropicImageBlock(request: VlmAnalyzeRequest): Record<string, un
   throw new AiHubError('INVALID_CONFIG', '视觉分析请求必须提供 imageUrl 或 imageBase64');
 }
 
+function stripBase64Data(raw: string): string {
+  const match = /^data:[^;]+;base64,([\s\S]+)$/i.exec(raw.trim());
+  return (match?.[1] ?? raw).replace(/\s+/g, '');
+}
+
+function buildAnthropicMessages(
+  request: LlmCompleteRequest,
+  systemParts: readonly string[],
+): Array<{ role: 'user' | 'assistant'; content: unknown }> {
+  const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [];
+  for (const msg of request.messages) {
+    if (msg.role !== 'system') messages.push({ role: msg.role, content: msg.content });
+  }
+  if (messages.length === 0) {
+    messages.push({ role: 'user', content: systemParts.join('\n\n') || '请输出响应' });
+  }
+  const images = request.inlineImages;
+  if (images === undefined || images.length === 0) return messages;
+  const imageBlocks = images.map((img) => ({
+    type: 'image',
+    source: { type: 'base64', media_type: img.mimeType, data: stripBase64Data(img.base64) },
+  }));
+  let targetIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user') {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx >= 0) {
+    const text = String(messages[targetIdx]?.content ?? '');
+    messages[targetIdx] = { role: 'user', content: [{ type: 'text', text }, ...imageBlocks] };
+  } else {
+    messages.push({ role: 'user', content: imageBlocks });
+  }
+  return messages;
+}
+
 async function runAnthropicLlm(
   channel: ChannelConfig,
   request: LlmCompleteRequest,
   options?: DriverExecutionOptions,
 ): Promise<LlmCompleteResult> {
-  const systemParts: string[] = [];
-  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-  for (const msg of request.messages) {
-    if (msg.role === 'system') systemParts.push(msg.content);
-    else messages.push({ role: msg.role, content: msg.content });
-  }
-  if (messages.length === 0) {
-    messages.push({ role: 'user', content: systemParts.join('\n\n') || '请输出响应' });
-  }
+  const systemParts = request.messages.filter((m) => m.role === 'system').map((m) => m.content);
+  const messages = buildAnthropicMessages(request, systemParts);
   const body: Record<string, unknown> = {
     model: channel.model,
     max_tokens: request.maxTokens ?? 2048,
@@ -148,7 +179,7 @@ async function runAnthropicVlm(
 
 export const anthropicCompatDriver: ChannelDriverAdapter = {
   id: 'anthropic-compat',
-  supportedCapabilities: ['VLM', 'LLM'],
+  supportedCapabilities: ['VLM', 'LLM', 'CODE_VIDEO'],
   vlm: { analyzeImage: runAnthropicVlm },
   llm: { complete: runAnthropicLlm },
   checkConnectivity(channel, options) {

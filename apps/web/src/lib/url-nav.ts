@@ -44,6 +44,9 @@ export function parseAppLocation(pathname: string, search = ''): AppLocationStat
   const segments = cleanPath.split('/').filter(Boolean);
   const head = (segments[0] ?? '').toLowerCase();
 
+  if (head === 'oral-edit') {
+    return { tab: 'oral-edit', studioStep: 'template', adminTab: 'channels', worksFilter: 'ALL' };
+  }
   if (head === 'works') {
     const rawFilter = new URLSearchParams(search).get('filter')?.toUpperCase() ?? 'ALL';
     const worksFilter: WorkFilter = isWorkFilter(rawFilter) ? rawFilter : 'ALL';
@@ -63,6 +66,9 @@ export function parseAppLocation(pathname: string, search = ''): AppLocationStat
 }
 
 export function buildAppPath(state: AppLocationState): string {
+  if (state.tab === 'oral-edit') {
+    return '/oral-edit';
+  }
   if (state.tab === 'works') {
     return state.worksFilter === 'ALL' ? '/works' : `/works?filter=${state.worksFilter}`;
   }

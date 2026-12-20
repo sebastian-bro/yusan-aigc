@@ -64,6 +64,38 @@ export {
   type SpawnFfmpegRunnerOptions,
 } from './ffmpeg/runner.js';
 export {
+  computeKeepSegmentsFromSilences,
+  detectSilenceKeepSegments,
+  extractMonoAudioForAsr,
+  extractSampleKeyframes,
+  parseSilenceDetectStderr,
+  pickClosestAspectRatio,
+  probeVideoMetadata,
+  type ProbedVideoMetadata,
+  type SilenceAnalysisResult,
+  type SilenceInterval,
+} from './ffmpeg/oral-analyze.js';
+export {
+  ORAL_ASS_THEMES,
+  buildCirclePath,
+  buildRoundedRectPath,
+  highlightCodeLineAss,
+  type OralAssTheme,
+} from './ffmpeg/oral-syntax.js';
+export {
+  buildOralOverlaysAss,
+  buildTimedAssSubtitles,
+  computeOverlayCardRect,
+  formatOralAssTimestamp,
+} from './ffmpeg/oral-overlay-ass.js';
+export {
+  buildOralFilterGraph,
+  renderOralEditVideo,
+  type OralFilterGraphSpec,
+  type RenderOralEditParams,
+  type RenderOralEditResult,
+} from './ffmpeg/oral-render.js';
+export {
   EXTENSION_MIME_MAP,
   SAME_ORIGIN_MEDIA_PREFIX,
   assertNotMarkupPayload,

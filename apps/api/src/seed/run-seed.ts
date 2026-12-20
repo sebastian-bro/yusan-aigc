@@ -2,6 +2,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { DEFAULT_SITE_FOOTER, DEFAULT_SITE_NAME, DEFAULT_SITE_SUBTITLE } from '@yusan/shared';
 import { SEED_MENU_GROUPS } from './menus.js';
+import { seedOralEditPresets } from './oral-presets.js';
 import { SEED_TEMPLATES } from './templates-more.js';
 
 export type SeedDbClient = PrismaClient | Prisma.TransactionClient;
@@ -98,5 +99,6 @@ async function seedVideoTemplates(prisma: SeedDbClient): Promise<void> {
 export async function runSeed(prisma: SeedDbClient): Promise<void> {
   await seedMenuCatalog(prisma);
   await seedVideoTemplates(prisma);
+  await seedOralEditPresets(prisma);
   await seedSiteBranding(prisma);
 }

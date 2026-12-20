@@ -1,6 +1,6 @@
 # 系统架构与数据契约参考（ARCHITECTURE）
 
-本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.1.1`，`DB_SCHEMA_VERSION = 2`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.1.1`，`DB_SCHEMA_VERSION = 3`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 1. 系统拓扑图
 
@@ -72,15 +72,15 @@
 | 可选外部存储 | `S3_ENDPOINT` / `S3_BUCKET`（默认 `yusan-media`） | 缺省使用本地 `data/media/`，可无缝接入 OSS / COS / R2 |
 | 健康检查与引导接口 | `GET /api/health`、`GET /api/v1/bootstrap` | 白名单脱敏投影，返回 `version`、`dbSchemaVersion` 与真实 `services` 状态 |
 
-## 4. 数据库表结构契约（`DB_SCHEMA_VERSION = 2`）
+## 4. 数据库表结构契约（`DB_SCHEMA_VERSION = 3`）
 
-定义于 `apps/api/prisma/schema.prisma`（SQLite WAL 模式 + `busy_timeout = 5000` + `foreign_keys = ON`，共 11 张业务表 + `_yusan_schema_meta` 版本元数据表）：
+定义于 `apps/api/prisma/schema.prisma`（SQLite WAL 模式 + `busy_timeout = 5000` + `foreign_keys = ON`，共 13 张业务表 + `_yusan_schema_meta` 版本元数据表）：
 
 | 表名 | 核心字段与关系 | 职责 |
 | --- | --- | --- |
-| `User` | `id`, `username` (unique), `passwordHash`, `displayName`, `role`, `status`, `sessionVersion`, `videoQuotaRemaining/Frozen/Used/Unlimited`, `maxConcurrency`, `expiresAt` | 管理员与普通用户账号、会话版本吊销与单一视频次数配额 |
-| `QuotaLedger` | `id`, `userId`, `workflowId?`, `idempotencyKey` (unique), `action`, `deltaVideos`, `balanceAfter`, `reason` | 视频次数增减、冻结、结算与退还的幂等审计账本 |
-| `AiChannel` | `id`, `capability`, `driver`, `name`, `baseUrl`, `apiKeyEncrypted`, `apiKeyMask`, `modelId`, `extraModels`, `capabilitiesMeta`, `weight`, `maxConcurrency`, `enabled`, `healthStatus`, `lastLatencyMs` | 管理员全局 5 类多模型渠道与动态能力元数据 |
+| `User` | `id`, `username` (unique), `passwordHash`, `displayName`, `role`, `status`, `sessionVersion`, `videoQuotaRemaining/Frozen/Used/Unlimited`, `oralEditQuotaRemaining/Frozen/Used/Unlimited`, `maxConcurrency`, `expiresAt` | 管理员与普通用户账号、会话版本吊销与独立视频/口播剪辑双配额 |
+| `QuotaLedger` | `id`, `userId`, `workflowId?`, `oralProjectId?`, `quotaKind` (`VIDEO`/`ORAL_EDIT`), `idempotencyKey` (unique), `action`, `deltaVideos`, `balanceAfter`, `reason` | 视频生成与口播剪辑双次数增减、冻结、结算与退还的幂等审计账本 |
+| `AiChannel` | `id`, `capability`, `driver`, `name`, `baseUrl`, `apiKeyEncrypted`, `apiKeyMask`, `modelId`, `extraModels`, `capabilitiesMeta`, `weight`, `maxConcurrency`, `enabled`, `healthStatus`, `lastLatencyMs` | 管理员全局 6 类多模型渠道（含第 6 类 `CODE_VIDEO` AI 剪辑/代码）与动态能力元数据 |
 | `MenuGroup` | `id`, `dimension`, `usage` (`CREATE_MENU`/`ANNOTATION_FIX`), `code` (unique), `title`, `multiSelect`, `maxSelections`, `sortOrder`, `enabled` | 菜单维度分组与创建/精修用途隔离 |
 | `MenuItem` | `id`, `groupId`, `dimension`, `code` (unique), `label`, `promptFragment`, `negativeFragment`, `applicableTemplateSlugs`, `recommendedParams`, `sortOrder`, `enabled` | 模板作用域联动的点单芯片与画布快捷精修芯片 |
 | `VideoTemplate` | `id`, `slug` (unique), `name`, `category`, `tagline`, `coverTheme`, `styleGuideSummary`, `suggestedStructureMode`, `videoCostCount`, `default*Placeholder`, `fullSkillMd`, `shortRule`, `enabled`, `sortOrder` | 无固定画幅/时长的创意风格模板库 |
@@ -89,6 +89,8 @@
 | `UserVoiceProfile` | `id`, `userId` (FK Cascade), `name`, `sampleAssetId`, `channelId?`, `driver`, `providerVoiceId`, `previewAudioUrl?`, `sampleDurationSec?`, `status`, `errorMessage?` | 用户隔离的个人 AI 克隆音色资产（支持试听与一键选用/删除） |
 | `GenerationJob` | `id`, `workflowId`, `segmentIndex?`, `kind`, `channelId?`, `modelUsed`, `promptFinal`, `displayPrompt`, `upstreamTaskId`, `progress`, `status`, `resultUrl`, `errorMsg`, `durationMs` | 细分到各能力与片段的异步执行子任务追踪 |
 | `SiteBranding` | `id` (`"default"`), `initialized`, `siteName`, `siteSubtitle`, `logoUrl`, `defaultThemeMode`, `defaultThemePalette`, `footerText` | 单例站点初始化状态、品牌名称/Logo 与默认主题 |
+| `OralEditPreset` | `id`, `slug` (unique), `name`, `category`, `tagline`, `visualStyle`, `layoutMode`, `systemPrompt`, `costCount`, `defaultCutSilence`, `defaultEnableSubtitle`, `enabled`, `sortOrder` | 管理员可维护的口播剪辑预设提示词与单独次数定价库 |
+| `OralEditProject` | `id`, `userId`, `presetId?`, `sourceAssetId`, `sourceVideoUrl`, `title`, `status`, `progress`, `sourceDurationSec`, `trimmedDurationSec`, `keepSegments`, `keyframeUrls`, `transcriptSegments`, `visualStyle`, `layoutMode`, `enableSubtitle`, `editScript`, `finalVideoUrl`, `coverUrl`, `costCount`, `refundedCount` | 独立口播实拍上传、自动气口分析、多模态代码/图解脚本与程序化 ASS 渲染成片记录 |
 
 ## 5. 安全、媒体与容器运行时架构
 

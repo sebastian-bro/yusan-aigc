@@ -14,6 +14,7 @@ export * from './schemas/channel.js';
 export * from './provider-presets.js';
 export * from './schemas/menu.js';
 export * from './schemas/workflow.js';
+export * from './schemas/oral-edit.js';
 export * from './schemas/quota.js';
 export * from './schemas/purge.js';
 export * from './schemas/settings.js';

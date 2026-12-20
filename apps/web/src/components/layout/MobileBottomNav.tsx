@@ -1,5 +1,5 @@
-// Mobile bottom navigation bar matching the simplified 2 user tabs (+ Admin for ADMIN role).
-import { Film, ShieldCheck, Sparkles } from 'lucide-react';
+// Mobile bottom navigation bar matching user tabs (Studio, Oral-Edit, Works) plus Admin.
+import { Film, Scissors, ShieldCheck, Sparkles } from 'lucide-react';
 import { NAV_TABS, type NavTab } from './nav-types';
 
 export interface MobileBottomNavProps {
@@ -10,6 +10,7 @@ export interface MobileBottomNavProps {
 
 function renderTabIcon(id: NavTab) {
   if (id === 'studio') return <Sparkles className="h-4 w-4" />;
+  if (id === 'oral-edit') return <Scissors className="h-4 w-4" />;
   if (id === 'works') return <Film className="h-4 w-4" />;
   return <ShieldCheck className="h-4 w-4" />;
 }

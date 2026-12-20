@@ -28,7 +28,7 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
     expect(toSqliteFileUrl(':memory:')).toBe('file::memory:?connection_limit=1');
   });
 
-  it('enables SQLite WAL mode and creates valid VACUUM INTO backup snapshots on schema v1 -> v2 upgrade', async () => {
+  it('enables SQLite WAL mode and creates valid VACUUM INTO backup snapshots on schema v2 -> v3 upgrade', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yusan-sqlite-vacuum-'));
     try {
       const rt = await createTestRuntime({ persistentDataDir: tmpDir });
@@ -41,11 +41,14 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
       const backupsDir = path.join(tmpDir, 'backups');
       const prisma = createPrismaClient(toSqliteFileUrl(dbFilePath));
       try {
-        await prisma.$executeRawUnsafe('UPDATE "_yusan_schema_meta" SET "version" = 1 WHERE "id" = 1');
+        await prisma.$executeRawUnsafe('UPDATE "_yusan_schema_meta" SET "version" = 2 WHERE "id" = 1');
+        await prisma.$executeRawUnsafe('UPDATE "User" SET "oralEditQuotaUnlimited" = 0 WHERE "username" = \'vacadmin\'');
         const initRes = await initializeSqliteDatabase(prisma, { dbFilePath, backupsDir });
         expect(initRes.journalMode).toBe('wal');
         expect(initRes.backupPath).not.toBeNull();
-        expect(path.basename(initRes.backupPath!)).toMatch(/^yusan-v1-to-v2-.*\.db$/);
+        expect(path.basename(initRes.backupPath!)).toMatch(
+          new RegExp(`^yusan-v2-to-v${DB_SCHEMA_VERSION}-.*\\.db$`),
+        );
         expect(fs.statSync(initRes.backupPath!).size).toBeGreaterThan(4096);
 
         const backupPrisma = createPrismaClient(toSqliteFileUrl(initRes.backupPath!));
@@ -55,6 +58,14 @@ describe('SQLite WAL engine, VACUUM INTO snapshots, and serialized writes', () =
         } finally {
           await backupPrisma.$disconnect();
         }
+        const upgradedAdmin = await prisma.user.findUnique({ where: { username: 'vacadmin' } });
+        expect(upgradedAdmin?.oralEditQuotaUnlimited).toBe(true);
+        const tables = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        );
+        const tableNames = new Set(tables.map((t) => t.name));
+        expect(tableNames.has('OralEditPreset')).toBe(true);
+        expect(tableNames.has('OralEditProject')).toBe(true);
         const metaRows = await prisma.$queryRawUnsafe<Array<{ version: number | bigint }>>(
           'SELECT "version" FROM "_yusan_schema_meta" WHERE "id" = 1',
         );

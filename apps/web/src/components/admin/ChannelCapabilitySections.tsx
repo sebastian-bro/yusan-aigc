@@ -127,7 +127,7 @@ export function applyPresetToForm(preset: ProviderPreset): Partial<ChannelFormSt
 
 export function buildCapabilitiesMeta(form: ChannelFormState): ChannelCapabilitiesMeta {
   const t = (v: string) => v.trim();
-  const isChatCap = form.capability === 'VLM' || form.capability === 'LLM';
+  const isChatCap = form.capability === 'VLM' || form.capability === 'LLM' || form.capability === 'CODE_VIDEO';
   const audioMeta =
     form.capability === 'AUDIO'
       ? {

@@ -1,4 +1,10 @@
 // Idempotent SQLite DDL statements and column migrations synchronized 1:1 with prisma/schema.prisma.
+import {
+  ORAL_EDIT_COLUMN_MIGRATIONS,
+  ORAL_EDIT_INDEX_STATEMENTS,
+  ORAL_EDIT_TABLE_STATEMENTS,
+} from './schema-ddl-oral.js';
+
 export interface SqliteColumnMigration {
   table: string;
   column: string;
@@ -9,9 +15,10 @@ export const SQLITE_COLUMN_MIGRATIONS: readonly SqliteColumnMigration[] = [
   { table: 'User', column: 'sessionVersion', definition: 'INTEGER NOT NULL DEFAULT 1' },
   { table: 'Workflow', column: 'voiceProfileId', definition: 'TEXT' },
   { table: 'Workflow', column: 'subtitleConfig', definition: 'JSONB' },
+  ...ORAL_EDIT_COLUMN_MIGRATIONS,
 ];
 
-export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
+export const SQLITE_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS "_yusan_schema_meta" (
     "id" INTEGER NOT NULL PRIMARY KEY,
     "version" INTEGER NOT NULL,
@@ -29,6 +36,10 @@ export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     "videoQuotaFrozen" INTEGER NOT NULL DEFAULT 0,
     "videoQuotaUsed" INTEGER NOT NULL DEFAULT 0,
     "videoQuotaUnlimited" BOOLEAN NOT NULL DEFAULT false,
+    "oralEditQuotaRemaining" INTEGER NOT NULL DEFAULT 0,
+    "oralEditQuotaFrozen" INTEGER NOT NULL DEFAULT 0,
+    "oralEditQuotaUsed" INTEGER NOT NULL DEFAULT 0,
+    "oralEditQuotaUnlimited" BOOLEAN NOT NULL DEFAULT false,
     "maxConcurrency" INTEGER NOT NULL DEFAULT 2,
     "expiresAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -37,7 +48,9 @@ export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS "QuotaLedger" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "userId" TEXT NOT NULL,
+    "quotaKind" TEXT NOT NULL DEFAULT 'VIDEO',
     "workflowId" TEXT,
+    "oralProjectId" TEXT,
     "idempotencyKey" TEXT NOT NULL UNIQUE,
     "action" TEXT NOT NULL,
     "deltaVideos" INTEGER NOT NULL DEFAULT 0,
@@ -221,6 +234,10 @@ export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "UserVoiceProfile_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
   )`,
+  ...ORAL_EDIT_TABLE_STATEMENTS,
+];
+
+export const SQLITE_INDEX_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username")`,
   `CREATE INDEX IF NOT EXISTS "User_status_idx" ON "User"("status")`,
   `CREATE INDEX IF NOT EXISTS "User_role_idx" ON "User"("role")`,
@@ -244,4 +261,10 @@ export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS "GenerationJob_workflowId_segmentIndex_idx" ON "GenerationJob"("workflowId", "segmentIndex")`,
   `CREATE INDEX IF NOT EXISTS "GenerationJob_status_idx" ON "GenerationJob"("status")`,
   `CREATE INDEX IF NOT EXISTS "UserVoiceProfile_userId_createdAt_idx" ON "UserVoiceProfile"("userId", "createdAt")`,
+  ...ORAL_EDIT_INDEX_STATEMENTS,
+];
+
+export const SQLITE_SCHEMA_STATEMENTS: readonly string[] = [
+  ...SQLITE_TABLE_STATEMENTS,
+  ...SQLITE_INDEX_STATEMENTS,
 ];

@@ -9,7 +9,14 @@ export const USER_STATUSES = ['ACTIVE', 'SUSPENDED'] as const;
 export const UserStatusSchema = z.enum(USER_STATUSES);
 export type UserStatus = z.infer<typeof UserStatusSchema>;
 
-export const CHANNEL_CAPABILITIES = ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'] as const;
+export const CHANNEL_CAPABILITIES = [
+  'VLM',
+  'LLM',
+  'IMAGE',
+  'VIDEO',
+  'AUDIO',
+  'CODE_VIDEO',
+] as const;
 export const ChannelCapabilitySchema = z.enum(CHANNEL_CAPABILITIES);
 export type ChannelCapability = z.infer<typeof ChannelCapabilitySchema>;
 
@@ -177,3 +184,66 @@ export const SUBTITLE_STYLE_PRESETS = [
 ] as const;
 export const SubtitleStylePresetSchema = z.enum(SUBTITLE_STYLE_PRESETS);
 export type SubtitleStylePreset = z.infer<typeof SubtitleStylePresetSchema>;
+
+export const QUOTA_KINDS = ['VIDEO', 'ORAL_EDIT'] as const;
+export const QuotaKindSchema = z.enum(QUOTA_KINDS);
+export type QuotaKind = z.infer<typeof QuotaKindSchema>;
+
+export const ORAL_EDIT_STYLES = [
+  'TECH_DARK',
+  'BUSINESS_GOLD',
+  'CLEAN_LIGHT',
+  'WHITEBOARD',
+  'VIBRANT_POP',
+] as const;
+export const OralEditStyleSchema = z.enum(ORAL_EDIT_STYLES);
+export type OralEditStyle = z.infer<typeof OralEditStyleSchema>;
+
+export const ORAL_LAYOUT_MODES = [
+  'TOP_CARD',
+  'BOTTOM_CARD',
+  'RIGHT_PANEL',
+  'FULL_CUTAWAY',
+] as const;
+export const OralLayoutModeSchema = z.enum(ORAL_LAYOUT_MODES);
+export type OralLayoutMode = z.infer<typeof OralLayoutModeSchema>;
+
+export const ORAL_OVERLAY_KINDS = [
+  'CODE_BLOCK',
+  'FLOW_DIAGRAM',
+  'COMPARISON',
+  'METRIC_CARD',
+  'BULLET_LIST',
+  'QUOTE_CALLOUT',
+] as const;
+export const OralOverlayKindSchema = z.enum(ORAL_OVERLAY_KINDS);
+export type OralOverlayKind = z.infer<typeof OralOverlayKindSchema>;
+
+export const ORAL_SILENCE_MODES = ['GENTLE', 'BALANCED', 'TIGHT'] as const;
+export const OralSilenceModeSchema = z.enum(ORAL_SILENCE_MODES);
+export type OralSilenceMode = z.infer<typeof OralSilenceModeSchema>;
+
+export const ORAL_PRESET_CATEGORIES = [
+  'TECH_CODE',
+  'BUSINESS_FLOW',
+  'DATA_CHART',
+  'KNOWLEDGE',
+  'FOUNDER_IP',
+  'ECOMMERCE',
+  'NEWS_COMMENT',
+  'CLEAN_CUT',
+] as const;
+export const OralPresetCategorySchema = z.enum(ORAL_PRESET_CATEGORIES);
+export type OralPresetCategory = z.infer<typeof OralPresetCategorySchema>;
+
+export const ORAL_PROJECT_STATUSES = [
+  'ANALYZED',
+  'SCRIPT_READY',
+  'QUEUED',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+] as const;
+export const OralProjectStatusSchema = z.enum(ORAL_PROJECT_STATUSES);
+export type OralProjectStatus = z.infer<typeof OralProjectStatusSchema>;

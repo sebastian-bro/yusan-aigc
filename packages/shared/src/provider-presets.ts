@@ -1,5 +1,6 @@
 // Official AI protocol driver catalog, Dec 2026 VLM/LLM/media provider presets, and lookup helpers.
 import type { ChannelCapability, ChannelDriver } from './enums.js';
+import { CODE_VIDEO_PROVIDER_PRESETS } from './provider-presets-code.js';
 import {
   AUDIO_PROVIDER_PRESETS,
   IMAGE_PROVIDER_PRESETS,
@@ -20,17 +21,17 @@ export const CHANNEL_DRIVER_CATALOG: readonly ChannelDriverMeta[] = [
   {
     driver: 'openai-compat',
     label: 'OpenAI 通用兼容（含 DeepSeek / 中转站 / 视频）',
-    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO'],
+    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'CODE_VIDEO'],
   },
   {
     driver: 'anthropic-compat',
     label: 'Anthropic Claude 原生（/v1/messages）',
-    capabilities: ['VLM', 'LLM'],
+    capabilities: ['VLM', 'LLM', 'CODE_VIDEO'],
   },
   {
     driver: 'gemini-compat',
     label: 'Google Gemini 原生（Gemini / Imagen / Veo）',
-    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO'],
+    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'CODE_VIDEO'],
   },
   {
     driver: 'dashscope-compat',
@@ -70,7 +71,7 @@ export const CHANNEL_DRIVER_CATALOG: readonly ChannelDriverMeta[] = [
   {
     driver: 'mock',
     label: '本地仿真驱动（仅测试）',
-    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'],
+    capabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO', 'CODE_VIDEO'],
     hiddenInUi: true,
   },
 ];
@@ -231,6 +232,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   ...IMAGE_PROVIDER_PRESETS,
   ...VIDEO_PROVIDER_PRESETS,
   ...AUDIO_PROVIDER_PRESETS,
+  ...CODE_VIDEO_PROVIDER_PRESETS,
 ];
 
 const DRIVER_LABEL_MAP = new Map<ChannelDriver, string>(

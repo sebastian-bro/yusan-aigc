@@ -10,11 +10,21 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
+import { Tabs, type TabOption } from '../../components/ui/Tabs';
 import { adminApi } from '../../lib/api-admin';
 import { publicApi } from '../../lib/api-endpoints';
 import { DEFAULT_MENU_GROUPS, DEFAULT_TEMPLATES } from '../../lib/default-catalog';
 import { resolveFriendlyErrorZh } from '../../lib/error-mapper';
 import { notifyToast } from '../../stores/toast.store';
+import { AdminOralPresetsTab } from './AdminOralPresetsTab';
+
+type CatalogSubTab = 'templates' | 'chips' | 'oral-presets';
+
+const CATALOG_SUB_TABS: readonly TabOption<CatalogSubTab>[] = [
+  { id: 'templates', label: '视频创作模板' },
+  { id: 'chips', label: '菜单芯片分组' },
+  { id: 'oral-presets', label: '口播剪辑预设提示词' },
+];
 
 function TemplateListColumn(props: {
   templates: readonly VideoTemplate[];
@@ -102,6 +112,7 @@ export function AdminMenusTemplatesTab() {
   const catalogQuery = useQuery({ queryKey: ['catalog'], queryFn: publicApi.getCatalog, retry: 1 });
   const templates = catalogQuery.data?.templates.length ? catalogQuery.data.templates : DEFAULT_TEMPLATES;
   const groups = catalogQuery.data?.groups.length ? catalogQuery.data.groups : DEFAULT_MENU_GROUPS;
+  const [subTab, setSubTab] = useState<CatalogSubTab>('templates');
   const [selectedId, setSelectedId] = useState(templates[0]?.id ?? DEFAULT_TEMPLATES[0]!.id);
   const [keyword, setKeyword] = useState('');
   const [deleteChipTarget, setDeleteChipTarget] = useState<MenuItem | null>(null);
@@ -109,19 +120,27 @@ export function AdminMenusTemplatesTab() {
   const mut = useCatalogMutations(activeTemplate);
 
   return (
-    <>
-      <div className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)_340px] gap-4 items-start min-w-0">
-        <div className="min-w-0">
-          <TemplateListColumn templates={templates} selectedId={activeTemplate.id} keyword={keyword} onKeyword={setKeyword} onSelect={setSelectedId} />
-        </div>
-        <div className="min-w-0">
-          <TemplateBlueprintColumn template={activeTemplate} groups={groups} onAddMenuItem={mut.addChip} onRequestDeleteMenuItem={setDeleteChipTarget} />
-        </div>
-        <div className="min-w-0">
-          <PromptCompilerColumn template={activeTemplate} publishing={mut.publishing} onPublish={mut.publishTemplate} />
-        </div>
+    <div className="space-y-4">
+      <div className="min-w-0 max-w-full">
+        <Tabs items={CATALOG_SUB_TABS} activeId={subTab} onChange={setSubTab} />
       </div>
+      {subTab === 'oral-presets' ? (
+        <AdminOralPresetsTab />
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-[280px_minmax(0,1fr)] gap-4 items-start min-w-0">
+          <div className="min-w-0">
+            <TemplateListColumn templates={templates} selectedId={activeTemplate.id} keyword={keyword} onKeyword={setKeyword} onSelect={setSelectedId} />
+          </div>
+          <div className="min-w-0">
+            {subTab === 'templates' ? (
+              <PromptCompilerColumn template={activeTemplate} publishing={mut.publishing} onPublish={mut.publishTemplate} />
+            ) : (
+              <TemplateBlueprintColumn template={activeTemplate} groups={groups} onAddMenuItem={mut.addChip} onRequestDeleteMenuItem={setDeleteChipTarget} />
+            )}
+          </div>
+        </div>
+      )}
       <ConfirmModal open={Boolean(deleteChipTarget)} title="确认删除菜单芯片" description="删除后该点单芯片将从对应模板或拉框微调面板中移除，全站立即生效。" highlightLabel={deleteChipTarget?.label} confirmText="确认删除芯片" busy={mut.deletingChip} onCancel={() => setDeleteChipTarget(null)} onConfirm={() => deleteChipTarget ? mut.deleteChip(deleteChipTarget.id, () => setDeleteChipTarget(null)) : undefined} />
-    </>
+    </div>
   );
 }

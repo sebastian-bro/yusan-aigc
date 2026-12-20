@@ -2,7 +2,7 @@
 import type { SiteBranding, UserProfile } from '@yusan/shared';
 import { ChevronDown, Film, UserCircle2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { formatVideoQuotaLabel } from '../../stores/auth.store';
+import { formatOralEditQuotaLabel, formatVideoQuotaLabel } from '../../stores/auth.store';
 import { SiteBrandLogo } from '../ui/BrandEmblem';
 import { ThemeModeToggle } from '../ui/ThemeControls';
 import { AccountMenuPopover, useMenuDismiss } from './SidebarAccountPanel';
@@ -48,17 +48,20 @@ function MobileAccountMenu(props: {
 }
 
 export function MobileHeaderBar(props: MobileHeaderBarProps) {
-  const quotaLabel = formatVideoQuotaLabel(props.user);
+  const videoShort = props.user.videoQuotaUnlimited ? '不限' : `${props.user.videoQuotaRemaining}`;
+  const oralShort = props.user.oralEditQuotaUnlimited ? '不限' : `${props.user.oralEditQuotaRemaining}`;
+  const compactQuota = `视频 ${videoShort} · 口播 ${oralShort}`;
+  const quotaTip = `${formatVideoQuotaLabel(props.user)} · ${formatOralEditQuotaLabel(props.user)} · 点击查看账本`;
   return (
     <header className="md:hidden sticky top-0 z-30 h-14 bg-surface/95 backdrop-blur border-b border-border-subtle px-3 flex items-center justify-between gap-2">
       <button type="button" onClick={props.onGoStudio} className="inline-flex items-center gap-2 text-left cursor-pointer min-w-0">
         <SiteBrandLogo logoUrl={props.branding.logoUrl} siteName={props.branding.siteName} size={30} />
-        <span className="text-sm font-bold text-text-primary truncate max-w-[116px]">{props.branding.siteName}</span>
+        <span className="text-sm font-bold text-text-primary truncate max-w-[96px]">{props.branding.siteName}</span>
       </button>
       <div className="flex items-center gap-1.5 shrink-0">
-        <button type="button" onClick={props.onOpenQuota} className="h-9 px-2.5 rounded-xl bg-primary-soft border border-primary-border text-primary text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 cursor-pointer">
+        <button type="button" onClick={props.onOpenQuota} title={quotaTip} aria-label={quotaTip} className="h-9 px-2 rounded-xl bg-primary-soft border border-primary-border text-primary text-[11px] font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1 max-w-[144px] cursor-pointer">
           <Film className="h-3.5 w-3.5 shrink-0" />
-          <span>{quotaLabel}</span>
+          <span className="truncate">{compactQuota}</span>
         </button>
         <ThemeModeToggle compact />
         <MobileAccountMenu user={props.user} onOpenPassword={props.onOpenPassword} onOpenPurge={props.onOpenPurge} onLogout={props.onLogout} />

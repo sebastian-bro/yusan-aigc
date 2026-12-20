@@ -65,6 +65,10 @@ function makeUser(overrides: Partial<UserQuotaSnapshot> = {}): UserQuotaSnapshot
     videoQuotaFrozen: 0,
     videoQuotaUsed: 0,
     videoQuotaUnlimited: false,
+    oralEditQuotaRemaining: 5,
+    oralEditQuotaFrozen: 0,
+    oralEditQuotaUsed: 0,
+    oralEditQuotaUnlimited: false,
     maxConcurrency: 3,
     activeConcurrency: 0,
     expiresAt: null,
@@ -136,5 +140,29 @@ describe('QuotaService (Single Video-Count)', () => {
     await expect(
       service.adminAdjustVideos({ userId: 'usr_1', idempotencyKey: 'a-3', mode: 'DEDUCT', amount: 9, reason: '超额扣减' }),
     ).rejects.toMatchObject({ code: 'QUOTA_INSUFFICIENT' });
+
+    const oralRes = await service.reserveVideos({
+      userId: 'usr_1',
+      quotaKind: 'ORAL_EDIT',
+      oralProjectId: 'oral_1',
+      idempotencyKey: 'oral-res-1',
+      count: 3,
+      reason: '口播剪辑渲染',
+    });
+    expect(oralRes.quota.oralEditQuotaRemaining).toBe(2);
+    expect(oralRes.quota.oralEditQuotaFrozen).toBe(3);
+    expect(oralRes.quota.videoQuotaRemaining).toBe(5);
+    expect(oralRes.ledger.quotaKind).toBe('ORAL_EDIT');
+
+    await expect(
+      service.reserveVideos({
+        userId: 'usr_1',
+        quotaKind: 'ORAL_EDIT',
+        oralProjectId: 'oral_2',
+        idempotencyKey: 'oral-res-2',
+        count: 5,
+        reason: '口播余额不足',
+      }),
+    ).rejects.toMatchObject({ code: 'ORAL_QUOTA_INSUFFICIENT' });
   });
 });

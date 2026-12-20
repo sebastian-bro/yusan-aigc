@@ -1,7 +1,7 @@
 // Core domain types, global channel configuration, and unified 5-capability model contracts.
 import type { AiHubErrorCode } from './errors.js';
 
-export const CHANNEL_CAPABILITIES = ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO'] as const;
+export const CHANNEL_CAPABILITIES = ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'AUDIO', 'CODE_VIDEO'] as const;
 export type ChannelCapability = (typeof CHANNEL_CAPABILITIES)[number];
 
 export const AUTH_HEADER_MODES = ['bearer', 'x-api-key', 'x-goog-api-key', 'token'] as const;
@@ -88,11 +88,18 @@ export interface LlmMessage {
   content: string;
 }
 
+export interface InlineMediaAttachment {
+  base64: string;
+  mimeType: string;
+}
+
 export interface LlmCompleteRequest {
   messages: LlmMessage[];
   responseFormat?: 'text' | 'json';
   maxTokens?: number;
   temperature?: number;
+  inlineImages?: readonly InlineMediaAttachment[];
+  inlineAudio?: InlineMediaAttachment;
 }
 
 export interface LlmCompleteResult {

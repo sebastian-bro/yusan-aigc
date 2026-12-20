@@ -13,6 +13,10 @@ export interface AuthUserRecord {
   videoQuotaFrozen: number;
   videoQuotaUsed: number;
   videoQuotaUnlimited: boolean;
+  oralEditQuotaRemaining: number;
+  oralEditQuotaFrozen: number;
+  oralEditQuotaUsed: number;
+  oralEditQuotaUnlimited: boolean;
   maxConcurrency: number;
   expiresAt: Date | null;
   createdAt: Date;
@@ -55,6 +59,10 @@ export function toPublicUserProfile(record: AuthUserRecord): UserProfile {
     videoQuotaFrozen: record.videoQuotaFrozen,
     videoQuotaUsed: record.videoQuotaUsed,
     videoQuotaUnlimited: record.videoQuotaUnlimited,
+    oralEditQuotaRemaining: record.oralEditQuotaRemaining,
+    oralEditQuotaFrozen: record.oralEditQuotaFrozen,
+    oralEditQuotaUsed: record.oralEditQuotaUsed,
+    oralEditQuotaUnlimited: record.oralEditQuotaUnlimited,
     maxConcurrency: record.maxConcurrency,
     expiresAt: record.expiresAt ? record.expiresAt.toISOString() : null,
     createdAt: record.createdAt.toISOString(),

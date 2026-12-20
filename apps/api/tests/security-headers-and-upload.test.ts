@@ -35,7 +35,7 @@ describe('Real app security headers, sanitized v0.1.0 public routes, and no-SVG/
       expect(String(health.headers['content-security-policy'])).toContain("frame-ancestors 'none'");
       expect(health.json().data.version).toBe(APP_VERSION);
       expect(health.json().data.dbSchemaVersion).toBe(DB_SCHEMA_VERSION);
-      expect(health.json().data.dbSchemaVersion).toBe(2);
+      expect(health.json().data.dbSchemaVersion).toBe(3);
       expect(health.json().data.mode).toBe('standalone');
       expect(health.json().data.services).toEqual({
         api: 'up',

@@ -11,6 +11,7 @@ import {
   ChannelDriverSchema,
   ChannelHealthStatusSchema,
   LedgerActionSchema,
+  QuotaKindSchema,
   ThemeModeSchema,
   ThemePaletteSchema,
   UserRoleSchema,
@@ -37,6 +38,10 @@ export function mapUserProfile(user: PrismaUser): UserProfile {
     videoQuotaFrozen: user.videoQuotaFrozen,
     videoQuotaUsed: user.videoQuotaUsed,
     videoQuotaUnlimited: user.videoQuotaUnlimited,
+    oralEditQuotaRemaining: user.oralEditQuotaRemaining,
+    oralEditQuotaFrozen: user.oralEditQuotaFrozen,
+    oralEditQuotaUsed: user.oralEditQuotaUsed,
+    oralEditQuotaUnlimited: user.oralEditQuotaUnlimited,
     maxConcurrency: user.maxConcurrency,
     expiresAt: user.expiresAt ? user.expiresAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
@@ -72,11 +77,14 @@ export function mapLedgerDto(
   row: PrismaQuotaLedger & { user?: { username: string } | null },
 ): QuotaLedgerEntry {
   const action = LedgerActionSchema.safeParse(row.action);
+  const quotaKind = QuotaKindSchema.safeParse(row.quotaKind);
   return {
     id: row.id,
     userId: row.userId,
     ...(row.user?.username ? { username: row.user.username } : {}),
+    quotaKind: quotaKind.success ? quotaKind.data : 'VIDEO',
     workflowId: row.workflowId,
+    oralProjectId: row.oralProjectId,
     action: action.success ? action.data : 'RESERVE',
     deltaVideos: row.deltaVideos,
     balanceAfter: row.balanceAfter,

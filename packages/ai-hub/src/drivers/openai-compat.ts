@@ -83,6 +83,38 @@ export async function runOpenAiVlm(
   };
 }
 
+function toInlineImageUrl(base64: string, mimeType: string): string {
+  const trimmed = base64.trim();
+  if (trimmed.startsWith('data:')) return trimmed;
+  return `data:${mimeType};base64,${trimmed.replace(/\s+/g, '')}`;
+}
+
+function buildOpenAiMessages(request: LlmCompleteRequest): Array<Record<string, unknown>> {
+  const images = request.inlineImages;
+  if (images === undefined || images.length === 0) {
+    return request.messages.map((m) => ({ role: m.role, content: m.content }));
+  }
+  const result: Array<Record<string, unknown>> = request.messages.map((m) => ({ role: m.role, content: m.content }));
+  const imageParts = images.map((img) => ({
+    type: 'image_url',
+    image_url: { url: toInlineImageUrl(img.base64, img.mimeType) },
+  }));
+  let targetIdx = -1;
+  for (let i = result.length - 1; i >= 0; i -= 1) {
+    if (result[i]?.role === 'user') {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx >= 0) {
+    const existingText = String(result[targetIdx]?.content ?? '');
+    result[targetIdx] = { role: 'user', content: [{ type: 'text', text: existingText }, ...imageParts] };
+  } else {
+    result.push({ role: 'user', content: imageParts });
+  }
+  return result;
+}
+
 export async function runOpenAiLlm(
   channel: ChannelConfig,
   request: LlmCompleteRequest,
@@ -90,7 +122,7 @@ export async function runOpenAiLlm(
 ): Promise<LlmCompleteResult> {
   const body: Record<string, unknown> = {
     model: channel.model,
-    messages: request.messages,
+    messages: buildOpenAiMessages(request),
     temperature: request.temperature ?? 0.7,
     max_tokens: request.maxTokens ?? 2048,
   };
@@ -173,7 +205,7 @@ async function runOpenAiImage(
 
 export const openAiCompatDriver: ChannelDriverAdapter = {
   id: 'openai-compat',
-  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO'],
+  supportedCapabilities: ['VLM', 'LLM', 'IMAGE', 'VIDEO', 'CODE_VIDEO'],
   vlm: {
     analyzeImage: runOpenAiVlm,
   },

@@ -1,5 +1,5 @@
-// Domain contracts and repository ports for transactional single video-count quota accounting.
-import type { LedgerAction, UserStatus, VideoQuotaAdjustMode } from '@yusan/shared';
+// Domain contracts and repository ports for transactional dual-pool (VIDEO & ORAL_EDIT) quota accounting.
+import type { LedgerAction, QuotaKind, UserStatus, VideoQuotaAdjustMode } from '@yusan/shared';
 
 export interface UserQuotaSnapshot {
   userId: string;
@@ -9,6 +9,10 @@ export interface UserQuotaSnapshot {
   videoQuotaFrozen: number;
   videoQuotaUsed: number;
   videoQuotaUnlimited: boolean;
+  oralEditQuotaRemaining: number;
+  oralEditQuotaFrozen: number;
+  oralEditQuotaUsed: number;
+  oralEditQuotaUnlimited: boolean;
   maxConcurrency: number;
   activeConcurrency: number;
   expiresAt: Date | null;
@@ -17,7 +21,9 @@ export interface UserQuotaSnapshot {
 export interface QuotaLedgerRecord {
   id: string;
   userId: string;
+  quotaKind: QuotaKind;
   workflowId: string | null;
+  oralProjectId: string | null;
   idempotencyKey: string;
   action: LedgerAction;
   deltaVideos: number;
@@ -28,7 +34,9 @@ export interface QuotaLedgerRecord {
 
 export interface ReserveVideosInput {
   userId: string;
+  quotaKind?: QuotaKind;
   workflowId?: string | null;
+  oralProjectId?: string | null;
   idempotencyKey: string;
   count: number;
   reason: string;
@@ -36,7 +44,9 @@ export interface ReserveVideosInput {
 
 export interface SettleVideosInput {
   userId: string;
+  quotaKind?: QuotaKind;
   workflowId?: string | null;
+  oralProjectId?: string | null;
   idempotencyKey: string;
   count: number;
   reason: string;
@@ -44,6 +54,7 @@ export interface SettleVideosInput {
 
 export interface AdminAdjustVideosInput {
   userId: string;
+  quotaKind?: QuotaKind;
   idempotencyKey: string;
   mode: VideoQuotaAdjustMode;
   amount: number;

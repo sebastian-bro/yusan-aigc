@@ -51,6 +51,7 @@ export interface ByteRangeSpec {
 }
 
 export interface StoragePort {
+  putRawObject(storageKey: string, buffer: Buffer, contentType: string): Promise<string>;
   uploadValidatedAsset(
     userId: string,
     fileName: string,
@@ -104,6 +105,18 @@ export class S3StorageService implements StoragePort {
       return `${this.publicBaseUrl}/${storageKey}`;
     }
     return `${this.publicBaseUrl}${bucketSuffix}/${storageKey}`;
+  }
+
+  public async putRawObject(
+    storageKey: string,
+    buffer: Buffer,
+    contentType: string,
+  ): Promise<string> {
+    const cleanKey = storageKey.replace(/\\/g, '/').replace(/^\/+/, '');
+    await this.client.send(
+      new PutObjectCommand({ Bucket: this.bucket, Key: cleanKey, Body: buffer, ContentType: contentType }),
+    );
+    return this.buildPublicUrl(cleanKey);
   }
 
   async uploadValidatedAsset(
