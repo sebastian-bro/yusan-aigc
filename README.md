@@ -1,4 +1,4 @@
-# 御三万象（v0.1.1）
+# 御三万象（v0.2.0）
 
 > 必读文档：**[CONTRIBUTING.md](./CONTRIBUTING.md)**（唯一治理与安全约束源） · **[ARCHITECTURE.md](./ARCHITECTURE.md)**（系统架构与数据表契约） · **[CHANGELOG.md](./CHANGELOG.md)**（版本变更记录）
 

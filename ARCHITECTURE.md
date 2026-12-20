@@ -1,6 +1,6 @@
 # 系统架构与数据契约参考（ARCHITECTURE）
 
-本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.1.1`，`DB_SCHEMA_VERSION = 3`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+本文档记录「御三万象」多模态 AIGC 商业影像引擎（`v0.2.0`，`DB_SCHEMA_VERSION = 3`）的系统拓扑、工程分层、隔离命名空间、核心表结构与容器构建架构。研发治理与发版规范见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 1. 系统拓扑图
 

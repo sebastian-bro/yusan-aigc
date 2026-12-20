@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-20
+
+### Added
+
+- Standalone Talking-Head Smart Edit Studio (`/oral-edit`, 4-step guided wizard): upload recorded MP4/MOV/WebM videos (up to 200MB), automatic FFmpeg `silencedetect` silence/breath trimming, multimodal keyframe + Gemini mono MP3 ASR context, procedural `libass` vector syntax-highlighted code blocks, flowcharts, KPI cards, comparison lists, and quote callouts rendered directly to HD MP4 without video diffusion models, plus frame-accurate live preview and Remotion `.tsx` export.
+- Dedicated 6th global AI model capability `CODE_VIDEO`（「AI 剪辑/代码」）with 7 latest official presets, admin-editable `OralEditPreset` system prompts (8 built-in commercial presets), and independent `ORAL_EDIT` user quota pool + per-preset `costCount` pricing (`DB_SCHEMA_VERSION = 3` with automatic `VACUUM INTO` pre-upgrade snapshot).
+- Expanded multi-protocol AI Hub to 10 production drivers (`openai-compat` incl. video, `anthropic-compat`, `gemini-compat` incl. Nano Banana/Imagen/Veo, `dashscope-compat`, `jimeng-compat`, `kling-compat`, `minimax-compat`, `vidu-compat`, `muse2api`, `tts-compat` incl. Fish Audio) with 43 latest official vendor presets, SSRF-safe pre-save connectivity probe (`POST /api/v1/admin/channels/probe`), and live remote model list fetching (`POST /api/v1/admin/channels/models`) with searchable inline picker.
+
+### Changed
+
+- Redesigned full-site PC UI/UX into a left-right collapsible fixed sidebar layout (removing desktop top navbar and redundant PC admin horizontal tabs) with unified 40x40px collapsed icon rail, divider-straddling collapse toggle, and collapsed 5-step vertical capsule.
+- Split the AI Video Creation Studio into 5 focused, URL-synced single-step wizard pages (`/studio`, `/studio/materials`, `/studio/copy`, `/studio/visual`, `/studio/render`) with explicit Prev/Next guidance and theme-adaptive scrollbars/sliders.
+
+### Fixed
+
+- Enforced exact per-segment multi-segment video quota billing, SSRF-safe multi-image URL import, per-segment first/last frame binding, unlocked keyframe generation, cross-origin redirect auth header stripping (`x-api-key`/`x-goog-api-key`), Veo same-origin download header propagation, atomic oral-edit render/cancel settlement, and 12 site-wide responsive alignment fixes.
+
 ## [0.1.1] - 2026-12-19
 
 ### Changed
